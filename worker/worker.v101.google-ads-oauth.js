@@ -1567,10 +1567,13 @@ async function getAdCurrencyToNgnRate(currency) {
 async function publicAdFxRoute(request,env) {
   const cors=corsHeaders(request,env);
   if(request.method!=="GET") return json({error:"Method not allowed"},405,cors);
-  const code=new URL(request.url).searchParams.get("currency")||"";
+  const requested=new URL(request.url).searchParams.get("currency")||"LOCAL";
+  const country=String(request.cf?.country||"US").toUpperCase();
+  const localCurrencyByCountry={US:"USD",GB:"GBP",NG:"NGN",CA:"CAD",AU:"AUD",NZ:"NZD",IE:"EUR",DE:"EUR",FR:"EUR",IT:"EUR",ES:"EUR",NL:"EUR",BE:"EUR",PT:"EUR",AT:"EUR",FI:"EUR",GR:"EUR",GH:"GHS",KE:"KES",ZA:"ZAR",UG:"UGX",TZ:"TZS",RW:"RWF",IN:"INR",PK:"PKR",BD:"BDT",JP:"JPY",CN:"CNY",SG:"SGD",AE:"AED",SA:"SAR",CH:"CHF",SE:"SEK",NO:"NOK",DK:"DKK",BR:"BRL",MX:"MXN"};
+  const code=requested.toUpperCase()==="LOCAL"?(localCurrencyByCountry[country]||"USD"):requested.toUpperCase();
   try {
     const fx=await getAdCurrencyToNgnRate(code);
-    return json({ok:true,currency:code.toUpperCase(),base_currency:"NGN",rate:fx.rate,updated_at:fx.updated_at,source:"ExchangeRate-API" },200,cors);
+    return json({ok:true,currency:code,country,base_currency:"NGN",rate:fx.rate,updated_at:fx.updated_at,source:"ExchangeRate-API" },200,cors);
   } catch(e) { return json({error:String(e?.message||"Currency conversion unavailable.")},503,cors); }
 }
 async function adCampaignsRoute(request,env,userId) {

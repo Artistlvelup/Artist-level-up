@@ -1547,6 +1547,32 @@ async function adCampaignReportRoute(request,env,userId) {
   return json({ok:true,campaigns},200,cors);
 }
 
+async function getAdCurrencyToNgnRate(currency) {
+  const code=String(currency||"").toUpperCase();
+  if(!/^[A-Z]{3}$/.test(code)) throw new Error("Invalid currency code.");
+  if(code==="NGN") return {rate:1,updated_at:"Local currency"};
+  const cacheKey=new Request("https://alu-fx-cache.invalid/latest/"+code);
+  let response=await caches.default.match(cacheKey);
+  if(!response) {
+    response=await fetch("https://open.er-api.com/v6/latest/"+code,{headers:{"Accept":"application/json"},cf:{cacheTtl:3600,cacheEverything:true}});
+    if(!response.ok) throw new Error("Exchange rate service unavailable.");
+    const data=await response.clone().json();
+    if(data?.result!=="success"||!Number.isFinite(Number(data?.rates?.NGN))||Number(data.rates.NGN)<=0) throw new Error("Exchange rate unavailable for "+code+".");
+    const cached=new Response(JSON.stringify({rate:Number(data.rates.NGN),updated_at:data.time_last_update_utc||null}),{headers:{"Content-Type":"application/json","Cache-Control":"public, max-age=3600"}});
+    await caches.default.put(cacheKey,cached);
+    return {rate:Number(data.rates.NGN),updated_at:data.time_last_update_utc||null};
+  }
+  return await response.json();
+}
+async function publicAdFxRoute(request,env) {
+  const cors=corsHeaders(request,env);
+  if(request.method!=="GET") return json({error:"Method not allowed"},405,cors);
+  const code=new URL(request.url).searchParams.get("currency")||"";
+  try {
+    const fx=await getAdCurrencyToNgnRate(code);
+    return json({ok:true,currency:code.toUpperCase(),base_currency:"NGN",rate:fx.rate,updated_at:fx.updated_at,source:"ExchangeRate-API" },200,cors);
+  } catch(e) { return json({error:String(e?.message||"Currency conversion unavailable.")},503,cors); }
+}
 async function adCampaignsRoute(request,env,userId) {
   const cors=corsHeaders(request,env);
   if(request.method==="GET") {
@@ -1569,18 +1595,27 @@ async function adCampaignsRoute(request,env,userId) {
   if(!safeUrl(creativeUrl)||!safeUrl(thumbnailUrl)||!safeUrl(destinationUrl)) return json({error:"Campaign links must be valid HTTP or HTTPS URLs."},400,cors);
   if(type==="video"&&!creativeUrl) return json({error:"A video URL is required for a video campaign."},400,cors);
   if(["website","product","service","business"].includes(type)&&!destinationUrl) return json({error:"A destination website URL is required."},400,cors);
-  const budget=Number(body?.total_budget_ngn);
-  if(!Number.isSafeInteger(budget)||budget<1000||budget>100000000) return json({error:"Set a campaign budget between ₦1,000 and ₦100,000,000."},400,cors);
+  const budgetCurrency=String(body?.budget_currency||"NGN").toUpperCase();
+  const enteredBudget=Number(body?.budget_amount??body?.total_budget_ngn);
+  if(!/^[A-Z]{3}$/.test(budgetCurrency)||!Number.isFinite(enteredBudget)||enteredBudget<=0||enteredBudget>1000000) return json({error:"Enter a valid campaign budget and currency."},400,cors);
+  let fxRate=1,fxUpdatedAt="Local currency",budget=Math.round(enteredBudget);
+  try {
+    const fx=await getAdCurrencyToNgnRate(budgetCurrency);
+    fxRate=Number(fx.rate);fxUpdatedAt=fx.updated_at||null;
+    budget=Math.round(enteredBudget*fxRate);
+  } catch(e) { return json({error:"Could not convert "+budgetCurrency+" to NGN. Please try again later."},503,cors); }
+  if(!Number.isSafeInteger(budget)||budget<1000||budget>100000000) return json({error:"Converted campaign budget must be between ₦1,000 and ₦100,000,000."},400,cors);
   let countries=Array.isArray(body?.target_countries)?body.target_countries:["NG"];
   countries=[...new Set(countries.filter(x=>typeof x==="string"&&/^[A-Z]{2}$/.test(x)).slice(0,10))];
   if(!countries.length) countries=["NG"];
   const audience=body?.target_audience&&typeof body.target_audience==="object"&&!Array.isArray(body.target_audience)?body.target_audience:{};
+  audience.__alu_budget_display={amount:enteredBudget,currency:budgetCurrency,ngn_amount:budget,fx_rate:fxRate,fx_updated_at:fxUpdatedAt,fx_source:"ExchangeRate-API"};
   if(JSON.stringify(audience).length>3000) return json({error:"Audience settings are too large."},400,cors);
   const now=new Date().toISOString(), id=crypto.randomUUID();
   const starts=body?.starts_at?new Date(body.starts_at):null, ends=body?.ends_at?new Date(body.ends_at):null;
   if((starts&&!Number.isFinite(starts.getTime()))||(ends&&!Number.isFinite(ends.getTime()))||(starts&&ends&&ends<=starts)) return json({error:"Campaign dates are invalid."},400,cors);
   await env.DB.prepare("INSERT INTO ad_campaigns (id,user_id,campaign_type,title,description,creative_url,thumbnail_url,destination_url,call_to_action,target_countries_json,target_audience_json,total_budget_ngn,status,starts_at,ends_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'draft',?,?,?,?)").bind(id,userId,type,title,description,creativeUrl,thumbnailUrl,destinationUrl,cta,JSON.stringify(countries),JSON.stringify(audience),budget,starts?starts.toISOString():null,ends?ends.toISOString():null,now,now).run();
-  return json({ok:true,campaign:{id,campaign_type:type,title,total_budget_ngn:budget,currency:"NGN",status:"draft"}},201,cors);
+  return json({ok:true,campaign:{id,campaign_type:type,title,total_budget_ngn:budget,currency:"NGN",budget_amount:enteredBudget,budget_currency:budgetCurrency,fx_rate:fxRate,fx_updated_at:fxUpdatedAt,status:"draft"}},201,cors);
 }
 async function adCampaignCheckoutRoute(request,env,userId) {
   const cors=corsHeaders(request,env);
@@ -3516,6 +3551,7 @@ var worker_default = {
           return json({ error: "Invalid or expired session" }, 401, cors);
         return await courseCheckoutRoute(request, env, session.user_id);
       }
+      if (url.pathname === "/api/public/advertising/fx" && request.method === "GET") return await publicAdFxRoute(request,env);
       if (url.pathname === "/api/public/advertising/feed" && request.method === "GET") return await publicAdFeedRoute(request,env);
       if (url.pathname === "/api/public/advertising/event" && request.method === "POST") return await adCampaignEventRoute(request,env);
       if (url.pathname === "/api/me/advertising/report") {

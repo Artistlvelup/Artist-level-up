@@ -1610,7 +1610,7 @@ async function adCampaignsRoute(request,env,userId) {
   } catch(e) { return json({error:"Could not convert "+budgetCurrency+" to NGN. Please try again later."},503,cors); }
   if(!Number.isSafeInteger(budget)||budget<1000||budget>100000000) return json({error:"Converted campaign budget must be between ₦1,000 and ₦100,000,000."},400,cors);
   let countries=Array.isArray(body?.target_countries)?body.target_countries:["NG"];
-  countries=[...new Set(countries.filter(x=>typeof x==="string"&&/^[A-Z]{2}$/.test(x)).slice(0,10))];
+  countries=[...new Set(countries.filter(x=>typeof x==="string"&&(x==="ALL"||/^[A-Z]{2}$/.test(x))).slice(0,10))];
   if(!countries.length) countries=["NG"];
   const audience=body?.target_audience&&typeof body.target_audience==="object"&&!Array.isArray(body.target_audience)?body.target_audience:{};
   audience.__alu_budget_display={amount:enteredBudget,currency:budgetCurrency,ngn_amount:budget,fx_rate:fxRate,fx_updated_at:fxUpdatedAt,fx_source:"ExchangeRate-API"};

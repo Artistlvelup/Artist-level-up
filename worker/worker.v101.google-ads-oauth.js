@@ -1489,18 +1489,35 @@ __name(musicUploadFeeVerifyRoute, "musicUploadFeeVerifyRoute");
 
 
 
-// Approved starter CPC schedule for General Artist Level Up advertising.
-// These are local-currency display/pricing decisions only. Click charging remains
-// disabled until billing, fraud controls, and reporting are completed and tested.
+// V101 country-to-local-currency map used by both FX display and CPC billing.
+const AD_COUNTRY_CURRENCY_V101 = Object.freeze({"AW":"AWG","AF":"AFN","AO":"AOA","AI":"XCD","AX":"EUR","AL":"ALL","AD":"EUR","AE":"AED","AR":"ARS","AM":"AMD","AS":"USD","TF":"EUR","AG":"XCD","AU":"AUD","AT":"EUR","AZ":"AZN","BI":"BIF","BE":"EUR","BJ":"XOF","BQ":"USD","BF":"XOF","BD":"BDT","BG":"BGN","BH":"BHD","BS":"BSD","BA":"BAM","BL":"EUR","BY":"BYN","BZ":"BZD","BM":"BMD","BO":"BOB","BR":"BRL","BB":"BBD","BN":"BND","BT":"INR","BV":"NOK","BW":"BWP","CF":"XAF","CA":"CAD","CC":"AUD","CH":"CHF","CL":"CLP","CN":"CNY","CI":"XOF","CM":"XAF","CD":"CDF","CG":"XAF","CK":"NZD","CO":"COP","KM":"KMF","CV":"CVE","CR":"CRC","CU":"CUP","CW":"XCG","CX":"AUD","KY":"KYD","CY":"EUR","CZ":"CZK","DE":"EUR","DJ":"DJF","DM":"XCD","DK":"DKK","DO":"DOP","DZ":"DZD","EC":"USD","EG":"EGP","ER":"ERN","EH":"MAD","ES":"EUR","EE":"EUR","ET":"ETB","FI":"EUR","FJ":"FJD","FK":"FKP","FR":"EUR","FO":"DKK","FM":"USD","GA":"XAF","GB":"GBP","GE":"GEL","GG":"GBP","GH":"GHS","GI":"GIP","GN":"GNF","GP":"EUR","GM":"GMD","GW":"XOF","GQ":"XAF","GR":"EUR","GD":"XCD","GL":"DKK","GT":"GTQ","GF":"EUR","GU":"USD","GY":"GYD","HK":"HKD","HM":"AUD","HN":"HNL","HR":"EUR","HT":"HTG","HU":"HUF","ID":"IDR","IM":"GBP","IN":"INR","IO":"USD","IE":"EUR","IR":"IRR","IQ":"IQD","IS":"ISK","IL":"ILS","IT":"EUR","JM":"JMD","JE":"GBP","JO":"JOD","JP":"JPY","KZ":"KZT","KE":"KES","KG":"KGS","KH":"KHR","KI":"AUD","KN":"XCD","KR":"KRW","KW":"KWD","LA":"LAK","LB":"LBP","LR":"LRD","LY":"LYD","LC":"XCD","LI":"CHF","LK":"LKR","LS":"ZAR","LT":"EUR","LU":"EUR","LV":"EUR","MO":"MOP","MF":"EUR","MA":"MAD","MC":"EUR","MD":"MDL","MG":"MGA","MV":"MVR","MX":"MXN","MH":"USD","MK":"MKD","ML":"XOF","MT":"EUR","MM":"MMK","ME":"EUR","MN":"MNT","MP":"USD","MZ":"MZN","MR":"MRU","MS":"XCD","MQ":"EUR","MU":"MUR","MW":"MWK","MY":"MYR","YT":"EUR","NA":"ZAR","NC":"XPF","NE":"XOF","NF":"AUD","NG":"NGN","NI":"NIO","NU":"NZD","NL":"EUR","NO":"NOK","NP":"NPR","NR":"AUD","NZ":"NZD","OM":"OMR","PK":"PKR","PA":"PAB","PN":"NZD","PE":"PEN","PH":"PHP","PW":"USD","PG":"PGK","PL":"PLN","PR":"USD","KP":"KPW","PT":"EUR","PY":"PYG","PS":"ILS","PF":"XPF","QA":"QAR","RE":"EUR","RO":"RON","RU":"RUB","RW":"RWF","SA":"SAR","SD":"SDG","SN":"XOF","SG":"SGD","GS":"GBP","SH":"SHP","SJ":"NOK","SB":"SBD","SL":"SLE","SV":"USD","SM":"EUR","SO":"SOS","PM":"EUR","RS":"RSD","SS":"SSP","ST":"STN","SR":"SRD","SK":"EUR","SI":"EUR","SE":"SEK","SZ":"SZL","SX":"XCG","SC":"SCR","SY":"SYP","TC":"USD","TD":"XAF","TG":"XOF","TH":"THB","TJ":"TJS","TK":"NZD","TM":"TMT","TL":"USD","TO":"TOP","TT":"TTD","TN":"TND","TR":"TRY","TV":"AUD","TW":"TWD","TZ":"TZS","UG":"UGX","UA":"UAH","UM":"USD","UY":"UYU","US":"USD","UZ":"UZS","VA":"EUR","VC":"XCD","VE":"VES","VG":"USD","VI":"USD","VN":"VND","VU":"VUV","WF":"XPF","WS":"WST","YE":"YER","ZA":"ZAR","ZM":"ZMW","ZW":"USD","XK":"EUR"});
+
+// Agreed General Artist Level Up CPC rule:
+// - Nigeria: NGN 20 per valid click.
+// - Iran and Lebanon: agreed NGN-50-equivalent local amounts.
+// - Every other mapped country: 2 units of its own local currency per valid click.
+// The NGN ledger amount is calculated from the daily FX rate and rounded up to at
+// least NGN 1 because the existing campaign ledger stores whole naira.
 const AD_CLICK_PRICING_V101 = Object.freeze({
   NG: Object.freeze({ currency: "NGN", amount: 20, naira_reference: 20 }),
   IR: Object.freeze({ currency: "IRR", amount: 72000, naira_reference: 50 }),
   LB: Object.freeze({ currency: "LBP", amount: 3300, naira_reference: 50 })
 });
 
-function adClickPriceForCountry(country) {
+async function adClickPriceForCountry(country) {
   const code=String(country||"").toUpperCase();
-  return AD_CLICK_PRICING_V101[code]||null;
+  const special=AD_CLICK_PRICING_V101[code];
+  if(special) return special;
+  const currency=AD_COUNTRY_CURRENCY_V101[code];
+  if(!currency) return null;
+  try {
+    const fx=await getAdCurrencyToNgnRate(currency);
+    const charge=Math.max(1,Math.ceil(2*Number(fx.rate)));
+    if(!Number.isSafeInteger(charge)||charge<=0) return null;
+    return {currency,amount:2,naira_reference:charge,fx_rate:Number(fx.rate),fx_updated_at:fx.updated_at||null};
+  } catch {
+    return null;
+  }
 }
 async function adVisitorHash(request,campaignId) {
   const ip=request.headers.get("CF-Connecting-IP")||"unknown";
@@ -1512,10 +1529,11 @@ async function publicAdFeedRoute(request,env) {
   const cors=corsHeaders(request,env);
   if(request.method!=="GET") return json({error:"Method not allowed"},405,cors);
   const country=String(request.cf?.country||"").toUpperCase().slice(0,2);
-  // Do not serve paid inventory in a country until its CPC rate is configured.
-  if(!adClickPriceForCountry(country)) return json({ok:true,placement:"global_video",ads:[],reason:"advertising_not_priced_in_this_country"},200,cors);
+  // Resolve the agreed local-currency CPC price before serving paid inventory.
+  const clickPrice=await adClickPriceForCountry(country);
+  if(!clickPrice) return json({ok:true,placement:"global_video",ads:[],reason:"advertising_currency_rate_unavailable"},200,cors);
   const now=new Date().toISOString();
-  const clickCostNgn=Number(adClickPriceForCountry(country).naira_reference);
+  const clickCostNgn=Number(clickPrice.naira_reference);
   const rows=await env.DB.prepare("SELECT c.id,c.campaign_type,c.title,c.description,c.creative_url,c.thumbnail_url,c.destination_url,c.call_to_action FROM ad_campaigns c WHERE c.status='approved' AND c.spent_ngn+?<=c.total_budget_ngn AND (c.starts_at IS NULL OR c.starts_at<=?) AND (c.ends_at IS NULL OR c.ends_at>?) AND EXISTS (SELECT 1 FROM ad_campaign_payments p WHERE p.campaign_id=c.id AND p.status='paid') AND (EXISTS (SELECT 1 FROM json_each(c.target_countries_json) j WHERE j.value=?) OR EXISTS (SELECT 1 FROM json_each(c.target_countries_json) j WHERE j.value='ALL')) ORDER BY RANDOM() LIMIT 60").bind(clickCostNgn,now,now,country).all();
   const candidates=rows.results||[];
   const eligible=await Promise.all(candidates.map(async ad=>{
@@ -1548,7 +1566,7 @@ async function adCampaignEventRoute(request,env) {
     if(!priorAction) return json({ok:true,recorded:false,reason:"prior_engagement_required"},200,cors);
   }
   if(eventType==="click") {
-    const price=adClickPriceForCountry(country);
+    const price=await adClickPriceForCountry(country);
     if(!price) return json({ok:true,recorded:false,reason:"click_pricing_not_configured"},200,cors);
     const ip=request.headers.get("CF-Connecting-IP")||"unknown";
     const rateNow=Math.floor(Date.now()/1000);
@@ -1618,7 +1636,7 @@ async function publicAdFxRoute(request,env) {
   if(request.method!=="GET") return json({error:"Method not allowed"},405,cors);
   const requested=new URL(request.url).searchParams.get("currency")||"LOCAL";
   const country=String(request.cf?.country||"").toUpperCase();
-  const localCurrencyByCountry={"AW":"AWG","AF":"AFN","AO":"AOA","AI":"XCD","AX":"EUR","AL":"ALL","AD":"EUR","AE":"AED","AR":"ARS","AM":"AMD","AS":"USD","TF":"EUR","AG":"XCD","AU":"AUD","AT":"EUR","AZ":"AZN","BI":"BIF","BE":"EUR","BJ":"XOF","BQ":"USD","BF":"XOF","BD":"BDT","BG":"BGN","BH":"BHD","BS":"BSD","BA":"BAM","BL":"EUR","BY":"BYN","BZ":"BZD","BM":"BMD","BO":"BOB","BR":"BRL","BB":"BBD","BN":"BND","BT":"INR","BV":"NOK","BW":"BWP","CF":"XAF","CA":"CAD","CC":"AUD","CH":"CHF","CL":"CLP","CN":"CNY","CI":"XOF","CM":"XAF","CD":"CDF","CG":"XAF","CK":"NZD","CO":"COP","KM":"KMF","CV":"CVE","CR":"CRC","CU":"CUP","CW":"XCG","CX":"AUD","KY":"KYD","CY":"EUR","CZ":"CZK","DE":"EUR","DJ":"DJF","DM":"XCD","DK":"DKK","DO":"DOP","DZ":"DZD","EC":"USD","EG":"EGP","ER":"ERN","EH":"MAD","ES":"EUR","EE":"EUR","ET":"ETB","FI":"EUR","FJ":"FJD","FK":"FKP","FR":"EUR","FO":"DKK","FM":"USD","GA":"XAF","GB":"GBP","GE":"GEL","GG":"GBP","GH":"GHS","GI":"GIP","GN":"GNF","GP":"EUR","GM":"GMD","GW":"XOF","GQ":"XAF","GR":"EUR","GD":"XCD","GL":"DKK","GT":"GTQ","GF":"EUR","GU":"USD","GY":"GYD","HK":"HKD","HM":"AUD","HN":"HNL","HR":"EUR","HT":"HTG","HU":"HUF","ID":"IDR","IM":"GBP","IN":"INR","IO":"USD","IE":"EUR","IR":"IRR","IQ":"IQD","IS":"ISK","IL":"ILS","IT":"EUR","JM":"JMD","JE":"GBP","JO":"JOD","JP":"JPY","KZ":"KZT","KE":"KES","KG":"KGS","KH":"KHR","KI":"AUD","KN":"XCD","KR":"KRW","KW":"KWD","LA":"LAK","LB":"LBP","LR":"LRD","LY":"LYD","LC":"XCD","LI":"CHF","LK":"LKR","LS":"ZAR","LT":"EUR","LU":"EUR","LV":"EUR","MO":"MOP","MF":"EUR","MA":"MAD","MC":"EUR","MD":"MDL","MG":"MGA","MV":"MVR","MX":"MXN","MH":"USD","MK":"MKD","ML":"XOF","MT":"EUR","MM":"MMK","ME":"EUR","MN":"MNT","MP":"USD","MZ":"MZN","MR":"MRU","MS":"XCD","MQ":"EUR","MU":"MUR","MW":"MWK","MY":"MYR","YT":"EUR","NA":"ZAR","NC":"XPF","NE":"XOF","NF":"AUD","NG":"NGN","NI":"NIO","NU":"NZD","NL":"EUR","NO":"NOK","NP":"NPR","NR":"AUD","NZ":"NZD","OM":"OMR","PK":"PKR","PA":"PAB","PN":"NZD","PE":"PEN","PH":"PHP","PW":"USD","PG":"PGK","PL":"PLN","PR":"USD","KP":"KPW","PT":"EUR","PY":"PYG","PS":"ILS","PF":"XPF","QA":"QAR","RE":"EUR","RO":"RON","RU":"RUB","RW":"RWF","SA":"SAR","SD":"SDG","SN":"XOF","SG":"SGD","GS":"GBP","SH":"SHP","SJ":"NOK","SB":"SBD","SL":"SLE","SV":"USD","SM":"EUR","SO":"SOS","PM":"EUR","RS":"RSD","SS":"SSP","ST":"STN","SR":"SRD","SK":"EUR","SI":"EUR","SE":"SEK","SZ":"SZL","SX":"XCG","SC":"SCR","SY":"SYP","TC":"USD","TD":"XAF","TG":"XOF","TH":"THB","TJ":"TJS","TK":"NZD","TM":"TMT","TL":"USD","TO":"TOP","TT":"TTD","TN":"TND","TR":"TRY","TV":"AUD","TW":"TWD","TZ":"TZS","UG":"UGX","UA":"UAH","UM":"USD","UY":"UYU","US":"USD","UZ":"UZS","VA":"EUR","VC":"XCD","VE":"VES","VG":"USD","VI":"USD","VN":"VND","VU":"VUV","WF":"XPF","WS":"WST","YE":"YER","ZA":"ZAR","ZM":"ZMW","ZW":"USD","XK":"EUR"};
+  const localCurrencyByCountry=AD_COUNTRY_CURRENCY_V101;;
   const code=requested.toUpperCase()==="LOCAL"?localCurrencyByCountry[country]:requested.toUpperCase();
   if(!code) return json({error:"Local currency is not available for this location. Please contact support."},422,cors);
   try {

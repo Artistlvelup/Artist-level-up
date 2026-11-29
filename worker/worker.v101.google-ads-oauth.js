@@ -1566,6 +1566,28 @@ async function adCampaignEventRoute(request,env) {
   const changed=Number(insert?.meta?.changes||0)>0;
   return json({ok:true,recorded:changed,deduplicated:!changed},changed?201:200,cors);
 }
+async function publicAdLandingRoute(request,env,url) {
+  const cors=corsHeaders(request,env);
+  if(request.method!=="GET") return json({error:"Method not allowed"},405,cors);
+  const campaignId=cleanText(url.searchParams.get("campaign_id"),64,true);
+  if(!campaignId) return json({error:"Campaign not found."},400,cors);
+  const campaign=await env.DB.prepare("SELECT id,destination_url,status FROM ad_campaigns WHERE id=? LIMIT 1").bind(campaignId).first();
+  if(!campaign||!["approved","completed"].includes(campaign.status)||!campaign.destination_url) return json({error:"This advert is no longer available."},404,cors);
+  const paid=await env.DB.prepare("SELECT id FROM ad_campaign_payments WHERE campaign_id=? AND status='paid' LIMIT 1").bind(campaignId).first();
+  if(!paid) return json({error:"This advert is not available."},404,cors);
+  let destination;
+  try { destination=new URL(campaign.destination_url); if(!["http:","https:"].includes(destination.protocol)||destination.username||destination.password) throw new Error("invalid"); }
+  catch { return json({error:"Advert destination is invalid."},410,cors); }
+  const country=String(request.cf?.country||"").toUpperCase().slice(0,2);
+  const visitorHash=await adVisitorHash(request,campaignId);
+  const since=new Date(Date.now()-24*60*60*1000).toISOString();
+  const priorClick=await env.DB.prepare("SELECT id FROM ad_campaign_events WHERE campaign_id=? AND event_type='click' AND visitor_hash=? AND created_at>=? LIMIT 1").bind(campaignId,visitorHash,since).first();
+  if(priorClick) {
+    const now=new Date().toISOString();
+    await env.DB.prepare("INSERT INTO ad_campaign_events (id,campaign_id,event_type,placement,visitor_hash,created_at,country_code,charge_ngn) SELECT ?,?,'landing_visit','global_video',?,?,?,0 WHERE NOT EXISTS (SELECT 1 FROM ad_campaign_events WHERE campaign_id=? AND event_type='landing_visit' AND visitor_hash=? AND created_at>=?)").bind(crypto.randomUUID(),campaignId,visitorHash,now,country,campaignId,visitorHash,new Date(Date.now()-60*60*1000).toISOString()).run();
+  }
+  return new Response(null,{status:302,headers:{...cors,Location:destination.toString(),"Cache-Control":"no-store"}});
+}
 async function adCampaignReportRoute(request,env,userId) {
   const cors=corsHeaders(request,env);
   if(request.method!=="GET") return json({error:"Method not allowed"},405,cors);

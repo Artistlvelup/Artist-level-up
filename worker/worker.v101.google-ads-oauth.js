@@ -1489,6 +1489,15 @@ __name(musicUploadFeeVerifyRoute, "musicUploadFeeVerifyRoute");
 
 
 
+// Approved starter CPC schedule for General Artist Level Up advertising.
+// These are local-currency display/pricing decisions only. Click charging remains
+// disabled until billing, fraud controls, and reporting are completed and tested.
+const AD_CLICK_PRICING_V101 = Object.freeze({
+  NG: Object.freeze({ currency: "NGN", amount: 20, naira_reference: 20 }),
+  IR: Object.freeze({ currency: "IRR", amount: 72000, naira_reference: 50 }),
+  LB: Object.freeze({ currency: "LBP", amount: 3300, naira_reference: 50 })
+});
+
 async function adVisitorHash(request,campaignId) {
   const ip=request.headers.get("CF-Connecting-IP")||"unknown";
   const ua=(request.headers.get("User-Agent")||"").slice(0,300);

@@ -2592,7 +2592,7 @@ async function mediaUploadProxyRoute(request, env, userId, url) {
   const purpose = cleanText(url.searchParams.get("purpose"), 24, true);
   const filename = cleanText(url.searchParams.get("filename"), 180, true);
   const contentType = cleanText(request.headers.get("Content-Type"), 100, true).toLowerCase();
-  if (!["audio", "beat", "beat-master", "thumbnail", "picture", "video", "community-picture", "community-video"].includes(purpose))
+  if (!["audio", "beat", "beat-master", "thumbnail", "picture", "video", "community-picture", "community-video", "advertising-video", "advertising-thumbnail"].includes(purpose))
     return json({ error: "INVALID_PURPOSE" }, 400, cors);
   const communityUpload = purpose === "community-picture" || purpose === "community-video";
   const advertisingUpload = purpose === "advertising-video" || purpose === "advertising-thumbnail";

@@ -1498,6 +1498,10 @@ const AD_CLICK_PRICING_V101 = Object.freeze({
   LB: Object.freeze({ currency: "LBP", amount: 3300, naira_reference: 50 })
 });
 
+function adClickPriceForCountry(country) {
+  const code=String(country||"").toUpperCase();
+  return AD_CLICK_PRICING_V101[code]||null;
+}
 async function adVisitorHash(request,campaignId) {
   const ip=request.headers.get("CF-Connecting-IP")||"unknown";
   const ua=(request.headers.get("User-Agent")||"").slice(0,300);
@@ -1507,7 +1511,9 @@ async function adVisitorHash(request,campaignId) {
 async function publicAdFeedRoute(request,env) {
   const cors=corsHeaders(request,env);
   if(request.method!=="GET") return json({error:"Method not allowed"},405,cors);
-  const country=String(request.cf?.country||"NG").toUpperCase().slice(0,2);
+  const country=String(request.cf?.country||"").toUpperCase().slice(0,2);
+  // Do not serve paid inventory in a country until its CPC rate is configured.
+  if(!adClickPriceForCountry(country)) return json({ok:true,placement:"global_video",ads:[],reason:"advertising_not_priced_in_this_country"},200,cors);
   const now=new Date().toISOString();
   const rows=await env.DB.prepare("SELECT c.id,c.campaign_type,c.title,c.description,c.creative_url,c.thumbnail_url,c.destination_url,c.call_to_action FROM ad_campaigns c WHERE c.status='approved' AND c.spent_ngn<c.total_budget_ngn AND (c.starts_at IS NULL OR c.starts_at<=?) AND (c.ends_at IS NULL OR c.ends_at>?) AND EXISTS (SELECT 1 FROM ad_campaign_payments p WHERE p.campaign_id=c.id AND p.status='paid') AND (EXISTS (SELECT 1 FROM json_each(c.target_countries_json) j WHERE j.value=?) OR EXISTS (SELECT 1 FROM json_each(c.target_countries_json) j WHERE j.value='ALL')) ORDER BY RANDOM() LIMIT 60").bind(now,now,country).all();
   const candidates=rows.results||[];
@@ -1524,6 +1530,7 @@ async function adCampaignEventRoute(request,env) {
   const body=await readJson(request), campaignId=cleanText(body?.campaign_id,64,true);
   const eventType=["impression","click","landing_visit"].includes(body?.event_type)?body.event_type:"";
   if(!campaignId||!eventType) return json({error:"Invalid advertising event."},400,cors);
+  const country=String(request.cf?.country||"").toUpperCase().slice(0,2);
   const botScore=Number(request.cf?.botManagement?.score);
   if(Number.isFinite(botScore)&&botScore>0&&botScore<30) return json({ok:true,recorded:false,filtered:true},200,cors);
   const campaign=await env.DB.prepare("SELECT id,status,total_budget_ngn,spent_ngn,starts_at,ends_at FROM ad_campaigns WHERE id=? LIMIT 1").bind(campaignId).first();
@@ -1540,11 +1547,21 @@ async function adCampaignEventRoute(request,env) {
     if(!priorAction) return json({ok:true,recorded:false,reason:"prior_engagement_required"},200,cors);
   }
   if(eventType==="click") {
+    const price=adClickPriceForCountry(country);
+    if(!price) return json({ok:true,recorded:false,reason:"click_pricing_not_configured"},200,cors);
     const ip=request.headers.get("CF-Connecting-IP")||"unknown";
     const rateNow=Math.floor(Date.now()/1000);
     if(!await rateAllowed(env,"ad-click:ip:"+ip,rateNow)) return response({error:"Too many advertising clicks. Please try again shortly."},429,cors);
+    const eventId=crypto.randomUUID();
+    const chargeNgn=Number(price.naira_reference);
+    if(!Number.isSafeInteger(chargeNgn)||chargeNgn<=0) return json({error:"Advertising click price is not configured safely."},503,cors);
+    const insert=env.DB.prepare("INSERT INTO ad_campaign_events (id,campaign_id,event_type,placement,visitor_hash,created_at,country_code,local_currency,local_price,charge_ngn) SELECT ?,?,?,'global_video',?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM ad_campaign_events WHERE campaign_id=? AND event_type=? AND visitor_hash=? AND created_at>=?) AND EXISTS (SELECT 1 FROM ad_campaigns WHERE id=? AND status='approved' AND spent_ngn+?<=total_budget_ngn)").bind(eventId,campaignId,eventType,visitorHash,now,country,price.currency,price.amount,chargeNgn,campaignId,eventType,visitorHash,since,campaignId,chargeNgn);
+    const spend=env.DB.prepare("UPDATE ad_campaigns SET spent_ngn=spent_ngn+?,status=CASE WHEN spent_ngn+?>=total_budget_ngn THEN 'completed' ELSE status END,updated_at=? WHERE id=? AND EXISTS (SELECT 1 FROM ad_campaign_events WHERE id=? AND event_type='click' AND charge_ngn=?)").bind(chargeNgn,chargeNgn,now,campaignId,eventId,chargeNgn);
+    const results=await env.DB.batch([insert,spend]);
+    const changed=Number(results?.[0]?.meta?.changes||0)>0;
+    return json({ok:true,recorded:changed,deduplicated:!changed,charged_ngn:changed?chargeNgn:0,country,local_currency:price.currency,local_price:price.amount},changed?201:200,cors);
   }
-  const insert=await env.DB.prepare("INSERT INTO ad_campaign_events (id,campaign_id,event_type,placement,visitor_hash,created_at) SELECT ?,?,?,'global_video',?,? WHERE NOT EXISTS (SELECT 1 FROM ad_campaign_events WHERE campaign_id=? AND event_type=? AND visitor_hash=? AND created_at>=?)").bind(crypto.randomUUID(),campaignId,eventType,visitorHash,now,campaignId,eventType,visitorHash,since).run();
+  const insert=await env.DB.prepare("INSERT INTO ad_campaign_events (id,campaign_id,event_type,placement,visitor_hash,created_at,country_code,charge_ngn) SELECT ?,?,?,'global_video',?,?,?,0 WHERE NOT EXISTS (SELECT 1 FROM ad_campaign_events WHERE campaign_id=? AND event_type=? AND visitor_hash=? AND created_at>=?)").bind(crypto.randomUUID(),campaignId,eventType,visitorHash,now,country,campaignId,eventType,visitorHash,since).run();
   const changed=Number(insert?.meta?.changes||0)>0;
   return json({ok:true,recorded:changed,deduplicated:!changed},changed?201:200,cors);
 }

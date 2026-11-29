@@ -1281,87 +1281,105 @@ body{background:#080a0f!important}.app{max-width:none!important}.nav.listener-bo
   <button class="creator-room-box" type="button" onclick="return openDJMixStudio(event)" style="min-height:128px;text-align:left;border-color:#2c9c91;background:linear-gradient(135deg,#0d2828,#15161c)"><span class="creator-room-box-icon">🎧</span><b>DJ Mixing Studio</b><small>Load two songs, blend tracks and record your DJ mix</small></button>
   <button class="creator-room-box" type="button" data-go="producerDashboard" style="min-height:128px;text-align:left;border-color:#d6b63b;background:linear-gradient(135deg,#211b05,#15161c)"><span class="creator-room-box-icon">🎹</span><b>Producer Center</b><small>Upload beats, connect payout bank and publish beats to the Beat Marketplace</small></button>
 </div>
-<div class="card creator-tool-panel" id="aluDJMixPanel" style="display:none;border:1px solid #287f78;background:linear-gradient(145deg,#101c22,#111217);margin:12px 0;padding:14px">
+<div class="card creator-tool-panel alu-dj-studio" id="aluDJMixPanel" style="display:none">
  <button class="btn" type="button" onclick="return closeDJMixStudio(event)">← Back to Creator Room</button>
- <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:12px 0"><div><span class="pill">🎧 CREATOR ROOM</span><h2 style="margin:7px 0 2px">DJ Mixing Studio</h2><p class="tiny muted" style="margin:0">Two decks. One live mix.</p></div><span style="font-size:28px">🎚️</span></div>
+ <header class="alu-dj-header"><div><span class="alu-dj-kicker">ARTIST LEVEL UP · CREATOR ROOM</span><h2>DJ Mixing Studio</h2><p>Professional two-deck setup · Load two tracks and mix live</p></div><span class="alu-dj-live"><i></i> TWO DECKS</span></header>
  <style>
- #aluDJMixPanel{color:#f5f7fa}
- #aluDJMixPanel .alu-dj-console{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,.72fr) minmax(0,1fr);gap:12px;align-items:stretch;margin-top:14px}
- #aluDJMixPanel .alu-dj-deck{min-width:0;padding:12px;border-radius:16px;background:linear-gradient(145deg,#252b35,#11151c 65%);border:1px solid #495361;box-shadow:inset 0 1px 0 #ffffff14,0 12px 24px #0006}
- #aluDJMixPanel .alu-dj-deck-head{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px}
- #aluDJMixPanel .alu-dj-deck-head h3{font-size:14px;letter-spacing:1.5px;margin:0}
- #aluDJMixPanel .alu-dj-led{width:8px;height:8px;border-radius:50%;background:#515965;box-shadow:0 0 0 3px #ffffff0c}
- #aluDJMixPanel .alu-dj-track{background:#090d12;border:1px solid #343d49;border-radius:7px;padding:8px;margin-bottom:10px;min-height:52px}
- #aluDJMixPanel .alu-dj-name{font-size:12px;color:#e7edf5;overflow-wrap:anywhere;min-height:17px}
- #aluDJMixPanel .alu-dj-time{display:flex;justify-content:space-between;font:700 11px ui-monospace,monospace;color:#8fdbc9;margin-top:5px}
- #aluDJMixPanel .alu-dj-platter-wrap{position:relative;display:grid;place-items:center;padding:5px 0 10px}
- #aluDJMixPanel .alu-dj-platter{width:min(100%,220px);aspect-ratio:1;border-radius:50%;position:relative;background:repeating-radial-gradient(circle at center,#111 0 2px,#20242a 3px 4px,#0b0d10 5px 6px);border:7px solid #343b45;box-shadow:0 0 0 2px #080a0e,0 8px 18px #000b,inset 0 0 18px #000;animation:aluDjSpin 2.2s linear infinite;animation-play-state:paused}
+ #aluDJMixPanel.alu-dj-studio{background:linear-gradient(145deg,#10151b,#080b10);border:1px solid #3d4650;border-radius:18px;padding:16px;color:#f2f4f6;overflow:hidden}
+ #aluDJMixPanel .alu-dj-header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:15px 0 18px}
+ #aluDJMixPanel .alu-dj-kicker{font-size:10px;letter-spacing:2.4px;color:#9ba8b6;font-weight:900}
+ #aluDJMixPanel .alu-dj-header h2{font-size:25px;letter-spacing:.3px;margin:5px 0}
+ #aluDJMixPanel .alu-dj-header p{font-size:12px;color:#aab4bf;margin:0}
+ #aluDJMixPanel .alu-dj-live{font-size:10px;letter-spacing:1px;color:#d9e3e8;border:1px solid #46525e;border-radius:30px;padding:8px 10px;white-space:nowrap}
+ #aluDJMixPanel .alu-dj-live i{display:inline-block;width:7px;height:7px;background:#4dd4a1;border-radius:50%;margin-right:6px;box-shadow:0 0 8px #4dd4a1}
+ #aluDJMixPanel .alu-dj-console{display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,.72fr) minmax(0,1fr);gap:12px;align-items:stretch}
+ #aluDJMixPanel .alu-dj-deck{min-width:0;position:relative;padding:13px;border-radius:13px;background:linear-gradient(145deg,#353c45 0%,#20262e 24%,#11161d 75%,#090d12 100%);border:1px solid #626b75;box-shadow:inset 0 1px 0 #ffffff30,inset 0 -5px 14px #0008,0 13px 25px #0008}
+ #aluDJMixPanel .alu-dj-deck:before{content:"";position:absolute;inset:5px;border:1px solid #ffffff0b;border-radius:9px;pointer-events:none}
+ #aluDJMixPanel .alu-dj-deck-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding:2px 3px}
+ #aluDJMixPanel .alu-dj-deck-head h3{font-size:12px;letter-spacing:2px;margin:0;color:#dce2e8}
+ #aluDJMixPanel .alu-dj-led{width:8px;height:8px;border-radius:50%;background:#59636e;box-shadow:0 0 0 3px #ffffff0c}
+ #aluDJMixPanel .alu-dj-track{background:linear-gradient(#080b0f,#111820);border:1px solid #4b5662;border-radius:5px;padding:9px 10px;margin-bottom:12px;min-height:52px;box-shadow:inset 0 2px 8px #000}
+ #aluDJMixPanel .alu-dj-name{font-size:11px;color:#e9eef3;overflow-wrap:anywhere;min-height:16px;font-weight:800;letter-spacing:.4px}
+ #aluDJMixPanel .alu-dj-time{display:flex;justify-content:space-between;font:700 10px ui-monospace,monospace;color:#8fe0cd;margin-top:5px}
+ #aluDJMixPanel .alu-dj-platter-wrap{position:relative;display:grid;place-items:center;padding:7px 0 14px;min-height:260px}
+ #aluDJMixPanel .alu-dj-platter{width:min(100%,260px);aspect-ratio:1;border-radius:50%;position:relative;background:repeating-radial-gradient(circle at center,#111419 0 2px,#242a31 3px 4px,#0b0e12 5px 6px);border:11px solid #101419;outline:2px solid #737c85;box-shadow:0 0 0 5px #252c34,0 9px 22px #000,inset 0 0 0 2px #4d555e,inset 0 0 25px #000;animation:aluDjSpin 2.2s linear infinite;animation-play-state:paused}
+ #aluDJMixPanel .alu-dj-platter:before{content:"";position:absolute;inset:7px;border-radius:50%;border:1px solid #ffffff1a;background:repeating-radial-gradient(circle at center,transparent 0 10px,#ffffff08 11px 12px)}
+ #aluDJMixPanel .alu-dj-platter:after{content:"";position:absolute;inset:2px;border-radius:50%;background:repeating-conic-gradient(from 0deg,#ffffff55 0deg 1deg,transparent 1deg 15deg);mask:radial-gradient(circle,transparent 0 91%,#000 92% 100%);opacity:.45}
  #aluDJMixPanel .alu-dj-platter.is-playing{animation-play-state:running}
- #aluDJMixPanel .alu-dj-label{position:absolute;inset:34%;border-radius:50%;display:grid;place-items:center;text-align:center;background:radial-gradient(circle,#e5b84d 0 4%,#b47c2d 5% 12%,#20242b 13% 100%);border:2px solid #e8c56f;color:#16191e;font-size:10px;font-weight:1000;letter-spacing:1px;box-shadow:0 0 12px #000}
- #aluDJMixPanel .alu-dj-spindle{position:absolute;left:50%;top:50%;width:7px;height:7px;border-radius:50%;background:#e8e9eb;transform:translate(-50%,-50%);z-index:2}
- #aluDJMixPanel .alu-dj-arm{position:absolute;width:43%;height:5px;right:4%;top:17%;border-radius:9px;background:linear-gradient(#cbd0d8,#555e69);transform:rotate(43deg);transform-origin:92% 50%;box-shadow:0 2px 4px #000}
- #aluDJMixPanel .alu-dj-arm:before{content:"";position:absolute;right:-5px;top:-5px;width:14px;height:14px;border-radius:50%;background:radial-gradient(circle,#dce1e7,#555e69 65%,#111)}
- #aluDJMixPanel .alu-dj-wave{display:block;width:100%;height:48px;background:#080d12;border:1px solid #303945;border-radius:6px;margin:4px 0 10px}
- #aluDJMixPanel .alu-dj-file{display:block;width:100%;font-size:11px;color:#dce3eb;background:#0b1016;border:1px dashed #687584;border-radius:8px;padding:8px;box-sizing:border-box}
- #aluDJMixPanel .alu-dj-transport{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:9px 0}
- #aluDJMixPanel .alu-dj-transport button{padding:10px 4px;border-radius:8px;border:1px solid #596574;background:linear-gradient(#3a4350,#202630);color:#fff;font-size:12px;font-weight:900;box-shadow:0 2px 0 #090c10}
- #aluDJMixPanel .alu-dj-transport button:first-child{background:linear-gradient(#197c69,#105244);border-color:#48bba4}
+ #aluDJMixPanel .alu-dj-label{position:absolute;inset:34%;z-index:1;border-radius:50%;display:grid;place-content:center;text-align:center;background:radial-gradient(circle at 35% 30%,#f1d48b 0,#bb873b 34%,#6e451e 72%,#21180f 100%);border:3px double #e5c77f;color:#24190d;font-size:9px;font-weight:1000;letter-spacing:1px;line-height:1.4;box-shadow:0 0 0 2px #111,0 0 12px #000}
+ #aluDJMixPanel .alu-dj-spindle{position:absolute;left:50%;top:50%;width:8px;height:8px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#8c969f 60%,#222);transform:translate(-50%,-50%);z-index:3;box-shadow:0 0 2px #000}
+ #aluDJMixPanel .alu-dj-arm{position:absolute;width:42%;height:7px;right:1%;top:14%;z-index:4;border-radius:8px;background:linear-gradient(180deg,#e0e5e8,#727d87 48%,#252c33);transform:rotate(48deg);transform-origin:94% 50%;box-shadow:0 3px 5px #000}
+ #aluDJMixPanel .alu-dj-arm:before{content:"";position:absolute;right:-7px;top:-6px;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f5f7f8,#7d8790 55%,#20252b);border:1px solid #15191e}
+ #aluDJMixPanel .alu-dj-arm:after{content:"";position:absolute;left:0;top:1px;width:22px;height:5px;background:#252c33;border-radius:4px}
+ #aluDJMixPanel .alu-dj-wave{display:block;width:100%;height:38px;background:#080d12;border:1px solid #3a4652;border-radius:4px;margin:2px 0 10px}
+ #aluDJMixPanel .alu-dj-file{display:block;width:100%;font-size:11px;color:#dce3eb;background:#0b1016;border:1px solid #56616c;border-radius:5px;padding:8px;box-sizing:border-box}
+ #aluDJMixPanel .alu-dj-file-label{font-size:9px;letter-spacing:1.4px;color:#b8c2cc;font-weight:900;display:block;margin:5px 0}
+ #aluDJMixPanel .alu-dj-transport{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
+ #aluDJMixPanel .alu-dj-transport button{padding:11px 3px;border-radius:5px;border:1px solid #69737e;background:linear-gradient(#414b56,#202832);color:#fff;font-size:10px;font-weight:1000;box-shadow:0 3px 0 #080b0f;letter-spacing:.5px}
+ #aluDJMixPanel .alu-dj-transport button:first-child{background:linear-gradient(#27957f,#125748);border-color:#62d7c0}
  #aluDJMixPanel .alu-dj-control{margin-top:9px}
- #aluDJMixPanel .alu-dj-control label{display:flex;justify-content:space-between;gap:6px;font-size:11px;font-weight:800;color:#bfc9d5;margin:0 0 4px}
- #aluDJMixPanel input[type=range]{width:100%;accent-color:#48d0b6}
- #aluDJMixPanel .alu-dj-mixer{padding:14px 12px;border-radius:16px;background:linear-gradient(150deg,#353c47,#171b22 55%,#0d1117);border:1px solid #59616d;box-shadow:inset 0 1px 0 #ffffff18,0 12px 24px #0006;display:flex;flex-direction:column;gap:10px}
- #aluDJMixPanel .alu-dj-mixer h3{text-align:center;margin:0;font-size:14px;letter-spacing:2px}
- #aluDJMixPanel .alu-dj-mixer-brand{text-align:center;color:#aeb8c4;font-size:9px;letter-spacing:3px}
- #aluDJMixPanel .alu-dj-channel-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
- #aluDJMixPanel .alu-dj-channel{background:#11161d;border:1px solid #343e4a;border-radius:8px;padding:8px;text-align:center}
- #aluDJMixPanel .alu-dj-channel b{display:block;font-size:11px;margin-bottom:7px}
- #aluDJMixPanel .alu-dj-channel span{display:block;font-size:9px;color:#99a5b3;margin:5px 0}
+ #aluDJMixPanel .alu-dj-control label{display:flex;justify-content:space-between;gap:6px;font-size:9px;letter-spacing:.7px;font-weight:900;color:#c2cbd4;margin:0 0 4px}
+ #aluDJMixPanel input[type=range]{width:100%;accent-color:#54d3bd}
+ #aluDJMixPanel .alu-dj-mixer{padding:13px 10px;border-radius:12px;background:linear-gradient(145deg,#444b54,#252c34 22%,#151a20 70%,#0c1015);border:1px solid #737d87;box-shadow:inset 0 1px 0 #ffffff35,0 13px 25px #0009;display:flex;flex-direction:column;gap:10px}
+ #aluDJMixPanel .alu-dj-mixer-brand{text-align:center;color:#d2d9df;font-size:9px;letter-spacing:2px;font-weight:900}
+ #aluDJMixPanel .alu-dj-mixer h3{text-align:center;margin:-5px 0 0;font-size:12px;letter-spacing:2px;color:#f1c56a}
+ #aluDJMixPanel .alu-dj-vu{height:34px;border:1px solid #46525e;border-radius:4px;background:repeating-linear-gradient(90deg,#111820 0 8px,#202933 9px 10px);display:flex;align-items:center;justify-content:center;gap:3px;overflow:hidden}
+ #aluDJMixPanel .alu-dj-vu i{display:block;width:5px;height:16px;background:#49c99c;box-shadow:0 0 5px #49c99c}
+ #aluDJMixPanel .alu-dj-vu i:nth-child(4n),#aluDJMixPanel .alu-dj-vu i:nth-child(4n+1){height:23px;background:#d6c45a;box-shadow:0 0 5px #d6c45a}
+ #aluDJMixPanel .alu-dj-channel-row{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+ #aluDJMixPanel .alu-dj-channel{background:linear-gradient(#161d25,#0b1016);border:1px solid #48535e;border-radius:6px;padding:8px 5px;text-align:center}
+ #aluDJMixPanel .alu-dj-channel b{display:block;font-size:10px;letter-spacing:1px;margin-bottom:7px}
+ #aluDJMixPanel .alu-dj-channel span{display:block;font-size:8px;color:#aab5c0;margin:5px 0}
  #aluDJMixPanel .alu-dj-channel input{margin:0}
- #aluDJMixPanel .alu-dj-cross{background:#0b1016;border:1px solid #414b58;border-radius:9px;padding:10px}
- #aluDJMixPanel .alu-dj-cross label{display:flex;justify-content:space-between;font-size:11px;font-weight:900;margin-bottom:8px}
+ #aluDJMixPanel .alu-dj-knobs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+ #aluDJMixPanel .alu-dj-knob{text-align:center;color:#aeb9c4;font-size:8px;font-weight:900;letter-spacing:.5px}
+ #aluDJMixPanel .alu-dj-knob i{display:block;width:25px;height:25px;margin:5px auto;border-radius:50%;border:2px solid #8a949e;background:radial-gradient(circle at 35% 28%,#626c76,#202831 65%,#080b0f);box-shadow:0 2px 3px #000,inset 0 1px 2px #ffffff55;position:relative}
+ #aluDJMixPanel .alu-dj-knob i:after{content:"";position:absolute;width:2px;height:7px;top:1px;left:10px;background:#f2cf83;border-radius:2px}
+ #aluDJMixPanel .alu-dj-cross{background:#0b1016;border:1px solid #46515c;border-radius:6px;padding:9px}
+ #aluDJMixPanel .alu-dj-cross label{display:flex;justify-content:space-between;font-size:9px;font-weight:1000;letter-spacing:.7px;margin-bottom:8px}
  #aluDJMixPanel .alu-dj-master-buttons{display:grid;gap:7px}
- #aluDJMixPanel .alu-dj-master-buttons button{padding:11px;border-radius:9px;border:1px solid #526070;background:#27313d;color:#fff;font-weight:900}
- #aluDJMixPanel .alu-dj-master-buttons .alu-dj-record{background:linear-gradient(#b53a48,#76202b);border-color:#e56c78}
- #aluDJMixPanel #aluDJStatus{font-size:11px;line-height:1.5;color:#b8c7d3;background:#0b1016;border-radius:8px;padding:9px;margin:0}
+ #aluDJMixPanel .alu-dj-master-buttons button{padding:10px 5px;border-radius:5px;border:1px solid #68737e;background:linear-gradient(#414b56,#202832);color:#fff;font-size:10px;font-weight:1000}
+ #aluDJMixPanel .alu-dj-master-buttons .alu-dj-record{background:linear-gradient(#bb4652,#70232d);border-color:#e47781}
+ #aluDJMixPanel #aluDJStatus{font-size:10px;line-height:1.5;color:#b8c7d3;background:#080d12;border:1px solid #37424e;border-radius:6px;padding:9px;margin:0}
+ #aluDJMixPanel .alu-dj-foot{font-size:10px;color:#9ba7b2;margin:12px 2px 0}
  @keyframes aluDjSpin{to{transform:rotate(360deg)}}
- @media(max-width:760px){#aluDJMixPanel .alu-dj-console{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#aluDJMixPanel .alu-dj-mixer{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;align-items:center}#aluDJMixPanel .alu-dj-mixer h3,#aluDJMixPanel .alu-dj-mixer-brand,#aluDJMixPanel #aluDJStatus{grid-column:1/-1}#aluDJMixPanel .alu-dj-master-buttons{grid-column:1/-1;grid-template-columns:repeat(3,1fr)}#aluDJMixPanel .alu-dj-master-buttons button{font-size:11px;padding:9px}}
- @media(max-width:390px){#aluDJMixPanel .alu-dj-deck{padding:8px}#aluDJMixPanel .alu-dj-platter{width:min(100%,160px)}#aluDJMixPanel .alu-dj-transport button{font-size:10px;padding:9px 2px}#aluDJMixPanel .alu-dj-mixer{padding:10px 8px}}
+ @media(max-width:760px){#aluDJMixPanel .alu-dj-console{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#aluDJMixPanel .alu-dj-mixer{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;align-items:center}#aluDJMixPanel .alu-dj-mixer-brand,#aluDJMixPanel .alu-dj-mixer h3,#aluDJMixPanel .alu-dj-vu,#aluDJMixPanel #aluDJStatus{grid-column:1/-1}#aluDJMixPanel .alu-dj-master-buttons{grid-column:1/-1;grid-template-columns:repeat(3,1fr)}}
+ @media(max-width:420px){#aluDJMixPanel.alu-dj-studio{padding:10px}#aluDJMixPanel .alu-dj-deck{padding:8px}#aluDJMixPanel .alu-dj-platter-wrap{min-height:180px}#aluDJMixPanel .alu-dj-platter{width:min(100%,174px)}#aluDJMixPanel .alu-dj-arm{width:38%;top:13%}#aluDJMixPanel .alu-dj-transport button{font-size:9px;padding:9px 1px}#aluDJMixPanel .alu-dj-header h2{font-size:21px}}
  </style>
  <div class="alu-dj-console">
   <section class="alu-dj-deck" id="aluDJDeckA">
-   <div class="alu-dj-deck-head"><h3 style="color:#42d6c5">DECK 01 · A</h3><span class="alu-dj-led"></span></div>
-   <div class="alu-dj-track"><div class="alu-dj-name" id="aluDJNameA">NO TRACK LOADED</div><div class="alu-dj-time"><span id="aluDJTimeA">00:00</span><span>USB / LOCAL</span></div></div>
+   <div class="alu-dj-deck-head"><h3>⟵ DECK 01 · LEFT</h3><span class="alu-dj-led"></span></div>
+   <div class="alu-dj-track"><div class="alu-dj-name" id="aluDJNameA">NO TRACK LOADED</div><div class="alu-dj-time"><span id="aluDJTimeA">00:00</span><span>DECK A · AUDIO</span></div></div>
    <div class="alu-dj-platter-wrap"><div class="alu-dj-platter" id="aluDJPlatterA"><div class="alu-dj-label">ARTIST<br>LEVEL UP</div><span class="alu-dj-spindle"></span></div><div class="alu-dj-arm"></div></div>
    <canvas class="alu-dj-wave" id="aluDJWaveA"></canvas>
-   <label class="tiny" for="aluDJFileA">LOAD TRACK A</label><input class="alu-dj-file" id="aluDJFileA" type="file" accept="audio/*">
-   <div class="alu-dj-transport"><button type="button" data-alu-dj="playA">▶ PLAY</button><button type="button" data-alu-dj="pauseA">Ⅱ PAUSE</button><button type="button" data-alu-dj="stopA">■ CUE</button></div>
-   
+   <label class="alu-dj-file-label" for="aluDJFileA">LOAD VINYL DECK A · CHOOSE AUDIO</label><input class="alu-dj-file" id="aluDJFileA" type="file" accept="audio/*">
+   <div class="alu-dj-transport"><button type="button" data-alu-dj="playA">▶ START</button><button type="button" data-alu-dj="pauseA">Ⅱ PAUSE</button><button type="button" data-alu-dj="stopA">■ CUE</button></div>
    <div class="alu-dj-control"><label for="aluDJRateA"><span>PITCH / TEMPO</span><span id="aluDJRateLabelA">100%</span></label><input id="aluDJRateA" type="range" min="70" max="130" value="100"></div>
    <audio id="aluDJAudioA" preload="metadata"></audio>
   </section>
   <section class="alu-dj-mixer">
-   <div class="alu-dj-mixer-brand">ALU PROFESSIONAL AUDIO</div><h3>4-CHANNEL MIXER</h3>
+   <div class="alu-dj-mixer-brand">ARTIST LEVEL UP · PROFESSIONAL AUDIO</div><h3>2-CHANNEL DJ MIXER</h3>
+   <div class="alu-dj-vu" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
    <div class="alu-dj-channel-row">
-    <div class="alu-dj-channel"><b style="color:#42d6c5">CH 01 · A</b><span>LEVEL</span><input id="aluDJGainA" type="range" min="0" max="100" value="80" aria-label="Deck A channel level"></div>
-    <div class="alu-dj-channel"><b style="color:#f3bd4e">CH 02 · B</b><span>LEVEL</span><input id="aluDJGainB" type="range" min="0" max="100" value="80" aria-label="Deck B channel level"></div>
+    <div class="alu-dj-channel"><b style="color:#42d6c5">CH 01 · A</b><div class="alu-dj-knobs"><div class="alu-dj-knob">HI<i></i></div><div class="alu-dj-knob">MID<i></i></div><div class="alu-dj-knob">LOW<i></i></div></div><span>CHANNEL LEVEL</span><input id="aluDJGainA" type="range" min="0" max="100" value="80" aria-label="Deck A channel level"></div>
+    <div class="alu-dj-channel"><b style="color:#f3bd4e">CH 02 · B</b><div class="alu-dj-knobs"><div class="alu-dj-knob">HI<i></i></div><div class="alu-dj-knob">MID<i></i></div><div class="alu-dj-knob">LOW<i></i></div></div><span>CHANNEL LEVEL</span><input id="aluDJGainB" type="range" min="0" max="100" value="80" aria-label="Deck B channel level"></div>
    </div>
-   <div class="alu-dj-cross"><label for="aluDJCrossfader"><span>CROSSFADER</span><span>A ◀ ▶ B</span></label><input id="aluDJCrossfader" type="range" min="0" max="100" value="50"><div style="display:flex;justify-content:space-between;color:#9ca8b6;font-size:9px"><span>DECK A</span><span>CENTRE</span><span>DECK B</span></div></div>
-   <div class="alu-dj-master-buttons"><button type="button" data-alu-dj="playBoth">▶ SYNC PLAY</button><button type="button" data-alu-dj="pauseBoth">Ⅱ PAUSE ALL</button><button type="button" class="alu-dj-record" data-alu-dj="record">● REC MIX</button></div>
-   <p id="aluDJStatus" role="status" aria-live="polite">Load a track on each deck. Start playback and blend the sound with the crossfader.</p>
+   <div class="alu-dj-cross"><label for="aluDJCrossfader"><span>CROSSFADER</span><span>A ◀ ━ ▶ B</span></label><input id="aluDJCrossfader" type="range" min="0" max="100" value="50"><div style="display:flex;justify-content:space-between;color:#9ca8b6;font-size:8px"><span>DECK A</span><span>CENTRE</span><span>DECK B</span></div></div>
+   <div class="alu-dj-master-buttons"><button type="button" data-alu-dj="playBoth">▶ PLAY BOTH</button><button type="button" data-alu-dj="pauseBoth">Ⅱ PAUSE ALL</button><button type="button" class="alu-dj-record" data-alu-dj="record">● REC MIX</button></div>
+   <p id="aluDJStatus" role="status" aria-live="polite">Load a song on each turntable. Start playback and blend both tracks with the crossfader.</p>
   </section>
   <section class="alu-dj-deck" id="aluDJDeckB">
-   <div class="alu-dj-deck-head"><h3 style="color:#f3bd4e">DECK 02 · B</h3><span class="alu-dj-led"></span></div>
-   <div class="alu-dj-track"><div class="alu-dj-name" id="aluDJNameB">NO TRACK LOADED</div><div class="alu-dj-time"><span id="aluDJTimeB">00:00</span><span>USB / LOCAL</span></div></div>
+   <div class="alu-dj-deck-head"><h3>DECK 02 · RIGHT ⟶</h3><span class="alu-dj-led"></span></div>
+   <div class="alu-dj-track"><div class="alu-dj-name" id="aluDJNameB">NO TRACK LOADED</div><div class="alu-dj-time"><span id="aluDJTimeB">00:00</span><span>DECK B · AUDIO</span></div></div>
    <div class="alu-dj-platter-wrap"><div class="alu-dj-platter" id="aluDJPlatterB"><div class="alu-dj-label">ARTIST<br>LEVEL UP</div><span class="alu-dj-spindle"></span></div><div class="alu-dj-arm"></div></div>
    <canvas class="alu-dj-wave" id="aluDJWaveB"></canvas>
-   <label class="tiny" for="aluDJFileB">LOAD TRACK B</label><input class="alu-dj-file" id="aluDJFileB" type="file" accept="audio/*">
-   <div class="alu-dj-transport"><button type="button" data-alu-dj="playB">▶ PLAY</button><button type="button" data-alu-dj="pauseB">Ⅱ PAUSE</button><button type="button" data-alu-dj="stopB">■ CUE</button></div>
-   <div class="alu-dj-control"><label for="aluDJGainB"><span>CHANNEL LEVEL</span><span>VOL</span></label></div>
+   <label class="alu-dj-file-label" for="aluDJFileB">LOAD VINYL DECK B · CHOOSE AUDIO</label><input class="alu-dj-file" id="aluDJFileB" type="file" accept="audio/*">
+   <div class="alu-dj-transport"><button type="button" data-alu-dj="playB">▶ START</button><button type="button" data-alu-dj="pauseB">Ⅱ PAUSE</button><button type="button" data-alu-dj="stopB">■ CUE</button></div>
    <div class="alu-dj-control"><label for="aluDJRateB"><span>PITCH / TEMPO</span><span id="aluDJRateLabelB">100%</span></label><input id="aluDJRateB" type="range" min="70" max="130" value="100"></div>
    <audio id="aluDJAudioB" preload="metadata"></audio>
   </section>
  </div>
- <p class="tiny muted" style="margin:10px 0 0">Two-deck local audio mixing. Use headphones for monitoring. Recordings are saved to your device as WebM audio.</p>
+ <p class="alu-dj-foot">Two-deck audio mixing · Load audio from your device · Recordings save to your device as WebM audio. EQ knobs are visual controls in this design pass; EQ processing is not connected yet.</p>
 </div>
 <div class="card creator-tool-panel" id="creatorDistributionPanel" style="display:none;border:2px solid #38b78b;background:linear-gradient(135deg,#10251f,#15161c);margin:12px 0">
   <button class="btn" type="button" onclick="return showCreatorChoices(event)">← Back to Creator Room</button>

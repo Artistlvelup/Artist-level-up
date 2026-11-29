@@ -3607,6 +3607,7 @@ var worker_default = {
       }
       if (url.pathname === "/api/public/advertising/fx" && request.method === "GET") return await publicAdFxRoute(request,env);
       if (url.pathname === "/api/public/advertising/feed" && request.method === "GET") return await publicAdFeedRoute(request,env);
+      if (url.pathname === "/api/public/advertising/visit" && request.method === "GET") return await publicAdLandingRoute(request,env,url);
       if (url.pathname === "/api/public/advertising/event" && request.method === "POST") return await adCampaignEventRoute(request,env);
       if (url.pathname === "/api/me/advertising/report") {
         const session=await validateSession(request,env);

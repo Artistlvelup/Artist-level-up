@@ -14,6 +14,7 @@ function ensureAudio(){
   const gain=audioCtx.createGain(), analyser=audioCtx.createAnalyser();
   analyser.fftSize=256; source.connect(gain);gain.connect(analyser);analyser.connect(audioCtx.destination);
   decks[k]={audio,source,gain,analyser};
+  audio.addEventListener('timeupdate',()=>{const el=$('aluDJTime'+k);if(el){const t=Math.floor(audio.currentTime||0),m=Math.floor(t/60),sec=t%60;el.textContent=String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0')}});
  });
  const dest=audioCtx.createMediaStreamDestination();
  decks.A.gain.connect(dest);decks.B.gain.connect(dest);
@@ -67,12 +68,12 @@ document.addEventListener('click',async e=>{
   if(action==='playA'||action==='playB'||action==='playBoth'){
    ensureAudio();await audioCtx.resume();
    const keys=action==='playBoth'?['A','B']:[action.slice(-1)];
-   await Promise.all(keys.map(k=>decks[k].audio.play()));draw();status('Playing '+(keys.length===2?'both decks':'Deck '+keys[0])+'.');
+   await Promise.all(keys.map(k=>decks[k].audio.play()));keys.forEach(k=>{const p=$('aluDJPlatter'+k);if(p)p.classList.add('is-playing');const d=$('aluDJDeck'+k);if(d){const led=d.querySelector('.alu-dj-led');if(led)led.style.background='#43e0a3'}});draw();status('Playing '+(keys.length===2?'both decks':'Deck '+keys[0])+'.');
   }
   if(action==='pauseA'||action==='pauseB'||action==='pauseBoth'){
-   const keys=action==='pauseBoth'?['A','B']:[action.slice(-1)];keys.forEach(k=>{if(decks[k])decks[k].audio.pause()});status('Playback paused.');
+   const keys=action==='pauseBoth'?['A','B']:[action.slice(-1)];keys.forEach(k=>{if(decks[k])decks[k].audio.pause();const p=$('aluDJPlatter'+k);if(p)p.classList.remove('is-playing');const d=$('aluDJDeck'+k);if(d){const led=d.querySelector('.alu-dj-led');if(led)led.style.background='#515965'}});status('Playback paused.');
   }
-  if(action==='stopA'||action==='stopB'){const k=action.slice(-1);if(decks[k]){decks[k].audio.pause();decks[k].audio.currentTime=0}}
+  if(action==='stopA'||action==='stopB'){const k=action.slice(-1);if(decks[k]){decks[k].audio.pause();decks[k].audio.currentTime=0}const p=$('aluDJPlatter'+k);if(p)p.classList.remove('is-playing');const d=$('aluDJDeck'+k);if(d){const led=d.querySelector('.alu-dj-led');if(led)led.style.background='#515965'}}
   if(action==='record'){
    ensureAudio();await audioCtx.resume();
    if(!window.MediaRecorder)throw new Error('Recording is not supported in this browser.');
@@ -87,7 +88,9 @@ document.addEventListener('click',async e=>{
 ['aluDJCrossfader','aluDJGainA','aluDJGainB','aluDJRateA','aluDJRateB'].forEach(id=>document.addEventListener('input',e=>{
  if(e.target.id!==id)return;
  if(id==='aluDJRateA'&&decks.A)decks.A.audio.playbackRate=Number(e.target.value)/100;
+ if(id==='aluDJRateA'&&$('aluDJRateLabelA'))$('aluDJRateLabelA').textContent=e.target.value+'%';
  if(id==='aluDJRateB'&&decks.B)decks.B.audio.playbackRate=Number(e.target.value)/100;
+ if(id==='aluDJRateB'&&$('aluDJRateLabelB'))$('aluDJRateLabelB').textContent=e.target.value+'%';
  if(['aluDJCrossfader','aluDJGainA','aluDJGainB'].includes(id)&&audioCtx)applyMix();
 }));
 })();

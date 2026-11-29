@@ -8189,7 +8189,7 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
   return '<article class="gvf-card alu-sponsored-card" data-alu-sponsored="'+esc(ad.id)+'">'+
    '<span class="gvd-badge">SPONSORED</span>'+media+
    '<div class="gvf-info"><span class="pill">ADVERTISEMENT</span><h3>'+esc(ad.title||'Sponsored')+'</h3><div class="muted">'+esc(ad.description||'Promoted on Artist Level Up')+'</div></div>'+
-   '<div class="gvf-actions"><a href="'+(ad.destination_url?'/api/public/advertising/visit?campaign_id='+encodeURIComponent(ad.id):'#')+'" target="_blank" rel="noopener noreferrer" data-alu-ad-click="'+esc(ad.id)+'" style="display:flex;align-items:center;justify-content:center;min-height:46px;padding:8px;border-radius:24px;background:var(--gold);color:#111;font-size:11px;font-weight:900;text-decoration:none;text-align:center">'+cta+'</a></div></article>';
+   '<div class="gvf-actions"><a href="'+esc(ad.destination_url||'#')+'" target="_blank" rel="noopener noreferrer" data-alu-ad-click="'+esc(ad.id)+'" style="display:flex;align-items:center;justify-content:center;min-height:46px;padding:8px;border-radius:24px;background:var(--gold);color:#111;font-size:11px;font-weight:900;text-decoration:none;text-align:center">'+cta+'</a></div></article>';
  }
  async function load(){
   const el=feed();if(!el||el.dataset.aluAdsLoading==='1')return;el.dataset.aluAdsLoading='1';
@@ -8198,7 +8198,7 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
    if('IntersectionObserver'in window){const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting&&entry.intersectionRatio>=.5){const id=entry.target.dataset.aluSponsored;if(id&&!sent.has(id)){sent.add(id);impressionRequests.set(id,track(id,'impression'))}const v=entry.target.querySelector('video');if(v)v.play().catch(()=>{})}else{entry.target.querySelector('video')?.pause()}}),{threshold:[.5]});el.querySelectorAll('.alu-sponsored-card').forEach(n=>observer.observe(n))}
   }catch(_){}finally{el.dataset.aluAdsLoading='0'}
  }
- document.addEventListener('click',async e=>{const a=e.target.closest('[data-alu-ad-click]');if(!a)return;e.preventDefault();const id=a.dataset.aluAdClick,url=a.href;if(!url||url==='#')return;const popup=window.open('about:blank','_blank');try{await (impressionRequests.get(id)||track(id,'impression'));await track(id,'click')}finally{if(popup){popup.opener=null;popup.location.href=url}else{window.location.href=url}}},true);
+ document.addEventListener('click',async e=>{const a=e.target.closest('[data-alu-ad-click]');if(!a)return;e.preventDefault();const id=a.dataset.aluAdClick,url=a.href;if(!url||url==='#')return;const redirect='/api/public/advertising/visit?campaign_id='+encodeURIComponent(id),popup=window.open('about:blank','_blank');let target=url;try{await (impressionRequests.get(id)||track(id,'impression'));await track(id,'click');try{const probe=await fetch(redirect,{credentials:'omit',redirect:'manual',cache:'no-store'});if(probe.status===302||probe.type==='opaqueredirect')target=redirect}catch(_){}}finally{if(popup){popup.opener=null;popup.location.href=target}else{window.location.href=target}}},true);
  const watchFeed=()=>{
   const el=feed();if(!el||el.dataset.aluAdsObserved==='1'||!('MutationObserver'in window))return;
   el.dataset.aluAdsObserved='1';

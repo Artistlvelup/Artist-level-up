@@ -2595,30 +2595,31 @@ async function mediaUploadProxyRoute(request, env, userId, url) {
   if (!["audio", "beat", "beat-master", "thumbnail", "picture", "video", "community-picture", "community-video"].includes(purpose))
     return json({ error: "INVALID_PURPOSE" }, 400, cors);
   const communityUpload = purpose === "community-picture" || purpose === "community-video";
-  const artist = communityUpload ? null : await env.DB.prepare(
+  const advertisingUpload = purpose === "advertising-video" || purpose === "advertising-thumbnail";
+  const artist = communityUpload || advertisingUpload ? null : await env.DB.prepare(
     "SELECT id FROM artists WHERE user_id = ? AND suspended = 0 LIMIT 1"
   ).bind(userId).first();
-  if (!communityUpload && !artist)
+  if (!communityUpload && !advertisingUpload && !artist)
     return json({ error: "Active artist account required" }, 403, cors);
   if (purpose === "audio") return json({ error: "Streaming music uploads are temporarily paused during the launch promotion." }, 403, cors);
   if (purpose === "beat" || purpose === "beat-master") {
     const sub = await env.DB.prepare("SELECT status, expires_at FROM artist_pro_subscriptions WHERE user_id = ? LIMIT 1").bind(userId).first();
     if (!sub || sub.status !== "active" || Date.parse(sub.expires_at) <= Date.now()) return json({ error: "An active Artist Pro subscription is required to upload marketplace beats during the launch promotion." }, 403, cors);
   }
-  const allowed = purpose === "audio" || purpose === "beat" || purpose === "beat-master" ? AUDIO_TYPES : purpose === "video" || purpose === "community-video" ? VIDEO_TYPES : IMAGE_TYPES;
+  const allowed = purpose === "audio" || purpose === "beat" || purpose === "beat-master" ? AUDIO_TYPES : purpose === "video" || purpose === "community-video" || purpose === "advertising-video" ? VIDEO_TYPES : IMAGE_TYPES;
   if (!allowed.has(contentType))
     return json({ error: "UNSUPPORTED_CONTENT_TYPE" }, 415, cors);
   const declaredSizeHeader = request.headers.get("Content-Length");
   const declaredSize = declaredSizeHeader === null ? null : Number(declaredSizeHeader);
-  const maxBytes = purpose === "audio" || purpose === "beat" || purpose === "beat-master" ? MAX_AUDIO_BYTES : purpose === "community-video" ? 50 * 1024 * 1024 : purpose === "video" ? MAX_VIDEO_BYTES : 10 * 1024 * 1024;
+  const maxBytes = purpose === "audio" || purpose === "beat" || purpose === "beat-master" ? MAX_AUDIO_BYTES : purpose === "community-video" ? 50 * 1024 * 1024 : purpose === "video" || purpose === "advertising-video" ? MAX_VIDEO_BYTES : 10 * 1024 * 1024;
   if (declaredSize !== null && (!Number.isSafeInteger(declaredSize) || declaredSize < 1 || declaredSize > maxBytes))
     return json({ error: "INVALID_FILE_SIZE" }, 413, cors);
-  const defaultExtension = purpose === "audio" || purpose === "beat-master" || purpose === "beat" ? "mp3" : purpose === "video" ? "mp4" : "jpg";
+  const defaultExtension = purpose === "audio" || purpose === "beat-master" || purpose === "beat" ? "mp3" : purpose === "video" || purpose === "advertising-video" ? "mp4" : "jpg";
   const extension = (filename.includes(".") ? filename.split(".").pop() : defaultExtension).toLowerCase();
   const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
   const privateMaster = purpose === "beat-master";
-  const folder = communityUpload ? "community/" + userId : purpose === "audio" ? "audio" : privateMaster ? "beats-private" : purpose === "beat" ? "beats" : purpose === "thumbnail" ? "thumbnails" : purpose === "picture" ? "pictures" : "videos";
-  const key = (communityUpload ? "" : artist.id + "/") + folder + "/" + crypto.randomUUID() + "-" + (safeName || ("upload." + extension));
+  const folder = communityUpload ? "community/" + userId : advertisingUpload ? "advertising/" + userId : purpose === "audio" ? "audio" : privateMaster ? "beats-private" : purpose === "beat" ? "beats" : purpose === "thumbnail" ? "thumbnails" : purpose === "picture" ? "pictures" : "videos";
+  const key = (communityUpload || advertisingUpload ? "" : artist.id + "/") + folder + "/" + crypto.randomUUID() + "-" + (safeName || ("upload." + extension));
   try {
     const targetBucket = privateMaster ? env.MARKETPLACE_BUCKET : env.MEDIA_BUCKET;
     if (!targetBucket || typeof targetBucket.put !== "function")

@@ -4720,8 +4720,11 @@ setTimeout(()=>{if(window.ALU_MEMBER_GATE_V101)syncLocalApprovedPictures().then(
     try{
       const data=await gate.request('/api/me/marketplace/orders','GET');
       const orders=Array.isArray(data?.orders)?data.orders:[];
-      if(!orders.length){list.textContent='No beat purchases are linked to this account yet.';return;}
-      list.innerHTML=orders.map(o=>{
+      // My Purchases is a customer delivery area: show only completed, confirmed payments.
+      // Keep pending/failed checkout attempts in the database for audit and reconciliation.
+      const paidOrders=orders.filter(o=>String(o.status||'').toLowerCase()==='paid');
+      if(!paidOrders.length){list.textContent='No confirmed paid beat purchases are linked to this account yet.';return;}
+      list.innerHTML=paidOrders.map(o=>{
         const paid=String(o.status||'').toLowerCase()==='paid';
         const meta=[o.producer_name||'Producer',o.license||'Licence',o.paid_at?new Date(o.paid_at).toLocaleDateString('en-NG'):''].filter(Boolean).map(escM).join(' · ');
         return '<div class="card" style="margin:8px 0;padding:12px"><div class="row between" style="gap:10px"><div class="grow"><b>'+escM(o.beat_title||'Purchased beat')+'</b><div class="tiny muted">'+meta+'</div><div class="tiny muted">'+naira(o.amount_ngn)+'</div></div><div id="market-order-action-'+escM(o.id)+'">'+(paid?'<button class="btn primary" type="button" data-market-order-download="'+escM(o.id)+'">⬇ Get download</button>':'<span class="pill">Payment pending</span>')+'</div></div></div>';

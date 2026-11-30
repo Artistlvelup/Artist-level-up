@@ -1171,14 +1171,14 @@ body{background:#080a0f!important}.app{max-width:none!important}.nav.listener-bo
 <style id="aluHeaderProfileTapV101">.listener-profile-btn{width:46px!important;height:46px!important;border:2px solid var(--gold)!important;box-shadow:0 0 0 2px rgba(255,210,28,.12)!important;touch-action:manipulation;-webkit-tap-highlight-color:transparent}.listener-profile-btn:active{transform:scale(.94)}.listener-profile-btn img{width:100%;height:100%;object-fit:cover;border-radius:50%}.listener-profile-dot{font-size:21px}</style>
 
 <style id="v101CreatorRoomBottomClearance">
-/* V101 mobile layout: compact the 13 existing shortcuts into two rows and reserve space on every page. */
+/* V101 mobile layout: keep the existing six-column, three-row shortcut bar and reserve only its height plus a small gap. */
 @media(max-width:700px){
-  .nav{grid-template-columns:repeat(7,minmax(0,1fr))!important;grid-auto-rows:56px!important;padding-top:3px!important;padding-bottom:max(5px,env(safe-area-inset-bottom))!important}
-  .nav button{min-width:0!important;padding:3px 1px 2px!important;font-size:8px!important;line-height:1.05!important;gap:2px!important}
-  .nav button span{width:27px!important;height:27px!important;font-size:15px!important;border-radius:8px!important}
-  .app{padding-bottom:145px!important}
-  .page.active{padding-bottom:calc(145px + env(safe-area-inset-bottom))!important}
-  #producerDashboard .producer-room,#create .producer-room{scroll-margin-bottom:145px}
+  .nav{grid-template-columns:repeat(6,minmax(0,1fr))!important;grid-auto-rows:56px!important;padding-top:3px!important;padding-bottom:max(5px,env(safe-area-inset-bottom))!important}
+  .nav button{min-width:0!important;padding:3px 2px 2px!important;font-size:10px!important;line-height:1.1!important;gap:3px!important}
+  .nav button span{width:32px!important;height:32px!important;font-size:17px!important;border-radius:9px!important}
+  .app{padding-bottom:190px!important}
+  .page.active{padding-bottom:18px!important}
+  #producerDashboard .producer-room,#create .producer-room{scroll-margin-bottom:18px}
 }
 </style>
 </head>

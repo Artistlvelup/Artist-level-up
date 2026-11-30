@@ -1558,6 +1558,10 @@ body{background:#080a0f!important}.app{max-width:none!important}.nav.listener-bo
 </div>
 <div id="marketplaceStatus" class="tiny muted" style="margin:10px 0"></div>
 <div id="marketplacePurchaseResult" class="card" style="display:none;border:2px solid var(--green);margin:10px 0"></div>
+<div class="card" id="marketplaceMyPurchases" style="margin:14px 0;border:1px solid var(--gold)">
+  <div class="row between"><div><span class="pill">YOUR ORDERS</span><h2 style="margin:8px 0 4px">My Purchases</h2><p class="tiny muted" style="margin:0">Reopen downloads for beats you've already paid for. No second payment is needed.</p></div><button class="btn" type="button" data-market-orders-refresh>↻ Refresh</button></div>
+  <div id="marketplaceMyPurchasesList" class="tiny muted" style="margin-top:12px">Sign in to view your purchases.</div>
+</div>
 <div id="marketplaceList"></div>
 <div class="card" style="margin-top:14px"><span class="pill">💳 CHECKOUT</span><h2 style="margin-top:8px">Customer email</h2><p class="muted">Enter the email address for your payment receipt.</p><label>Email</label><input id="marketplaceEmail" type="email" autocomplete="email" placeholder="you@example.com"/><div class="tiny muted" id="marketplaceEmailStatus" style="margin-top:8px"></div></div>
 </section>
@@ -4708,6 +4712,34 @@ setTimeout(()=>{if(window.ALU_MEMBER_GATE_V101)syncLocalApprovedPictures().then(
   }
   let handledPaymentReference='';
   function purchaseResult(html){const box=document.getElementById('marketplacePurchaseResult');if(!box)return;box.style.display='block';box.innerHTML=html;}
+  async function loadMyPurchases(){
+    const list=document.getElementById('marketplaceMyPurchasesList');if(!list)return;
+    const gate=window.ALU_MEMBER_GATE_V101;
+    if(!gate){list.textContent='Sign in with the account used for your purchase to see your paid beats.';return;}
+    list.textContent='Loading your purchases…';
+    try{
+      const data=await gate.request('/api/me/marketplace/orders','GET');
+      const orders=Array.isArray(data?.orders)?data.orders:[];
+      if(!orders.length){list.textContent='No beat purchases are linked to this account yet.';return;}
+      list.innerHTML=orders.map(o=>{
+        const paid=String(o.status||'').toLowerCase()==='paid';
+        const meta=[o.producer_name||'Producer',o.license||'Licence',o.paid_at?new Date(o.paid_at).toLocaleDateString('en-NG'):''].filter(Boolean).map(escM).join(' · ');
+        return '<div class="card" style="margin:8px 0;padding:12px"><div class="row between" style="gap:10px"><div class="grow"><b>'+escM(o.beat_title||'Purchased beat')+'</b><div class="tiny muted">'+meta+'</div><div class="tiny muted">'+naira(o.amount_ngn)+'</div></div><div id="market-order-action-'+escM(o.id)+'">'+(paid?'<button class="btn primary" type="button" data-market-order-download="'+escM(o.id)+'">⬇ Get download</button>':'<span class="pill">Payment pending</span>')+'</div></div></div>';
+      }).join('');
+    }catch(e){list.textContent=String(e?.message||'Could not load your purchases. Sign in with the purchasing account and refresh.').slice(0,220);}
+  }
+  async function downloadMyPurchase(orderId){
+    const slot=document.getElementById('market-order-action-'+String(orderId));
+    if(slot)slot.textContent='Preparing secure download…';
+    try{
+      const gate=window.ALU_MEMBER_GATE_V101;if(!gate)throw new Error('Sign in with the account used for this purchase.');
+      const result=await gate.request('/api/me/marketplace/orders/'+encodeURIComponent(orderId)+'/download','GET');
+      const url=String(result?.download_url||'');
+      if(!/^https:\/\//i.test(url))throw new Error('The licensed audio file is not ready yet.');
+      const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener';link.textContent='⬇ Download '+String(result.title||'purchased beat');link.className='btn primary';link.setAttribute('download','');
+      if(slot)slot.replaceChildren(link);
+    }catch(e){if(slot)slot.textContent=String(e?.message||'Download is not ready.').slice(0,180);}
+  }
   async function fetchPurchasedBeat(reference){
     const ref=String(reference||'').trim();
     if(!/^ALU-[A-Za-z0-9-]{8,80}$/.test(ref)){purchaseResult('<h3>Payment return needs checking</h3><p class="muted">The payment reference is missing or invalid. Keep your receipt and contact support if you were charged.</p>');return;}
@@ -4743,8 +4775,9 @@ setTimeout(()=>{if(window.ALU_MEMBER_GATE_V101)syncLocalApprovedPictures().then(
     try{history.replaceState({page:'marketplace'},'',location.pathname+'#marketplace')}catch(_){}
     setTimeout(()=>void fetchPurchasedBeat(ref),100);
   }
-  function init(){setEmail();const i=document.getElementById('marketplaceSearch');if(i&&!i.dataset.bound){i.dataset.bound='1';i.addEventListener('input',renderBeats)};loadBeats();}
+  function init(){setEmail();const i=document.getElementById('marketplaceSearch');if(i&&!i.dataset.bound){i.dataset.bound='1';i.addEventListener('input',renderBeats)};loadBeats();void loadMyPurchases();}
   document.addEventListener('click',e=>{const b=e.target?.closest?.('[data-market-download-reference]');if(!b)return;e.preventDefault();void fetchPurchasedBeat(b.dataset.marketDownloadReference)},true);
+  document.addEventListener('click',e=>{const b=e.target?.closest?.('[data-market-order-download]');if(b){e.preventDefault();void downloadMyPurchase(b.dataset.marketOrderDownload);return;}if(e.target?.closest?.('[data-market-orders-refresh]')){e.preventDefault();void loadMyPurchases();}},true);
   function handleUploadFeeReturn(){
     const params=new URLSearchParams(location.search);
     if(params.get('upload_fee')!=='paid')return;

@@ -3,7 +3,7 @@ const path = require('node:path');
 const sharp = require('sharp');
 
 const root = process.cwd();
-const source = path.join(root, 'icons', 'artist-level-up.svg');
+const source = path.join(root, 'icons', 'artist-level-up-logo.jpg');
 const res = path.join(root, 'android', 'app', 'src', 'main', 'res');
 if (!fs.existsSync(source)) throw new Error('V101 brand logo SVG is missing: ' + source);
 if (!fs.existsSync(res)) throw new Error('Android resources folder is missing: ' + res);

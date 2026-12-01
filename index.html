@@ -1200,6 +1200,18 @@ html.alu-native-app #globalDiscoveryFeedV77{padding-top:env(safe-area-inset-top,
  html.alu-native-app #studio.page.active{height:100vh!important;min-height:100vh!important}
 }
 </style>
+
+<style id="aluNativeVideoFitRefinementV101">
+/* Android app only: keep the complete video frame visible instead of cropping faces at the top/bottom. */
+html.alu-native-app #globalDiscoveryFeedV77{inset:0!important;padding:0!important}
+html.alu-native-app #globalDiscoveryFeedV77 .g77-track{height:100dvh!important;min-height:100dvh!important}
+html.alu-native-app #globalDiscoveryFeedV77 .g77-item{height:100dvh!important;min-height:100dvh!important;max-height:100dvh!important}
+html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;object-fit:contain!important;object-position:center center!important;background:#000!important}
+@supports not (height:100dvh){
+ html.alu-native-app #globalDiscoveryFeedV77 .g77-track,
+ html.alu-native-app #globalDiscoveryFeedV77 .g77-item{height:100vh!important;min-height:100vh!important;max-height:100vh!important}
+}
+</style>
 </head>
 <body>
 <div id="globalDiscoveryFeedV77" aria-hidden="true">

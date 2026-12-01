@@ -11,7 +11,7 @@ if (!fs.existsSync(res)) throw new Error('Android resources folder is missing: '
 async function writePng(folder, name, size, padding = 0) {
   const dir = path.join(res, folder);
   fs.mkdirSync(dir, { recursive: true });
-  let image = sharp(source).resize(size - padding * 2, size - padding * 2, {
+  let image = sharp(source, { failOn: 'none' }).resize(size - padding * 2, size - padding * 2, {
     fit: 'contain',
     background: { r: 0, g: 0, b: 0, alpha: 1 }
   });

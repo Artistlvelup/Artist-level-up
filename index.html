@@ -2221,7 +2221,7 @@ document.addEventListener('click',e=>{const pr=e.target.closest('[data-producer-
 const aluPreparedArtworkCache = new WeakMap();
 async function prepareSquareArtwork(file){
   if(!file) return null;
-  if(!/^image\\/(jpeg|png|webp)$/i.test(String(file.type||''))) throw new Error('Choose a JPG, PNG or WebP image for the cover artwork.');
+  if(!/^image\/(jpeg|png|webp)$/i.test(String(file.type||''))) throw new Error('Choose a JPG, PNG or WebP image for the cover artwork.');
   if(aluPreparedArtworkCache.has(file)) return aluPreparedArtworkCache.get(file);
   const task=(async()=>{
     const url=URL.createObjectURL(file);
@@ -2250,7 +2250,7 @@ async function prepareSquareArtwork(file){
       const artWidth=width*containScale,artHeight=height*containScale;
       ctx.drawImage(img,(size-artWidth)/2,(size-artHeight)/2,artWidth,artHeight);
       const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('Could not prepare the cover image.')),'image/jpeg',0.9));
-      const base=String(file.name||'artist-cover').replace(/\\.[^.]+$/,'').slice(0,90)||'artist-cover';
+      const base=String(file.name||'artist-cover').replace(/\.[^.]+$/,'').slice(0,90)||'artist-cover';
       return new File([blob],base+'-cover.jpg',{type:'image/jpeg',lastModified:Date.now()});
     }finally{try{URL.revokeObjectURL(url)}catch(_){}}
   })();

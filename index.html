@@ -1176,6 +1176,30 @@ body{background:#080a0f!important}.app{max-width:none!important}.nav.listener-bo
   .app{padding-bottom:165px!important}
 }
 </style>
+
+<script id="aluNativeAppLayoutModeV101">
+(function(){
+  try {
+    if (new URLSearchParams(window.location.search).get('aluNativeApp') === '1') {
+      document.documentElement.classList.add('alu-native-app');
+    }
+  } catch (_) {}
+})();
+</script>
+<style id="aluNativeAppSafeAreaV101">
+html.alu-native-app,html.alu-native-app body{min-height:100%;background:#08090c}
+html.alu-native-app body{min-height:100dvh;overflow-x:hidden}
+html.alu-native-app .app{min-height:100dvh;padding-top:env(safe-area-inset-top,0px)!important;padding-bottom:calc(165px + env(safe-area-inset-bottom,0px))!important}
+html.alu-native-app .nav{bottom:env(safe-area-inset-bottom,0px)!important;padding-bottom:max(5px,env(safe-area-inset-bottom,0px))!important}
+html.alu-native-app .toast{bottom:calc(165px + env(safe-area-inset-bottom,0px))!important}
+html.alu-native-app .modal{padding-bottom:env(safe-area-inset-bottom,0px)}
+html.alu-native-app #studio.page.active{height:100dvh!important;min-height:100dvh!important;padding-top:calc(14px + env(safe-area-inset-top,0px))!important;padding-bottom:calc(120px + env(safe-area-inset-bottom,0px))!important}
+html.alu-native-app #globalDiscoveryFeedV77{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@supports not (height:100dvh){
+ html.alu-native-app body,html.alu-native-app .app{min-height:100vh}
+ html.alu-native-app #studio.page.active{height:100vh!important;min-height:100vh!important}
+}
+</style>
 </head>
 <body>
 <div id="globalDiscoveryFeedV77" aria-hidden="true">

@@ -5,7 +5,7 @@ const config: CapacitorConfig = {
   appName: 'Artist Level Up',
   webDir: 'www',
   server: {
-    url: 'https://artistlevelup.com.ng',
+    url: 'https://artistlevelup.com.ng/?aluNativeApp=1',
     cleartext: false,
     allowNavigation: [
       'artistlevelup.com.ng',

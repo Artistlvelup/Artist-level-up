@@ -10,6 +10,8 @@ on:
       - 'package-lock.json'
       - 'capacitor.config.ts'
       - 'www/**'
+      - 'icons/**'
+      - 'scripts/**'
       - '.github/workflows/android-apk.yml'
 
 permissions:
@@ -36,6 +38,8 @@ jobs:
         run: npx cap add android
       - name: Sync Capacitor
         run: npx cap sync android
+      - name: Generate official Artist Level Up Android launcher icons
+        run: node scripts/generate-android-icons.cjs
       - name: Build installable debug APK
         run: cd android && ./gradlew assembleDebug --no-daemon
       - name: Upload APK for phone testing

@@ -1,3 +1,4 @@
+# Build pipeline uses the supplied Artist Level Up logo asset.
 name: Build Artist Level Up Android APK
 
 on:

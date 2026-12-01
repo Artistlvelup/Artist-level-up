@@ -3,6 +3,10 @@ import type { CapacitorConfig } from '@capacitor/cli';
 const config: CapacitorConfig = {
   appId: 'com.artistlevelup.app',
   appName: 'Artist Level Up',
+  android: {
+    // Keep the Android WebView clear of system status/navigation bars on Android 15+.
+    adjustMarginsForEdgeToEdge: 'auto'
+  },
   webDir: 'www',
   server: {
     url: 'https://artistlevelup.com.ng/?aluNativeApp=1',

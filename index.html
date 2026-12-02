@@ -1226,11 +1226,9 @@ body{background:#080a0f!important}.app{max-width:none!important}.nav.listener-bo
     var destination=el.getAttribute('data-go');
     if(!destination&&el.getAttribute('data-action')==='openStudioV101')destination='studio';
     report('Click received: '+destination+'\nwindow.go: '+(typeof window.go)+'\nArtist pending: '+String(!!window.__ALU_V101_ARTIST_NAV_PENDING)+'\nMember restore error: '+String(window.__ALU_MEMBER_RESTORE_ERROR||'none'));
-    if(typeof window.go!=='function')return;
-    event.preventDefault();event.stopImmediatePropagation();
-    window.go(destination);
+    // Observe only. Let the existing V101 click handlers perform navigation.
     setTimeout(function(){
-      report('Tapped: '+destination+'\nActive page: '+String(window.ALU_ACTIVE_PAGE||'unknown')+'\nArtist pending: '+String(!!window.__ALU_V101_ARTIST_NAV_PENDING)+'\nMember retry: '+String(!!window.__ALU_V101_MEMBER_NAV_RETRY)+'\nRestore error: '+String(window.__ALU_MEMBER_RESTORE_ERROR||'none'));
+      report('Tapped: '+destination+'\nwindow.go: '+(typeof window.go)+'\nActive page: '+String(window.ALU_ACTIVE_PAGE||'unknown')+'\nArtist pending: '+String(!!window.__ALU_V101_ARTIST_NAV_PENDING)+'\nMember retry: '+String(!!window.__ALU_V101_MEMBER_NAV_RETRY)+'\nRestore error: '+String(window.__ALU_MEMBER_RESTORE_ERROR||'none'));
     },700);
   },true);
 })();

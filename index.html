@@ -1186,6 +1186,46 @@ body{background:#080a0f!important}.app{max-width:none!important}.nav.listener-bo
   } catch (_) {}
 })();
 </script>
+<script id="aluNativeShortcutTouchBridgeV101">
+(function(){
+'use strict';
+if(window.__ALU_NATIVE_SHORTCUT_TOUCH_BRIDGE_V101)return;
+window.__ALU_NATIVE_SHORTCUT_TOUCH_BRIDGE_V101=true;
+function targetFor(e){
+ var t=e&&e.target;
+ return t&&t.closest?t.closest('[data-go], [data-action="openStudioV101"]'):null;
+}
+function run(el){
+ if(!el)return false;
+ var route=el.getAttribute('data-go');
+ try{
+  if(route&&typeof window.go==='function'){window.go(route);return true;}
+  if(el.getAttribute('data-action')==='openStudioV101'&&typeof window.go==='function'){window.go('studio');return true;}
+ }catch(err){console.error('V101 Android shortcut tap failed:',err)}
+ return false;
+}
+function handle(e){
+ var el=targetFor(e);
+ if(!el)return;
+ if(e.type==='pointerup'&&e.pointerType!=='touch')return;
+ if(e.type==='touchend'&&el.__aluNativePointerUpAt&&Date.now()-el.__aluNativePointerUpAt<450)return;
+ if(e.type==='pointerup')el.__aluNativePointerUpAt=Date.now();
+ if(!run(el))return;
+ el.__aluNativeTapHandledUntil=Date.now()+1200;
+ e.preventDefault();
+ e.stopPropagation();
+}
+document.addEventListener('pointerup',handle,{capture:true,passive:false});
+document.addEventListener('touchend',handle,{capture:true,passive:false});
+document.addEventListener('click',function(e){
+ var el=targetFor(e);
+ if(!el||!el.__aluNativeTapHandledUntil||Date.now()>el.__aluNativeTapHandledUntil)return;
+ delete el.__aluNativeTapHandledUntil;
+ e.preventDefault();
+ e.stopImmediatePropagation();
+},true);
+})();
+</script>
 <style id="aluNativeAppSafeAreaV101">
 html.alu-native-app,html.alu-native-app body{min-height:100%;background:#08090c}
 html.alu-native-app body{min-height:100dvh;overflow-x:hidden}

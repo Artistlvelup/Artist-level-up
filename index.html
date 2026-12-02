@@ -1186,6 +1186,36 @@ body{background:#080a0f!important}.app{max-width:none!important}.nav.listener-bo
   } catch (_) {}
 })();
 </script>
+<script id="aluNativeShortcutCaptureRouterV101">
+/* V101 Android/WebView navigation fallback.
+   Capture the four reported shortcuts before target/bubble handlers can swallow their click. */
+(function(){
+  'use strict';
+  if(window.__ALU_NATIVE_CAPTURE_ROUTER_V101)return;
+  window.__ALU_NATIVE_CAPTURE_ROUTER_V101=true;
+  var selector='[data-go="create"],[data-go="promote"],[data-go="dashboard"],[data-action="openStudioV101"]';
+  document.addEventListener('click',function(event){
+    var el=null, path=[];
+    try{path=typeof event.composedPath==='function'?event.composedPath():[]}catch(_){}
+    for(var i=0;i<path.length;i++){
+      var node=path[i];
+      if(node&&node.nodeType===1&&typeof node.matches==='function'&&node.matches(selector)){el=node;break;}
+    }
+    if(!el){
+      var target=event.target;
+      if(target&&target.nodeType!==1)target=target.parentElement;
+      if(target&&typeof target.closest==='function')el=target.closest(selector);
+    }
+    if(!el||typeof window.go!=='function')return;
+    var destination=el.getAttribute('data-go');
+    if(!destination&&el.getAttribute('data-action')==='openStudioV101')destination='studio';
+    if(!destination)return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    window.go(destination);
+  },true);
+})();
+</script>
 <script id="aluNativeShortcutTouchBridgeV101">
 /* V101 Android: use the same delegated click handler as Chrome.
    Do not route on touchend/pointerup or cancel the subsequent click;

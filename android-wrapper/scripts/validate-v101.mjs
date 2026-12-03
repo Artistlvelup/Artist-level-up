@@ -108,7 +108,8 @@ const homeBrandEnd = html.indexOf('</button>', homeBrandStart);
 const homeBrand = homeBrandStart >= 0 && homeBrandEnd > homeBrandStart
   ? html.slice(homeBrandStart, homeBrandEnd)
   : '';
-if (!homeBrand.includes('class="listener-brand-mark" src="/icons/artist-level-up-logo.jpg')) {
+if (!homeBrand.includes('class="listener-brand-mark" src="https://artistlevelup.com.ng/icons/artist-level-up-logo.jpg') ||
+    !homeBrand.includes('https://artistlevelup.com.ng/icons/artist-level-up.svg')) {
   throw new Error('V101 home header must display the actual Artist Level Up logo asset.');
 }
 const gateLogoStart = html.indexOf('<div class="alu-member-logo">');

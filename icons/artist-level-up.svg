@@ -5,7 +5,7 @@
  <filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
  <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="4"/></filter>
 </defs>
-<rect width="512" height="512" fill="#050505"/>
+<rect width="512" height="512" fill="#ffffff"/>
 <ellipse cx="257" cy="389" rx="205" ry="8" fill="#ffb600" opacity=".35" filter="url(#glow)"/>
 <g stroke="#ffdf48" stroke-width="1.2" fill="url(#gold2)" filter="url(#glow)">
  <rect x="73" y="270" width="34" height="15" rx="1"/><rect x="73" y="289" width="34" height="15" rx="1"/><rect x="73" y="308" width="34" height="47" rx="1"/>

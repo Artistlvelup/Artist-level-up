@@ -5,13 +5,15 @@
   "description": "Android WebView wrapper for the existing Artist Level Up V101 website",
   "scripts": {
     "android:add": "cap add android",
-    "android:sync": "cap sync android"
+    "android:sync": "cap sync android",
+    "android:icons": "node scripts/generate-android-icons.mjs"
   },
   "dependencies": {
     "@capacitor/android": "7.4.3",
     "@capacitor/core": "7.4.3",
     "@capacitor/app": "7.0.1",
-    "@capacitor/browser": "7.0.1"
+    "@capacitor/browser": "7.0.1",
+    "sharp": "0.34.5"
   },
   "devDependencies": {
     "@capacitor/cli": "7.4.3"

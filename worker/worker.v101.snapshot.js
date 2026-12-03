@@ -3273,25 +3273,36 @@ async function googleLoginRoute(request,env,url,cors){
   return json({...session,email:row.email_normalized,name:row.display_name||""},200,cors);
 }
 if(url.pathname!==callback||request.method!=="GET")return null;
- const fail=code=>new Response(null,{status:302,headers:{Location:"https://artistlevelup.com.ng/?google_error="+encodeURIComponent(code),"Cache-Control":"no-store"}});
- if(url.searchParams.get("error"))return fail("access_denied");
- const code=url.searchParams.get("code")||"",state=url.searchParams.get("state")||"";if(!code||!state)return fail("missing_code_or_state");
+ const fail=async(code,stateValue)=>{
+  let target="https://artistlevelup.com.ng/?google_error="+encodeURIComponent(code);
+  if(stateValue){
+   try{
+    const failedStateHash=await hashToken2(stateValue,requirePepper(env));
+    const failedState=await env.DB.prepare("SELECT client_type FROM google_login_oauth_states WHERE state_hash=? AND expires_at>? AND consumed_at IS NULL LIMIT 1").bind(failedStateHash,Math.floor(Date.now()/1000)).first();
+    if(failedState?.client_type==="android")target="artistlevelup://auth/callback?error="+encodeURIComponent(code);
+   }catch{}
+  }
+  return new Response(null,{status:302,headers:{Location:target,"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
+ };
+ const state=url.searchParams.get("state")||"";
+ if(url.searchParams.get("error"))return fail("access_denied",state);
+ const code=url.searchParams.get("code")||"";if(!code||!state)return fail("missing_code_or_state",state);
  const now=Math.floor(Date.now()/1000),pepper=requirePepper(env),stateHash=await hashToken2(state,pepper);
  const pending=await env.DB.prepare("SELECT state_hash,nonce_hash,client_type,code_challenge FROM google_login_oauth_states WHERE state_hash=? AND expires_at>? AND consumed_at IS NULL LIMIT 1").bind(stateHash,now).first();
- if(!pending)return fail("invalid_or_expired_state");
+ if(!pending)return fail("invalid_or_expired_state",state);
  const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:String(env.GOOGLE_CLIENT_ID),client_secret:String(env.GOOGLE_CLIENT_SECRET),redirect_uri:redirectUri,grant_type:"authorization_code"})});
- if(!tokenResponse.ok)return fail("token_exchange_failed");
+ if(!tokenResponse.ok)return fail("token_exchange_failed",state);
  const tokenData=await tokenResponse.json(),claims=await verifyGoogleLoginIdToken(tokenData.id_token,env);
- if(!claims||await hashToken2(claims.nonce,pepper)!==pending.nonce_hash)return fail("google_identity_not_verified");
+ if(!claims||await hashToken2(claims.nonce,pepper)!==pending.nonce_hash)return fail("google_identity_not_verified",state);
  const consumed=await env.DB.prepare("UPDATE google_login_oauth_states SET consumed_at=? WHERE state_hash=? AND consumed_at IS NULL AND expires_at>?").bind(now,stateHash,now).run();
- if(!consumed?.meta?.changes)return fail("state_already_used");
+ if(!consumed?.meta?.changes)return fail("state_already_used",state);
  let email=String(claims.email).trim().toLowerCase();const sub=String(claims.sub);
  const identity=await env.DB.prepare("SELECT user_id,email_normalized FROM google_login_identities WHERE google_sub=? LIMIT 1").bind(sub).first();
  let userId=identity?.user_id||"";
  if(userId){
   email=String(identity.email_normalized||email).toLowerCase();
   const active=await env.DB.prepare("SELECT user_id FROM app_users WHERE user_id=? AND status='active' AND is_anonymous=0 LIMIT 1").bind(userId).first();
-  if(!active)return fail("account_unavailable");
+  if(!active)return fail("account_unavailable",state);
  }else{
   const existing=await env.DB.prepare("SELECT c.user_id,u.status,u.is_anonymous FROM app_credentials c JOIN app_users u ON u.user_id=c.user_id WHERE c.email_normalized=? LIMIT 1").bind(email).first();
   if(existing){

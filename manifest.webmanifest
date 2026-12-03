@@ -15,7 +15,7 @@
   "theme_color": "#08090c",
   "icons": [
     {
-      "src": "/icons/artist-level-up.svg",
+      "src": "/icons/artist-level-up.svg?v=101-logo-20261203",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"

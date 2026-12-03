@@ -10,6 +10,7 @@ on:
       - fix-v101-home-logo-registration-google-auth-2026-12-03
       - fix-v101-google-login-native-return-2026-12-03
       - fix-v101-google-login-callback-guard-2026-12-03
+      - fix-v101-android-home-screen-gold-logo-2026-12-03
     paths:
       - "android-wrapper/**"
       - "index.html"
@@ -45,11 +46,14 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Install Capacitor
+      - name: Install Capacitor and icon generator
         run: npm install
 
       - name: Generate Android project
         run: npx cap add android
+
+      - name: Apply approved gold logo to Android launcher icons
+        run: npm run android:icons
 
       - name: Sync Android project
         run: npx cap sync android

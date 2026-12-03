@@ -3263,14 +3263,14 @@ async function googleLoginRoute(request,env,url,cors){
   const body=await request.json().catch(()=>null),appCode=typeof body?.code==="string"?body.code:"",verifier=typeof body?.verifier==="string"?body.verifier:"";
   if(appCode.length<40||appCode.length>128||!/^[A-Za-z0-9_-]{43,128}$/.test(verifier))return json({error:"INVALID_OR_EXPIRED_GOOGLE_CODE"},400,cors);
   const now=Math.floor(Date.now()/1000),pepper=requirePepper(env),tokenHash=await hashToken2(appCode,pepper);
-  const row=await env.DB.prepare("SELECT user_id,code_challenge FROM google_login_app_codes WHERE token_hash=? AND consumed_at IS NULL AND expires_at>? LIMIT 1").bind(tokenHash,now).first();
+  const row=await env.DB.prepare("SELECT user_id,code_challenge,email_normalized,display_name FROM google_login_app_codes WHERE token_hash=? AND consumed_at IS NULL AND expires_at>? LIMIT 1").bind(tokenHash,now).first();
   if(!row)return json({error:"INVALID_OR_EXPIRED_GOOGLE_CODE"},400,cors);
   const actualChallenge=encode(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier))));
   if(actualChallenge!==row.code_challenge)return json({error:"INVALID_OR_EXPIRED_GOOGLE_CODE"},400,cors);
   const consumed=await env.DB.prepare("UPDATE google_login_app_codes SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL AND expires_at>?").bind(now,tokenHash,now).run();
   if(!consumed?.meta?.changes)return json({error:"GOOGLE_CODE_ALREADY_USED"},400,cors);
   const session=await createUserSession(env,row.user_id);
-  return json(session,200,cors);
+  return json({...session,email:row.email_normalized,name:row.display_name||""},200,cors);
 }
 if(url.pathname!==callback||request.method!=="GET")return null;
  const fail=code=>new Response(null,{status:302,headers:{Location:"https://artistlevelup.com.ng/?google_error="+encodeURIComponent(code),"Cache-Control":"no-store"}});
@@ -3310,7 +3310,7 @@ if(url.pathname!==callback||request.method!=="GET")return null;
  }
  if(pending.client_type==="android"){
   const appCode=await newToken(),appCodeHash=await hashToken2(appCode,pepper);
-  await env.DB.prepare("INSERT INTO google_login_app_codes (token_hash,user_id,code_challenge,created_at,expires_at,consumed_at) VALUES (?,?,?,?,?,NULL)").bind(appCodeHash,userId,pending.code_challenge,now,now+90).run();
+  await env.DB.prepare("INSERT INTO google_login_app_codes (token_hash,user_id,code_challenge,email_normalized,display_name,created_at,expires_at,consumed_at) VALUES (?,?,?,?,?,?,?,NULL)").bind(appCodeHash,userId,pending.code_challenge,email,String(claims.name||""),now,now+90).run();
   const callbackUrl="artistlevelup://auth/callback?code="+encodeURIComponent(appCode)+"&google_email="+encodeURIComponent(email)+"&google_name="+encodeURIComponent(String(claims.name||""));
   return new Response(null,{status:302,headers:{Location:callbackUrl,"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
  }

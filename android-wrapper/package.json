@@ -2,7 +2,7 @@
   "name": "artist-level-up-android",
   "version": "101.0.1",
   "private": true,
-  "description": "Android WebView wrapper for the existing Artist Level Up V101 website",
+  "description": "Android WebView wrapper for the existing Artist Level Up V101 website with approved launcher artwork",
   "scripts": {
     "android:add": "cap add android",
     "android:sync": "cap sync android",

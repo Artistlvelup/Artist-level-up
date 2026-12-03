@@ -8552,3 +8552,59 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
 </script>
 
 <script src="/dj-mixing-studio.v101.js" defer></script>
+
+<script id="aluCustomerInstallPromptV101">
+(function(){
+ 'use strict';
+ var deferredPrompt=null, card=null, help=null, installButton=null, closeButton=null;
+ var isStandalone=window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone===true;
+ if(isStandalone) return;
+ function makeCard(){
+  if(card || !document.body) return;
+  card=document.createElement('section');
+  card.id='aluInstallPromptV101';
+  card.setAttribute('role','region');
+  card.setAttribute('aria-label','Install Artist Level Up');
+  card.style.cssText='position:fixed;z-index:2147483000;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));max-width:520px;margin:0 auto;padding:16px;border:1px solid rgba(244,190,75,.48);border-radius:18px;background:#111318;color:#fff;box-shadow:0 12px 38px rgba(0,0,0,.48);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;display:flex;gap:12px;align-items:center';
+  card.innerHTML='<div aria-hidden="true" style="width:44px;height:44px;flex:0 0 44px;border-radius:12px;background:#08090c url(/icons/artist-level-up-192.png?v=101-logo-20261203b) center/cover no-repeat"></div><div style="min-width:0;flex:1"><div style="font-weight:750;font-size:15px">Install Artist Level Up</div><div id="aluInstallHelpV101" style="color:#c6c8ce;font-size:12px;margin-top:3px">Add the app to your home screen for quick access.</div></div><button id="aluInstallActionV101" type="button" style="border:0;border-radius:11px;padding:11px 13px;background:#e6ad39;color:#17120a;font-weight:800;white-space:nowrap">Install app</button><button id="aluInstallCloseV101" type="button" aria-label="Dismiss install message" style="border:0;background:transparent;color:#c6c8ce;font-size:22px;padding:2px 4px">×</button>';
+  document.body.appendChild(card);
+  help=card.querySelector('#aluInstallHelpV101');
+  installButton=card.querySelector('#aluInstallActionV101');
+  closeButton=card.querySelector('#aluInstallCloseV101');
+  closeButton.addEventListener('click',function(){card.remove();card=null});
+  installButton.addEventListener('click',async function(){
+   if(deferredPrompt){
+    installButton.disabled=true;
+    try{
+     deferredPrompt.prompt();
+     var choice=await deferredPrompt.userChoice;
+     deferredPrompt=null;
+     if(choice && choice.outcome==='accepted'){card.remove();card=null;return}
+     installButton.disabled=false;
+     help.textContent='You can install it later from Chrome’s menu.';
+    }catch(e){installButton.disabled=false;help.textContent='Open Chrome’s ⋮ menu and choose Install app.'}
+   }else{
+    help.textContent=/iphone|ipad|ipod/i.test(navigator.userAgent)?'In Safari, tap Share, then Add to Home Screen.':'In Chrome, tap ⋮ at the top-right, then choose Install app.';
+    installButton.textContent='Got it';
+    installButton.onclick=function(){card.remove();card=null};
+   }
+  });
+ }
+ window.addEventListener('beforeinstallprompt',function(event){
+  event.preventDefault();
+  deferredPrompt=event;
+  makeCard();
+  if(help) help.textContent='Install the app directly from Chrome.';
+  if(installButton){installButton.textContent='Install app';installButton.onclick=null}
+ });
+ window.addEventListener('appinstalled',function(){if(card){card.remove();card=null}deferredPrompt=null});
+ window.addEventListener('load',function(){
+  window.setTimeout(function(){
+   if(card) return;
+   var mobile=/android|iphone|ipad|ipod/i.test(navigator.userAgent);
+   if(mobile) makeCard();
+  },2200);
+ });
+})();
+</script>
+

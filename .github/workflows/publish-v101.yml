@@ -25,6 +25,13 @@ jobs:
       - name: Checkout V101
         uses: actions/checkout@v6
 
+      - name: Generate Android-compatible PWA PNG icons from the approved V101 logo
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin
+          rsvg-convert -w 192 -h 192 icons/artist-level-up.svg -o icons/artist-level-up-192.png
+          rsvg-convert -w 512 -h 512 icons/artist-level-up.svg -o icons/artist-level-up-512.png
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 

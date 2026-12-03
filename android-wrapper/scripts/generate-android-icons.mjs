@@ -54,4 +54,4 @@ const xml = `<?xml version="1.0" encoding="utf-8"?>
 await fs.writeFile(path.join(adaptive, "ic_launcher.xml"), xml);
 await fs.writeFile(path.join(adaptive, "ic_launcher_round.xml"), xml);
 
-console.log("Applied approved Artist Level Up gold emblem to legacy and adaptive Android launcher icons.");
+console.log("Applied approved Artist Level Up gold emblem to legacy and adaptive Android launcher icons (tolerant JPEG decode).");

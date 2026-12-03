@@ -112,6 +112,12 @@ if (!homeBrand.includes('class="listener-brand-mark" src="https://artistlevelup.
     !homeBrand.includes('https://artistlevelup.com.ng/icons/artist-level-up.svg')) {
   throw new Error('V101 home header must display the actual Artist Level Up logo asset.');
 }
+const homeBrandCssStart = html.indexOf('.listener-brand img.listener-brand-mark{');
+const homeBrandCssEnd = html.indexOf('}', homeBrandCssStart);
+const homeBrandCss = homeBrandCssStart >= 0 ? html.slice(homeBrandCssStart, homeBrandCssEnd) : '';
+if (!homeBrandCss.includes('display:block!important') || !homeBrandCss.includes('object-fit:contain!important')) {
+  throw new Error('V101 home logo image must render as a visible block with contain sizing.');
+}
 const gateLogoStart = html.indexOf('<div class="alu-member-logo">');
 const gateLogoEnd = html.indexOf('</div>', gateLogoStart);
 const memberLogo = gateLogoStart >= 0 && gateLogoEnd > gateLogoStart
@@ -132,7 +138,7 @@ const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.me
 for (const plugin of ['@capacitor/app', '@capacitor/browser']) {
   if (!packageJson.dependencies?.[plugin]) throw new Error('Missing Capacitor auth plugin: ' + plugin);
 }
-for (const marker of ['aluStartNativeGoogle', 'aluHandleNativeGoogleReturn', 'ALU_GOOGLE_PKCE_V101', '/api/auth/google/exchange']) {
+for (const marker of ['aluStartNativeGoogle', 'aluHandleNativeGoogleReturn', 'aluResetGoogleButton', 'aluWatchGoogleAttempt', 'appStateChange', 'Google sign-in timed out', 'ALU_GOOGLE_PKCE_V101', '/api/auth/google/exchange']) {
   if (!html.includes(marker)) throw new Error('Missing native Google auth marker: ' + marker);
 }
 console.log('V101 native Google auth dependencies and callback markers validated.');

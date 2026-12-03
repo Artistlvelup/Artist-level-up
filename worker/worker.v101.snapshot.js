@@ -3250,19 +3250,34 @@ async function googleLoginRoute(request,env,url,cors){
  const callback="/api/auth/google/callback",redirectUri="https://artistlevelup.com.ng"+callback;
  if(!env.GOOGLE_CLIENT_ID||!env.GOOGLE_CLIENT_SECRET)return json({error:"GOOGLE_OAUTH_NOT_CONFIGURED"},503,cors);
  if(url.pathname==="/auth/google/start"&&request.method==="GET"){
+  const native=url.searchParams.get("platform")==="android",codeChallenge=url.searchParams.get("code_challenge")||"";
+  if(native&&!/^[A-Za-z0-9_-]{43,128}$/.test(codeChallenge))return json({error:"INVALID_ANDROID_AUTH_CHALLENGE"},400,cors);
   const state=await newToken(),nonce=await newToken(),now=Math.floor(Date.now()/1000),pepper=requirePepper(env);
   const stateHash=await hashToken2(state,pepper),nonceHash=await hashToken2(nonce,pepper);
   await env.DB.prepare("DELETE FROM google_login_oauth_states WHERE expires_at < ? OR (consumed_at IS NOT NULL AND created_at < ?)").bind(now-600,now-86400).run();
-  await env.DB.prepare("INSERT INTO google_login_oauth_states (state_hash,nonce_hash,created_at,expires_at,consumed_at) VALUES (?,?,?,?,NULL)").bind(stateHash,nonceHash,now,now+600).run();
+  await env.DB.prepare("INSERT INTO google_login_oauth_states (state_hash,nonce_hash,created_at,expires_at,consumed_at,client_type,code_challenge) VALUES (?,?,?,?,NULL,?,?)").bind(stateHash,nonceHash,now,now+600,native?"android":"web",native?codeChallenge:null).run();
   const params=new URLSearchParams({client_id:String(env.GOOGLE_CLIENT_ID),redirect_uri:redirectUri,response_type:"code",scope:"openid email profile",state,nonce,prompt:"select_account"});
   return json({authorization_url:"https://accounts.google.com/o/oauth2/v2/auth?"+params.toString(),redirect_uri:redirectUri},200,cors);
  }
- if(url.pathname!==callback||request.method!=="GET")return null;
+ if(url.pathname==="/api/auth/google/exchange"&&request.method==="POST"){
+  const body=await request.json().catch(()=>null),appCode=typeof body?.code==="string"?body.code:"",verifier=typeof body?.verifier==="string"?body.verifier:"";
+  if(appCode.length<40||appCode.length>128||!/^[A-Za-z0-9_-]{43,128}$/.test(verifier))return json({error:"INVALID_OR_EXPIRED_GOOGLE_CODE"},400,cors);
+  const now=Math.floor(Date.now()/1000),pepper=requirePepper(env),tokenHash=await hashToken2(appCode,pepper);
+  const row=await env.DB.prepare("SELECT user_id,code_challenge FROM google_login_app_codes WHERE token_hash=? AND consumed_at IS NULL AND expires_at>? LIMIT 1").bind(tokenHash,now).first();
+  if(!row)return json({error:"INVALID_OR_EXPIRED_GOOGLE_CODE"},400,cors);
+  const actualChallenge=encode(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier))));
+  if(actualChallenge!==row.code_challenge)return json({error:"INVALID_OR_EXPIRED_GOOGLE_CODE"},400,cors);
+  const consumed=await env.DB.prepare("UPDATE google_login_app_codes SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL AND expires_at>?").bind(now,tokenHash,now).run();
+  if(!consumed?.meta?.changes)return json({error:"GOOGLE_CODE_ALREADY_USED"},400,cors);
+  const session=await createUserSession(env,row.user_id);
+  return json(session,200,cors);
+}
+if(url.pathname!==callback||request.method!=="GET")return null;
  const fail=code=>new Response(null,{status:302,headers:{Location:"https://artistlevelup.com.ng/?google_error="+encodeURIComponent(code),"Cache-Control":"no-store"}});
  if(url.searchParams.get("error"))return fail("access_denied");
  const code=url.searchParams.get("code")||"",state=url.searchParams.get("state")||"";if(!code||!state)return fail("missing_code_or_state");
  const now=Math.floor(Date.now()/1000),pepper=requirePepper(env),stateHash=await hashToken2(state,pepper);
- const pending=await env.DB.prepare("SELECT state_hash,nonce_hash FROM google_login_oauth_states WHERE state_hash=? AND expires_at>? AND consumed_at IS NULL LIMIT 1").bind(stateHash,now).first();
+ const pending=await env.DB.prepare("SELECT state_hash,nonce_hash,client_type,code_challenge FROM google_login_oauth_states WHERE state_hash=? AND expires_at>? AND consumed_at IS NULL LIMIT 1").bind(stateHash,now).first();
  if(!pending)return fail("invalid_or_expired_state");
  const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:String(env.GOOGLE_CLIENT_ID),client_secret:String(env.GOOGLE_CLIENT_SECRET),redirect_uri:redirectUri,grant_type:"authorization_code"})});
  if(!tokenResponse.ok)return fail("token_exchange_failed");
@@ -3294,6 +3309,12 @@ async function googleLoginRoute(request,env,url,cors){
   await env.DB.prepare("INSERT INTO google_login_identities (google_sub,user_id,email_normalized,created_at) VALUES (?,?,?,?)").bind(sub,userId,email,now).run();
  }
  const session=await createUserSession(env,userId);
+ if(pending.client_type==="android"){
+  const appCode=await newToken(),appCodeHash=await hashToken2(appCode,pepper);
+  await env.DB.prepare("INSERT INTO google_login_app_codes (token_hash,user_id,code_challenge,created_at,expires_at,consumed_at) VALUES (?,?,?,?,?,NULL)").bind(appCodeHash,userId,pending.code_challenge,now,now+90).run();
+  const callbackUrl="artistlevelup://auth/callback?code="+encodeURIComponent(appCode)+"&google_email="+encodeURIComponent(email)+"&google_name="+encodeURIComponent(String(claims.name||""));
+  return new Response(null,{status:302,headers:{Location:callbackUrl,"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
+ }
  return new Response(null,{status:302,headers:{Location:"https://artistlevelup.com.ng/#google_session="+encodeURIComponent(session.token)+"&google_email="+encodeURIComponent(email)+"&google_name="+encodeURIComponent(String(claims.name||"")),"Cache-Control":"no-store"}});
 }
 
@@ -3326,7 +3347,7 @@ var worker_default = {
       return json({ error: "Authentication service is not configured" }, 503, cors);
     }
     try {
-      if (url.pathname === "/auth/google/start" || url.pathname === "/api/auth/google/callback") {
+      if (url.pathname === "/auth/google/start" || url.pathname === "/api/auth/google/callback" || url.pathname === "/api/auth/google/exchange") {
         const result = await googleLoginRoute(request, env, url, cors);
         if (result) return result;
       }

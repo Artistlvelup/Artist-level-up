@@ -31,7 +31,7 @@
   };
 </script>
 
-<meta charset="utf-8"/><meta content="width=device-width,initial-scale=1,viewport-fit=cover" name="viewport"/>
+<meta charset="utf-8"/><link rel="manifest" href="/manifest.webmanifest"/><meta content="width=device-width,initial-scale=1,viewport-fit=cover" name="viewport"/>
 <title>Artist Level Up | Music Discovery, Artist Growth &amp; Beat Marketplace</title>
 <meta name="description" content="Discover Artist Level Up: a music platform for independent artists, singers, rappers, producers and listeners, with music discovery, artist profiles, creator studio, video feed, promotion tools and a beat marketplace."/>
 <link rel="canonical" href="https://artistlevelup.com.ng/"/>
@@ -8497,3 +8497,13 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
 </script>
 
 <script src="/dj-mixing-studio.v101.js" defer></script>
+
+<script>
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("/service-worker.js", { scope: "/" }).catch(function (error) {
+      console.warn("Artist Level Up install support could not start.", error);
+    });
+  });
+}
+</script>

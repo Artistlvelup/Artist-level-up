@@ -6,8 +6,10 @@ on:
     branches:
       - main
       - android-v101-rebuild-2026-12-03
+      - fix-v101-member-gate-js-syntax-2026-12-03
     paths:
       - "android-wrapper/**"
+      - "index.html"
       - ".github/workflows/build-v101-android.yml"
 
 permissions:
@@ -22,6 +24,9 @@ jobs:
     steps:
       - name: Checkout V101 source
         uses: actions/checkout@v4
+
+      - name: Validate V101 JavaScript and navigation targets
+        run: node scripts/validate-v101.mjs
 
       - name: Set up Node.js
         uses: actions/setup-node@v4

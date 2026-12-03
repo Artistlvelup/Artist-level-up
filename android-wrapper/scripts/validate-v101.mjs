@@ -33,3 +33,72 @@ if (missing.length) {
 }
 
 console.log('Validated ' + scriptTags.length + ' inline script blocks and ' + new Set(targets).size + ' navigation targets.');
+
+
+const memberGateScript = scriptTags.find(([, attributes]) => attributes.includes('aluV101MemberAccessGate'))?.[2];
+if (!memberGateScript) throw new Error('V101 member-gate script was not found.');
+
+const pages = {};
+for (const id of ['home', 'register', 'dashboard']) {
+  pages[id] = {
+    classList: {
+      active: false,
+      add(name) { if (name === 'active') this.active = true; },
+      remove(name) { if (name === 'active') this.active = false; }
+    }
+  };
+}
+
+const mockWindow = { addEventListener() {} };
+const mockDocument = {
+  readyState: 'loading',
+  addEventListener() {},
+  querySelectorAll(selector) {
+    return selector === '.page' ? Object.values(pages) : [];
+  },
+  getElementById(id) {
+    return pages[id] || null;
+  }
+};
+
+new Function('window', 'document', memberGateScript)(mockWindow, mockDocument);
+const gate = mockWindow.ALU_MEMBER_GATE_V101;
+if (!gate || typeof gate.ensureArtist !== 'function' || typeof gate.open !== 'function') {
+  throw new Error('V101 member gate did not initialize its required navigation methods.');
+}
+gate.ensureArtist = async () => ({ id: 'ci-artist', artist_name: 'CI Artist' });
+
+const goStart = html.indexOf('function go(id,push=true){');
+const goEnd = html.indexOf("\\nwindow.addEventListener('popstate'", goStart);
+if (goStart < 0 || goEnd < 0) throw new Error('V101 main go() function could not be isolated.');
+
+const state = {
+  userRegistered: true,
+  memberAccessV101: true,
+  artistRegistered: false,
+  userAccount: { email: 'ci@example.com' },
+  profile: {}
+};
+const go = new Function(
+  'state', 'window', 'document', 'history', 'localStorage',
+  'toast', 'save', 'renderAll', 'scrollTo', 'aluV101RestoreArtistState',
+  html.slice(goStart, goEnd) + '; return go;'
+)(
+  state,
+  mockWindow,
+  mockDocument,
+  { pushState() {}, replaceState() {} },
+  { setItem() {} },
+  () => {},
+  () => {},
+  () => {},
+  () => {},
+  () => {}
+);
+
+go('dashboard');
+await new Promise(resolve => setTimeout(resolve, 0));
+if (!pages.dashboard.classList.active || state.artistRegistered !== true) {
+  throw new Error('V101 dashboard navigation smoke test failed after artist verification.');
+}
+console.log('V101 member-gate initialization and dashboard navigation smoke test passed.');

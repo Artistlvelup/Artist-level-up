@@ -11,6 +11,7 @@ on:
       - fix-v101-google-login-native-return-2026-12-03
       - fix-v101-google-login-callback-guard-2026-12-03
       - fix-v101-android-home-screen-gold-logo-2026-12-03
+      - fix-v101-android-approved-logo-and-splash-2026-12-03
     paths:
       - "android-wrapper/**"
       - "index.html"

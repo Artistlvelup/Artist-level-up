@@ -69,7 +69,7 @@ if (!gate || typeof gate.ensureArtist !== 'function' || typeof gate.open !== 'fu
 gate.ensureArtist = async () => ({ id: 'ci-artist', artist_name: 'CI Artist' });
 
 const goStart = html.indexOf('function go(id,push=true){');
-const goEnd = html.indexOf("\\nwindow.addEventListener('popstate'", goStart);
+const goEnd = html.indexOf("\nwindow.addEventListener('popstate'", goStart);
 if (goStart < 0 || goEnd < 0) throw new Error('V101 main go() function could not be isolated.');
 
 const state = {

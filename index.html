@@ -6951,7 +6951,30 @@ function ensureGate(){
 function aluNativeAuthPlugins(){var c=window.Capacitor;if(!c||typeof c.isNativePlatform!=="function"||!c.isNativePlatform()||typeof c.registerPlugin!=="function")return null;if(aluNativePluginsCache)return aluNativePluginsCache;aluNativePluginsCache={App:c.registerPlugin("App"),Browser:c.registerPlugin("Browser")};return aluNativePluginsCache}
 function aluBase64Url(bytes){var raw="";for(var i=0;i<bytes.length;i++)raw+=String.fromCharCode(bytes[i]);return btoa(raw).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"")}
 async function aluStartNativeGoogle(){var plugins=aluNativeAuthPlugins();if(!plugins||!plugins.Browser||!plugins.App)throw new Error("Please update the Artist Level Up app before using Google sign-in.");var verifier=aluBase64Url(crypto.getRandomValues(new Uint8Array(32)));var digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier));var challenge=aluBase64Url(new Uint8Array(digest));localStorage.setItem("ALU_GOOGLE_PKCE_V101",verifier);var result=await api("/auth/google/start?platform=android&code_challenge="+encodeURIComponent(challenge),"GET");if(!result.authorization_url)throw new Error("Google sign-in is not ready yet.");await plugins.Browser.open({url:result.authorization_url})}
-async function aluHandleNativeGoogleReturn(incoming){try{var u=new URL(incoming);if(u.protocol!=="artistlevelup:"||u.hostname!=="auth"||u.pathname!=="/callback")return;var params=u.searchParams,code=params.get("code")||"",verifier=localStorage.getItem("ALU_GOOGLE_PKCE_V101")||"";if(!code||!verifier)throw new Error("Google sign-in expired. Please try again.");var result=await api("/api/auth/google/exchange","POST",{code:code,verifier:verifier});localStorage.removeItem("ALU_GOOGLE_PKCE_V101");if(!result.token)throw new Error("Google sign-in did not return a session.");saveToken(result.token);setPending({email:String(result.email||"").toLowerCase(),name:String(result.name||""),createdAt:new Date().toISOString()});if(pluginsCloseBrowser)await pluginsCloseBrowser();if(await resumeCloudMember()){memberRestoreDone=true;close();try{toast("Welcome to Artist Level Up ✓")}catch(e){}}else open("login")}catch(e){try{localStorage.removeItem("ALU_GOOGLE_PKCE_V101")}catch(_){}open("login");var box=document.getElementById("aluMemberLoginError");if(box)box.textContent=e.message||"Google sign-in could not be completed."}}
+var aluNativeGoogleReturnInFlight=false,aluNativeGoogleReturnCompleted=false;
+async function aluHandleNativeGoogleReturn(incoming){
+ var u;try{u=new URL(incoming)}catch(e){return}
+ if(u.protocol!=="artistlevelup:"||u.hostname!=="auth"||u.pathname!=="/callback")return;
+ if(aluNativeGoogleReturnInFlight||aluNativeGoogleReturnCompleted)return;
+ aluNativeGoogleReturnInFlight=true;
+ try{
+  var code=u.searchParams.get("code")||"",verifier=localStorage.getItem("ALU_GOOGLE_PKCE_V101")||"";
+  if(!code||!verifier)throw new Error("Google sign-in expired. Please try again.");
+  var result=await api("/api/auth/google/exchange","POST",{code:code,verifier:verifier});
+  if(!result.token)throw new Error("Google sign-in did not return a session.");
+  aluNativeGoogleReturnCompleted=true;
+  localStorage.removeItem("ALU_GOOGLE_PKCE_V101");
+  saveToken(result.token);
+  setPending({email:String(result.email||"").toLowerCase(),name:String(result.name||""),createdAt:new Date().toISOString()});
+  if(pluginsCloseBrowser)await pluginsCloseBrowser();
+  if(await resumeCloudMember()){memberRestoreDone=true;close();try{toast("Welcome to Artist Level Up ✓")}catch(e){}}else open("login");
+ }catch(e){
+  try{localStorage.removeItem("ALU_GOOGLE_PKCE_V101")}catch(_){}
+  open("login");
+  var box=document.getElementById("aluMemberLoginError");
+  if(box)box.textContent=e.message||"Google sign-in could not be completed.";
+ }finally{aluNativeGoogleReturnInFlight=false}
+}
 var pluginsCloseBrowser=null;
 (function(){var plugins=aluNativeAuthPlugins();if(!plugins||!plugins.App)return;pluginsCloseBrowser=plugins.Browser&&plugins.Browser.close?plugins.Browser.close.bind(plugins.Browser):null;plugins.App.addListener("appUrlOpen",function(event){if(event&&event.url)aluHandleNativeGoogleReturn(event.url)});plugins.App.getLaunchUrl().then(function(result){if(result&&result.url)aluHandleNativeGoogleReturn(result.url)}).catch(function(){});})();
 document.getElementById('aluMemberGoogleBtn').addEventListener('click',async function(){var b=this;b.disabled=true;b.textContent='CONNECTING TO GOOGLE…';try{var plugins=aluNativeAuthPlugins();if(plugins){await aluStartNativeGoogle()}else{var r=await api('/auth/google/start','GET');if(!r.authorization_url)throw new Error('Google sign-in is not ready yet.');location.assign(r.authorization_url)}}catch(e){var er=document.getElementById('aluMemberLoginError');if(er)er.textContent=e.message||'Google sign-in could not start.';b.disabled=false;b.innerHTML='<span>G</span> Continue with Google'}});

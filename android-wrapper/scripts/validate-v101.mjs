@@ -103,11 +103,19 @@ if (!pages.dashboard.classList.active || state.artistRegistered !== true) {
 }
 console.log('V101 member-gate initialization and dashboard navigation smoke test passed.');
 
-const homeBrand = html.match(/<button class="listener-brand"[\\s\\S]*?<\\/button>/)?.[0] || '';
-if (!/class="listener-brand-mark" src="\\/icons\\/artist-level-up-logo\\.jpg/.test(homeBrand)) {
+const homeBrandStart = html.indexOf('<button class="listener-brand"');
+const homeBrandEnd = html.indexOf('</button>', homeBrandStart);
+const homeBrand = homeBrandStart >= 0 && homeBrandEnd > homeBrandStart
+  ? html.slice(homeBrandStart, homeBrandEnd)
+  : '';
+if (!homeBrand.includes('class="listener-brand-mark" src="/icons/artist-level-up-logo.jpg')) {
   throw new Error('V101 home header must display the actual Artist Level Up logo asset.');
 }
-const memberLogo = html.match(/<div class="alu-member-logo">([\\s\\S]*?)<\\/div>/)?.[1] || '';
+const gateLogoStart = html.indexOf('<div class="alu-member-logo">');
+const gateLogoEnd = html.indexOf('</div>', gateLogoStart);
+const memberLogo = gateLogoStart >= 0 && gateLogoEnd > gateLogoStart
+  ? html.slice(gateLogoStart, gateLogoEnd)
+  : '';
 if (!memberLogo.includes('https://artistlevelup.com.ng/icons/artist-level-up-logo.jpg') ||
     !memberLogo.includes('https://artistlevelup.com.ng/icons/artist-level-up.svg')) {
   throw new Error('V101 registration/login gate must use the production logo and SVG fallback.');

@@ -2235,7 +2235,8 @@ function go(id,push=true){if(id==='admin'||id==='ownerDashboard'||id==='commissi
    return;
  }
  if(!memberGate||typeof memberGate.ensureArtist!=='function'){
-   try{toast('Artist account verification is still loading. Please try again.')}catch(e){}
+   try{toast('Complete Artist Registration to unlock this feature.')}catch(e){}
+   go('register',push);
    return;
  }
  window.__ALU_V101_ARTIST_NAV_PENDING=true;

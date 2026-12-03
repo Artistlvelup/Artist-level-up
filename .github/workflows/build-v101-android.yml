@@ -49,6 +49,9 @@ jobs:
       - name: Sync Android project
         run: npx cap sync android
 
+      - name: Register Google sign-in app callback
+        run: node scripts/patch-android-manifest.mjs
+
       - name: Build debug APK
         run: |
           cd android

@@ -3308,13 +3308,13 @@ if(url.pathname!==callback||request.method!=="GET")return null;
   }
   await env.DB.prepare("INSERT INTO google_login_identities (google_sub,user_id,email_normalized,created_at) VALUES (?,?,?,?)").bind(sub,userId,email,now).run();
  }
- const session=await createUserSession(env,userId);
  if(pending.client_type==="android"){
   const appCode=await newToken(),appCodeHash=await hashToken2(appCode,pepper);
   await env.DB.prepare("INSERT INTO google_login_app_codes (token_hash,user_id,code_challenge,created_at,expires_at,consumed_at) VALUES (?,?,?,?,?,NULL)").bind(appCodeHash,userId,pending.code_challenge,now,now+90).run();
   const callbackUrl="artistlevelup://auth/callback?code="+encodeURIComponent(appCode)+"&google_email="+encodeURIComponent(email)+"&google_name="+encodeURIComponent(String(claims.name||""));
   return new Response(null,{status:302,headers:{Location:callbackUrl,"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
  }
+ const session=await createUserSession(env,userId);
  return new Response(null,{status:302,headers:{Location:"https://artistlevelup.com.ng/#google_session="+encodeURIComponent(session.token)+"&google_email="+encodeURIComponent(email)+"&google_name="+encodeURIComponent(String(claims.name||"")),"Cache-Control":"no-store"}});
 }
 

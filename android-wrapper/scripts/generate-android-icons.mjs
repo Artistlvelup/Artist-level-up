@@ -17,27 +17,24 @@ const densities = [
   ["mipmap-xxxhdpi", 192],
 ];
 
+async function renderIcon(size) {
+  return sharp(source, { failOn: "none" })
+    .resize(size, size, { fit: "contain", background: "#080808" })
+    .png()
+    .toBuffer();
+}
+
 for (const [folder, size] of densities) {
   const dir = path.join(res, folder);
   await fs.mkdir(dir, { recursive: true });
-  const output = await sharp(source)
-    .resize(size, size, { fit: "contain", background: "#080808" })
-    .jpeg({ quality: 94 })
-    .png()
-    .toBuffer();
+  const output = await renderIcon(size);
   await fs.writeFile(path.join(dir, "ic_launcher.png"), output);
   await fs.writeFile(path.join(dir, "ic_launcher_round.png"), output);
 }
 
 const drawable = path.join(res, "drawable-nodpi");
 await fs.mkdir(drawable, { recursive: true });
-await fs.writeFile(
-  path.join(drawable, "ic_launcher_foreground.png"),
-  await sharp(source)
-    .resize(432, 432, { fit: "contain", background: "#080808" })
-    .png()
-    .toBuffer()
-);
+await fs.writeFile(path.join(drawable, "ic_launcher_foreground.png"), await renderIcon(432));
 
 const values = path.join(res, "values");
 await fs.mkdir(values, { recursive: true });
@@ -48,13 +45,13 @@ await fs.writeFile(
 
 const adaptive = path.join(res, "mipmap-anydpi-v26");
 await fs.mkdir(adaptive, { recursive: true });
-const xml = (round = false) => `<?xml version="1.0" encoding="utf-8"?>
+const xml = `<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
 </adaptive-icon>
 `;
-await fs.writeFile(path.join(adaptive, "ic_launcher.xml"), xml());
-await fs.writeFile(path.join(adaptive, "ic_launcher_round.xml"), xml(true));
+await fs.writeFile(path.join(adaptive, "ic_launcher.xml"), xml);
+await fs.writeFile(path.join(adaptive, "ic_launcher_round.xml"), xml);
 
 console.log("Applied approved Artist Level Up gold emblem to legacy and adaptive Android launcher icons.");

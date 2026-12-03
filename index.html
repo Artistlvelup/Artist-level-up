@@ -1228,6 +1228,43 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
 <style id="aluV101AndroidTapTargetRepair20261202">/* Android WebView: keep native upload controls and navigation touch targets reachable. */#profile input[type=file],#regAvatar{position:relative;z-index:4;display:block;width:100%;min-height:44px;max-width:100%;pointer-events:auto!important;touch-action:manipulation}#profile button,.nav button{touch-action:manipulation;-webkit-tap-highlight-color:rgba(255,210,28,.22)}.nav{z-index:1000}.nav button{pointer-events:auto!important}</style>
 </head>
 <body>
+
+<!-- V101 Android APK install prompt: shown to Android Chrome visitors, not inside installed app -->
+<style id="aluApkInstallPromptStylesV101">
+#aluApkInstallPromptV101{position:fixed;inset:0;z-index:10050;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.78)}
+#aluApkInstallPromptV101.show{display:flex}
+#aluApkInstallPromptV101 .alu-apk-box{width:min(420px,100%);padding:24px 20px;border:1px solid #705719;border-radius:20px;background:#15161c;color:#fff;text-align:center;box-shadow:0 18px 70px rgba(0,0,0,.6)}
+#aluApkInstallPromptV101 .alu-apk-mark{width:76px;height:76px;object-fit:cover;border-radius:18px;margin:0 auto 12px}
+#aluApkInstallPromptV101 h2{margin:5px 0 8px;font-size:22px}
+#aluApkInstallPromptV101 p{font-size:14px;line-height:1.55;color:#c3c4cb;margin:8px 0 16px}
+#aluApkInstallPromptV101 .alu-apk-download{display:block;width:100%;padding:15px 12px;border-radius:12px;background:#ffd21c;color:#111;text-decoration:none;font-weight:900;font-size:16px}
+#aluApkInstallPromptV101 .alu-apk-close{margin-top:12px;border:0;background:transparent;color:#b8bac3;padding:10px 16px;font-size:14px}
+</style>
+<div id="aluApkInstallPromptV101" role="dialog" aria-modal="true" aria-labelledby="aluApkInstallTitleV101">
+ <div class="alu-apk-box">
+  <img class="alu-apk-mark" src="/icons/artist-level-up-logo.jpg?v=20261204" alt="Artist Level Up gold emblem">
+  <h2 id="aluApkInstallTitleV101">Install Artist Level Up</h2>
+  <p>Get the Android app on your phone. Tap below to download the APK. When the download finishes, open it and follow Android’s installation instructions.</p>
+  <a class="alu-apk-download" href="https://github.com/Artistlvelup/Artist-level-up/releases/download/v101-android-latest/Artist-Level-Up-V101.apk">DOWNLOAD AND INSTALL APP</a>
+  <button class="alu-apk-close" type="button" id="aluApkInstallCloseV101">Not now</button>
+ </div>
+</div>
+<script id="aluApkInstallPromptLogicV101">
+(function(){
+ try{
+  var android=/Android/i.test(navigator.userAgent);
+  var installed=window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches;
+  var nativeApp=new URLSearchParams(location.search).has('aluNativeApp');
+  if(!android||installed||nativeApp)return;
+  var modal=document.getElementById('aluApkInstallPromptV101');
+  if(!modal)return;
+  document.getElementById('aluApkInstallCloseV101').addEventListener('click',function(){modal.classList.remove('show')});
+  modal.addEventListener('click',function(e){if(e.target===modal)modal.classList.remove('show')});
+  window.addEventListener('load',function(){setTimeout(function(){modal.classList.add('show')},900)});
+ }catch(_){}
+})();
+</script>
+
 <div id="globalDiscoveryFeedV77" aria-hidden="true">
   <button class="g77-close" type="button" aria-label="Close">×</button>
   <button class="g77-sound" type="button" aria-label="Sound">🔇</button>

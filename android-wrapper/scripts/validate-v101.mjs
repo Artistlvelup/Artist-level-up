@@ -127,6 +127,11 @@ for (const asset of ['../../icons/artist-level-up-logo.jpg', '../../icons/artist
 console.log('V101 home and registration logo markup and source assets validated.');
 
 
-const packageJson = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-for (const plugin of ['@capacitor/app', '@capacitor/browser']) if (!packageJson.dependencies?.[plugin]) throw new Error('Missing Capacitor auth plugin: '+plugin);
-for (const marker of ['aluStartNativeGoogle','aluHandleNativeGoogleReturn','ALU_GOOGLE_PKCE_V101','/api/auth/google/exchange']) if (!source.includes(marker)) throw new Error('Missing native Google auth marker: '+marker);
+const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+for (const plugin of ['@capacitor/app', '@capacitor/browser']) {
+  if (!packageJson.dependencies?.[plugin]) throw new Error('Missing Capacitor auth plugin: ' + plugin);
+}
+for (const marker of ['aluStartNativeGoogle', 'aluHandleNativeGoogleReturn', 'ALU_GOOGLE_PKCE_V101', '/api/auth/google/exchange']) {
+  if (!html.includes(marker)) throw new Error('Missing native Google auth marker: ' + marker);
+}
+console.log('V101 native Google auth dependencies and callback markers validated.');

@@ -7,6 +7,7 @@ on:
       - main
       - android-v101-rebuild-2026-12-03
       - fix-v101-member-gate-js-syntax-2026-12-03
+      - fix-v101-home-logo-registration-google-auth-2026-12-03
     paths:
       - "android-wrapper/**"
       - "index.html"

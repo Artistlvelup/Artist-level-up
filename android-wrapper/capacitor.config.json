@@ -5,6 +5,19 @@
   "android": {
     "adjustMarginsForEdgeToEdge": "auto"
   },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 2500,
+      "launchAutoHide": true,
+      "launchFadeOutDuration": 250,
+      "backgroundColor": "#080808",
+      "androidSplashResourceName": "splash",
+      "androidScaleType": "CENTER_INSIDE",
+      "showSpinner": false,
+      "splashFullScreen": true,
+      "splashImmersive": true
+    }
+  },
   "server": {
     "url": "https://artistlevelup.com.ng/?aluNativeApp=1",
     "cleartext": false,

@@ -132,6 +132,10 @@ async function registerPasswordAccount(request, env, cors) {
     return response({ error: "INVALID_JSON" }, 400, cors);
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = body.password;
+  const accountType = body.account_type === "artist" ? "artist" : "member";
+  const artistName = accountType === "artist" && typeof body.artist_name === "string" ? body.artist_name.trim().slice(0, 100) : "";
+  const artistCountry = accountType === "artist" && typeof body.artist_country === "string" ? body.artist_country.trim().slice(0, 80) : "Nigeria";
+  if (accountType === "artist" && !artistName) return response({ error: "Artist or stage name is required." }, 400, cors);
   if (!validEmail(email) || !validPassword(password)) {
     return response({ error: "Use a valid email and a password of at least 12 characters." }, 400, cors);
   }
@@ -166,7 +170,10 @@ async function registerPasswordAccount(request, env, cors) {
       ).bind(userId, email, passwordHash, saltText, PASSWORD_ITERATIONS, now),
       env.DB.prepare(
         "INSERT INTO app_email_verification_tokens (token_hash, user_id, email_normalized, created_at, expires_at, consumed_at) VALUES (?, ?, ?, ?, ?, NULL)"
-      ).bind(tokenHash, userId, email, now, expiresAt)
+      ).bind(tokenHash, userId, email, now, expiresAt),
+      env.DB.prepare(
+        "INSERT INTO user_account_types (user_id, account_type, artist_name, artist_country, created_at) VALUES (?, ?, ?, ?, ?)"
+      ).bind(userId, accountType, accountType === "artist" ? artistName : null, artistCountry, now)
     ]);
     await sendVerificationEmail(env, email, token);
   } catch (error) {
@@ -430,7 +437,7 @@ async function verifyPasswordlessLogin(request, env, cors, createSession) {
 __name(verifyPasswordlessLogin, "verifyPasswordlessLogin");
 
 // workers/auth/worker.js
-var SESSION_TTL_SECONDS = 60 * 60 * 24 * 365;
+var SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
 function allowedOrigins(env) {
   return new Set(String(env.ALLOWED_ORIGINS || "").split(",").map((x) => x.trim()).filter(Boolean));
 }
@@ -534,9 +541,24 @@ async function profileRoute(request, env, userId) {
 __name(profileRoute, "profileRoute");
 async function artistRoute(request, env, userId) {
   if (request.method === "GET") {
-    const row2 = await env.DB.prepare(
+    let row2 = await env.DB.prepare(
       "SELECT id, user_id, artist_name, bio, genre, country, status, created_at, updated_at FROM artists WHERE user_id = ? LIMIT 1"
     ).bind(userId).first();
+    if (!row2) {
+      const account = await env.DB.prepare(
+        "SELECT account_type, artist_name, artist_country FROM user_account_types WHERE user_id = ? LIMIT 1"
+      ).bind(userId).first();
+      if (account?.account_type === "artist" && account.artist_name) {
+        const id = crypto.randomUUID();
+        const now = new Date().toISOString();
+        await env.DB.prepare(
+          "INSERT INTO artists (id, user_id, artist_name, bio, genre, country, status, created_at, updated_at, suspended) VALUES (?, ?, ?, '', '', ?, 'pending', ?, ?, 0) ON CONFLICT(user_id) DO NOTHING"
+        ).bind(id, userId, account.artist_name, account.artist_country || "Nigeria", now, now).run();
+        row2 = await env.DB.prepare(
+          "SELECT id, user_id, artist_name, bio, genre, country, status, created_at, updated_at FROM artists WHERE user_id = ? LIMIT 1"
+        ).bind(userId).first();
+      }
+    }
     return json({ artist: row2 || null }, 200, corsHeaders(request, env));
   }
   if (request.method === "PUT") {
@@ -592,6 +614,7 @@ async function songsRoute(request, env, userId, url) {
     return json({ songs: rows.results || [] }, 200, cors);
   }
   if (url.pathname === "/api/me/songs" && request.method === "POST") {
+    return json({ error: "Streaming music uploads are temporarily paused during the launch promotion." }, 403, cors);
     const body = await readJson(request);
     const title = cleanText(body.title, 160, true);
     const genre = cleanText(body.genre, 80);
@@ -668,6 +691,118 @@ async function songsRoute(request, env, userId, url) {
   return null;
 }
 __name(songsRoute, "songsRoute");
+async function streamingListenRoute(request, env, url) {
+  const cors = corsHeaders(request, env);
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, cors);
+  const origin = request.headers.get("Origin") || "";
+  if (!origin || !allowedOrigins(env).has(origin)) return json({ error: "Listening must start inside Artist Level Up." }, 403, cors);
+  if (!env.SESSION_PEPPER) return json({ error: "Streaming service is temporarily unavailable" }, 503, cors);
+  const body = await readJson(request);
+  const listenerToken = cleanText(body?.listener_token, 128, true);
+  if (!listenerToken || listenerToken.length < 20) return json({ error: "A valid listener token is required" }, 400, cors);
+  const listenerHash = await hashToken2("alu-stream-listener:" + listenerToken, env.SESSION_PEPPER);
+  const now = new Date().toISOString();
+  if (url.pathname === "/api/public/streams/start") {
+    const songId = cleanText(body?.song_id, 80, true);
+    if (!songId) return json({ error: "Song is required" }, 400, cors);
+    const song = await env.DB.prepare("SELECT s.id,s.artist_id,a.user_id FROM songs s JOIN artists a ON a.id=s.artist_id WHERE s.id=? AND s.status IN ('published','approved') AND a.suspended=0 LIMIT 1").bind(songId).first();
+    if (!song) return json({ error: "Published song not found" }, 404, cors);
+    const subscription = await env.DB.prepare("SELECT plan,status,starts_at,expires_at FROM artist_pro_subscriptions WHERE user_id=? LIMIT 1").bind(song.user_id).first();
+    if (!subscription || subscription.status !== "active" || subscription.plan !== "Monthly" || Date.parse(subscription.starts_at) > Date.now() || Date.parse(subscription.expires_at) <= Date.now()) return json({ error: "An active monthly Artist Pro subscription is required for this song to qualify." }, 403, cors);
+    const prior = await env.DB.prepare("SELECT id FROM stream_listen_events WHERE song_id=? AND listener_hash=? AND qualified_day=date('now') LIMIT 1").bind(songId,listenerHash).first();
+    if (prior) return json({ ok: true, already_qualified: true }, 200, cors);
+    const pending = await env.DB.prepare("SELECT id,started_at FROM stream_listen_events WHERE song_id=? AND listener_hash=? AND qualified_at IS NULL AND started_at>=datetime('now','-10 minutes') ORDER BY started_at DESC LIMIT 1").bind(songId,listenerHash).first();
+    if (pending) return json({ ok: true, event_id: pending.id, started_at: pending.started_at, resumed: true }, 200, cors);
+    const id=crypto.randomUUID();
+    await env.DB.prepare("INSERT INTO stream_listen_events (id,song_id,artist_id,listener_hash,started_at,last_heartbeat_at,created_at) VALUES (?,?,?,?,?,?,?)").bind(id,song.id,song.artist_id,listenerHash,now,now,now).run();
+    return json({ok:true,event_id:id,started_at:now},201,cors);
+  }
+  if (url.pathname === "/api/public/streams/heartbeat") {
+    const eventId=cleanText(body?.event_id,80,true);
+    if(!eventId)return json({error:"Listening session is required."},400,cors);
+    const event=await env.DB.prepare("SELECT id,last_heartbeat_at,server_played_seconds,qualified_at FROM stream_listen_events WHERE id=? AND listener_hash=? LIMIT 1").bind(eventId,listenerHash).first();
+    if(!event)return json({error:"Listening session not found."},404,cors);
+    if(event.qualified_at)return json({ok:true,qualified:true,played_seconds:Number(event.server_played_seconds||0)},200,cors);
+    const lastMs=Date.parse(event.last_heartbeat_at||""), elapsed=Number.isFinite(lastMs)?Math.floor((Date.now()-lastMs)/1000):0;
+    if(elapsed<8)return json({ok:true,accepted:false,played_seconds:Number(event.server_played_seconds||0),retry_after:8-elapsed},200,cors);
+    const credit=elapsed<=20?Math.min(12,elapsed):0;
+    const result=await env.DB.prepare("UPDATE stream_listen_events SET last_heartbeat_at=?,heartbeat_count=heartbeat_count+1,server_played_seconds=server_played_seconds+? WHERE id=? AND listener_hash=? AND qualified_at IS NULL AND last_heartbeat_at=?").bind(now,credit,eventId,listenerHash,event.last_heartbeat_at).run();
+    if(!result.meta?.changes)return json({ok:true,accepted:false,played_seconds:Number(event.server_played_seconds||0)},200,cors);
+    return json({ok:true,accepted:credit>0,played_seconds:Number(event.server_played_seconds||0)+credit},200,cors);
+  }
+  if (url.pathname === "/api/public/streams/complete") {
+    const eventId=cleanText(body?.event_id,80,true);
+    if(!eventId)return json({error:"Invalid listening completion"},400,cors);
+    const event=await env.DB.prepare("SELECT e.id,e.song_id,e.started_at,e.qualified_at,e.server_played_seconds,s.duration_seconds FROM stream_listen_events e JOIN songs s ON s.id=e.song_id WHERE e.id=? AND e.listener_hash=? LIMIT 1").bind(eventId,listenerHash).first();
+    if(!event)return json({error:"Listening session not found"},404,cors);
+    if(event.qualified_at)return json({ok:true,qualified:true,already_qualified:true},200,cors);
+    const elapsed=Math.floor((Date.now()-Date.parse(event.started_at))/1000), duration=Number(event.duration_seconds||0);
+    const requiredSeconds=duration>0?Math.max(1,Math.min(30,Math.ceil(duration*0.5))):30;
+    const serverPlayed=Number(event.server_played_seconds||0);
+    if(!Number.isFinite(elapsed)||elapsed<requiredSeconds-2||serverPlayed<requiredSeconds)return json({ok:true,qualified:false,required_seconds:requiredSeconds,verified_played_seconds:serverPlayed},200,cors);
+    const day=now.slice(0,10);
+    try{
+      const result=await env.DB.prepare("UPDATE stream_listen_events SET completed_at=?,listened_seconds=?,qualified_day=?,qualified_at=? WHERE id=? AND listener_hash=? AND qualified_at IS NULL").bind(now,serverPlayed,day,now,eventId,listenerHash).run();
+      if(!result.meta?.changes)return json({ok:true,qualified:false},200,cors);
+    }catch(error){
+      if(String(error?.message||"").toLowerCase().includes("unique"))return json({ok:true,qualified:false,already_qualified:true},200,cors);
+      throw error;
+    }
+    return json({ok:true,qualified:true,required_seconds:requiredSeconds},200,cors);
+  }
+  return null;
+}
+__name(streamingListenRoute, "streamingListenRoute");
+async function adminStreamingRevenueRoute(request, env, session) {
+  const cors=corsHeaders(request,env);
+  if(session?.role!=="admin")return json({error:"Admin access required"},403,cors);
+  if(request.method==="GET"){
+    const rows=await env.DB.prepare("SELECT id,source,external_reference,period_start,period_end,gross_minor,deductions_minor,net_minor,currency,received_at,verification_note,created_at FROM streaming_revenue_receipts ORDER BY received_at DESC LIMIT 100").all();
+    return json({receipts:rows.results||[]},200,cors);
+  }
+  if(request.method==="POST")return json({error:"Advertising receipts can only be recorded through a verified advertising-provider integration. Manual revenue entries are disabled."},503,cors);
+  return json({error:"Method not allowed"},405,cors);
+}
+__name(adminStreamingRevenueRoute, "adminStreamingRevenueRoute");
+async function adminCloseStreamingRoyaltiesRoute(request, env, session) {
+  const cors=corsHeaders(request,env);
+  if(session?.role!=="admin")return json({error:"Admin access required"},403,cors);
+  if(request.method!=="POST")return json({error:"Method not allowed"},405,cors);
+  const body=await readJson(request), start=String(body?.period_start||""), end=String(body?.period_end||""), currency=String(body?.currency||"NGN").trim().toUpperCase();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||!/^\d{4}-\d{2}-\d{2}$/.test(end)||end<start||! /^[A-Z]{3}$/.test(currency))return json({error:"A valid monthly period and currency are required."},400,cors);
+  const startDate=new Date(start+"T00:00:00Z"), endDate=new Date(end+"T00:00:00Z");
+  const nextDay=new Date(endDate.getTime()+86400000);
+  if(!Number.isFinite(startDate.getTime())||!Number.isFinite(endDate.getTime())||start.slice(8,10)!=="01"||start.slice(0,7)!==end.slice(0,7)||nextDay.toISOString().slice(8,10)!=="01")return json({error:"Royalty calculations must cover one complete calendar month."},400,cors);
+  const existing=await env.DB.prepare("SELECT id,status FROM streaming_royalty_periods WHERE period_start=? AND period_end=? AND currency=? LIMIT 1").bind(start,end,currency).first();
+  if(existing)return json({error:"This royalty period has already been created.",period_id:existing.id,status:existing.status},409,cors);
+  const receipts=await env.DB.prepare("SELECT COALESCE(SUM(net_minor),0) AS net_minor FROM streaming_revenue_receipts WHERE currency=? AND period_start=? AND period_end=?").bind(currency,start,end).first();
+  const net=Math.max(0,Number(receipts?.net_minor||0));
+  if(!net)return json({error:"No verified advertising revenue has been recorded for this period. Royalties cannot be calculated."},409,cors);
+  const pool=Math.floor(net*0.30), platform=net-pool;
+  const streams=await env.DB.prepare("WITH eligible_songs AS (SELECT song_id,artist_id FROM stream_listen_events WHERE qualified_at IS NOT NULL AND substr(qualified_at,1,10)>=date(?,'-29 days') AND substr(qualified_at,1,10)<=? GROUP BY song_id,artist_id HAVING COUNT(*)>=5000) SELECT e.artist_id,COUNT(*) AS qualified_streams FROM stream_listen_events e JOIN eligible_songs s ON s.song_id=e.song_id AND s.artist_id=e.artist_id WHERE e.qualified_at IS NOT NULL AND substr(e.qualified_at,1,10)>=? AND substr(e.qualified_at,1,10)<=? GROUP BY e.artist_id ORDER BY e.artist_id").bind(end,end,start,end).all();
+  const rows=streams.results||[], total=rows.reduce((sum,row)=>sum+Number(row.qualified_streams||0),0);
+  const allocations=rows.map(row=>{const raw=total?pool*Number(row.qualified_streams||0)/total:0;return{artist_id:row.artist_id,qualified_streams:Number(row.qualified_streams||0),share_minor:Math.floor(raw),remainder:raw-Math.floor(raw)};});
+  let remaining=total?pool-allocations.reduce((sum,row)=>sum+row.share_minor,0):0;
+  allocations.sort((a,b)=>b.remainder-a.remainder||a.artist_id.localeCompare(b.artist_id));
+  for(let i=0;i<allocations.length&&remaining>0;i++,remaining--)allocations[i].share_minor++;
+  const periodId=crypto.randomUUID(), now=new Date().toISOString();
+  const statements=[env.DB.prepare("INSERT INTO streaming_royalty_periods (id,period_start,period_end,currency,eligible_net_minor,artist_pool_minor,platform_share_minor,artist_share_percent,status,created_at) VALUES (?,?,?,?,?,?,?,30,'draft',?)").bind(periodId,start,end,currency,net,pool,platform,now)];
+  for(const row of allocations)statements.push(env.DB.prepare("INSERT INTO streaming_royalties (id,period_id,artist_id,qualified_streams,total_qualified_streams,share_minor,currency,status,created_at) VALUES (?,?,?,?,?,?,?,'pending',?)").bind(crypto.randomUUID(),periodId,row.artist_id,row.qualified_streams,total,row.share_minor,currency,now));
+  await env.DB.batch(statements);
+  return json({ok:true,period:{id:periodId,period_start:start,period_end:end,currency,eligible_net_minor:net,artist_pool_minor:pool,platform_share_minor:platform,artist_share_percent:30,total_qualified_streams:total,artists_with_qualified_songs:rows.length,status:"draft"},allocations:allocations.map(({remainder,...row})=>row),note:"Draft only. No wallet credit or bank transfer has been made."},201,cors);
+}
+__name(adminCloseStreamingRoyaltiesRoute, "adminCloseStreamingRoyaltiesRoute");
+async function memberStreamingRoyaltiesRoute(request, env, userId) {
+  const cors = corsHeaders(request, env);
+  if (request.method !== "GET") return json({ error: "Method not allowed" }, 405, cors);
+  const artist = await env.DB.prepare("SELECT id FROM artists WHERE user_id=? AND suspended=0 LIMIT 1").bind(userId).first();
+  if (!artist) return json({ royalties: [] }, 200, cors);
+  const rows = await env.DB.prepare("SELECT r.id,r.qualified_streams,r.total_qualified_streams,r.share_minor,r.currency,r.status,p.period_start,p.period_end,p.status AS period_status FROM streaming_royalties r JOIN streaming_royalty_periods p ON p.id=r.period_id WHERE r.artist_id=? AND p.status IN ('approved','paid') ORDER BY p.period_start DESC LIMIT 36").bind(artist.id).all();
+  return json({ royalties: rows.results || [] }, 200, cors);
+}
+__name(memberStreamingRoyaltiesRoute, "memberStreamingRoyaltiesRoute");
+async function communityPostsRoute(request,env,userId){const cors=corsHeaders(request,env);if(request.method==="GET"){const rows=await env.DB.prepare("SELECT id,user_id,media_type,media_url,caption,created_at FROM community_posts WHERE status='published' ORDER BY created_at DESC LIMIT 50").all();return json({posts:rows.results||[]},200,cors)}if(request.method==="POST"){const b=await readJson(request),t=cleanText(b.media_type,12,true),u=cleanText(b.media_url,2048,true),c=cleanText(b.caption,500),ct=cleanText(b.content_type,100,true).toLowerCase();if(!["picture","video"].includes(t))return json({error:"Choose picture or video."},400,cors);const prefix=String(env.R2_PUBLIC_BASE_URL||"").replace(/\/$/,"")+"/community/"+userId+"/";let p;try{p=new URL(u)}catch{return json({error:"Invalid uploaded media URL."},400,cors)}if(!prefix.startsWith("https://")||!u.startsWith(prefix)||p.origin!==new URL(prefix).origin||p.search||p.hash)return json({error:"Upload must belong to your signed-in account."},400,cors);const objectKey=decodeURIComponent(p.pathname.replace(/^\//,""));if(!objectKey.startsWith("community/"+userId+"/"))return json({error:"Invalid community storage path."},400,cors);const stored=await env.MEDIA_BUCKET.head(objectKey);if(!stored||String(stored.httpMetadata?.contentType||"").toLowerCase()!==ct)return json({error:"Uploaded media could not be verified in storage."},400,cors);if(!(t==="video"?VIDEO_TYPES:IMAGE_TYPES).has(ct))return json({error:"Unsupported media type."},415,cors);const id=crypto.randomUUID(),now=new Date().toISOString();await env.DB.prepare("INSERT INTO community_posts(id,user_id,media_type,media_url,content_type,caption,status,created_at) VALUES(?,?,?,?,?,?,'published',?)").bind(id,userId,t,u,ct,c,now).run();return json({ok:true,post:{id,media_type:t,media_url:u,caption:c,created_at:now}},201,cors)}if(request.method==="DELETE"){const b=await readJson(request),id=cleanText(b.id,64,true);if(!/^[0-9a-f-]{36}$/i.test(id))return json({error:"Invalid post."},400,cors);const r=await env.DB.prepare("DELETE FROM community_posts WHERE id=? AND user_id=?").bind(id,userId).run();if(!r.meta?.changes)return json({error:"Post not found or not yours."},404,cors);return json({ok:true},200,cors)}return json({error:"Method not allowed"},405,cors)}
+__name(communityPostsRoute,"communityPostsRoute");
 async function publicVideosRoute(request, env, url) {
   if (request.method !== "GET" || url.pathname !== "/api/public/videos")
     return null;
@@ -675,10 +810,18 @@ async function publicVideosRoute(request, env, url) {
   if (!Number.isInteger(rawLimit) || rawLimit < 1)
     return json({ error: "Invalid limit" }, 400, corsHeaders(request, env));
   const limit = Math.min(50, rawLimit);
-  const rows = await env.DB.prepare(
-    "SELECT v.id, v.artist_id, a.artist_name, v.title, v.description, v.video_url, v.thumbnail_url, v.status, v.tiktok_url, v.instagram_url, v.facebook_url, v.youtube_url, v.views, v.likes, v.created_at, v.song_id, s.title AS song_title, s.audio_url AS song_audio_url, s.cover_url AS song_cover_url, s.status AS song_status FROM artist_videos v LEFT JOIN artists a ON a.id = v.artist_id LEFT JOIN songs s ON s.id = v.song_id WHERE v.status IN ('approved', 'published') ORDER BY v.created_at DESC LIMIT ?"
-  ).bind(limit).all();
-  return json({ videos: rows.results || [] }, 200, corsHeaders(request, env));
+  const [rows, community] = await Promise.all([
+    env.DB.prepare(
+      "SELECT v.id, v.artist_id, a.artist_name, v.title, v.description, v.video_url, v.thumbnail_url, v.status, v.tiktok_url, v.instagram_url, v.facebook_url, v.youtube_url, v.views, v.likes, v.created_at, v.song_id, s.title AS song_title, s.audio_url AS song_audio_url, s.cover_url AS song_cover_url, s.status AS song_status FROM artist_videos v LEFT JOIN artists a ON a.id = v.artist_id LEFT JOIN songs s ON s.id = v.song_id WHERE v.status IN ('approved', 'published') ORDER BY v.created_at DESC LIMIT ?"
+    ).bind(limit).all(),
+    env.DB.prepare(
+      "SELECT 'community_' || id AS id, NULL AS artist_id, 'ALU Member' AS artist_name, 'Community Video' AS title, caption AS description, media_url AS video_url, NULL AS thumbnail_url, 'published' AS status, NULL AS tiktok_url, NULL AS instagram_url, NULL AS facebook_url, NULL AS youtube_url, 0 AS views, 0 AS likes, created_at, NULL AS song_id, NULL AS song_title, NULL AS song_audio_url, NULL AS song_cover_url, NULL AS song_status FROM community_posts WHERE status='published' AND media_type='video' ORDER BY created_at DESC LIMIT ?"
+    ).bind(limit).all()
+  ]);
+  const videos = [...(rows.results || []), ...(community.results || [])]
+    .sort((a,b) => Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0))
+    .slice(0, limit);
+  return json({ videos }, 200, corsHeaders(request, env));
 }
 __name(publicVideosRoute, "publicVideosRoute");
 async function publicSongsRoute(request, env, url) {
@@ -694,14 +837,190 @@ async function publicSongsRoute(request, env, url) {
   return json({ songs: rows.results || [] }, 200, corsHeaders(request, env));
 }
 __name(publicSongsRoute, "publicSongsRoute");
+
+async function campaignPricing(env) {
+  const row = await env.DB.prepare("SELECT setting_value FROM platform_settings WHERE setting_key = 'campaign_package_pricing' LIMIT 1").first();
+  if (!row?.setting_value) return null;
+  try { return JSON.parse(row.setting_value); } catch { return null; }
+}
+async function campaignCheckoutRoute(request, env, userId) {
+  const cors = corsHeaders(request, env);
+  if (request.method !== "POST") return json({error:"Method not allowed"},405,cors);
+  if (String(env.PROMOTION_DELIVERY_READY || "").toLowerCase() !== "true") {
+    return json({error:"Campaign checkout is temporarily unavailable while promotion delivery is being completed. No payment was taken."},503,cors);
+  }
+  const body = await readJson(request);
+  const promotionId = cleanText(body?.promotion_id,80,true);
+  const packageKey = String(body?.package_key || "");
+  const allowed = new Set(["starter_google_youtube","growth_google","growth_youtube","growth_tiktok","growth_all_three"]);
+  if (!promotionId || !allowed.has(packageKey)) return json({error:"Choose a valid campaign and package."},400,cors);
+  const pricing = await campaignPricing(env);
+  const price = pricing?.[packageKey];
+  if (!price || !Number.isSafeInteger(Number(price.total_amount_ngn)) || Number(price.total_amount_ngn) <= 0)
+    return json({error:"Campaign pricing has not been configured yet. No payment was taken."},503,cors);
+  const promotion = await env.DB.prepare("SELECT p.id,a.user_id FROM promotions p JOIN artists a ON a.id=p.artist_id WHERE p.id=? AND a.user_id=? LIMIT 1").bind(promotionId,userId).first();
+  if (!promotion) return json({error:"Campaign not found for this artist."},404,cors);
+  const credentials = await env.DB.prepare("SELECT email_normalized,email_verified_at FROM app_credentials WHERE user_id=? LIMIT 1").bind(userId).first();
+  if (!credentials?.email_normalized || !credentials.email_verified_at) return json({error:"Verify your member email before checkout."},403,cors);
+  if (!env.PAYSTACK_SECRET_KEY) return json({error:"Paystack is not configured."},503,cors);
+  const platforms = Array.isArray(price.platforms) ? price.platforms : [];
+  const platformMap = {google_ads:"google_ads",youtube_ads:"youtube_ads",tiktok_ads:"tiktok_ads"};
+  if (!platforms.length || platforms.some(p=>!platformMap[p])) return json({error:"Campaign platform pricing is incomplete."},503,cors);
+  let linkedYoutubeChannel = null;
+  if (platforms.includes("youtube_ads")) {
+    linkedYoutubeChannel = await env.DB.prepare("SELECT channel_id,channel_title FROM artist_youtube_oauth_connections WHERE user_id=? AND status='connected' LIMIT 1").bind(userId).first();
+    if (!linkedYoutubeChannel) return json({error:"Connect your own YouTube channel in Artist Profile before ordering YouTube promotion."},403,cors);
+  }
+  const amounts = ["total_amount_ngn","ad_spend_ngn","platform_fee_ngn","tax_ngn","maintenance_ngn"].map(k=>Number(price[k]||0));
+  if (amounts.some(n=>!Number.isFinite(n)||n<0) || amounts[0] <= 0 || Math.round(amounts.slice(1).reduce((a,b)=>a+b,0)) > amounts[0])
+    return json({error:"Campaign pricing breakdown is invalid."},503,cors);
+  const [total,adSpend,fee,tax,maintenance]=amounts;
+  const orderId=crypto.randomUUID(), reference="ALU-CAM-"+crypto.randomUUID(), now=new Date().toISOString();
+  const metadata={purpose:"campaign",promotion_id:promotionId,package_key:packageKey,user_id:userId};
+  if (linkedYoutubeChannel) {
+    metadata.youtube_channel_id = linkedYoutubeChannel.channel_id;
+    metadata.youtube_channel_title = linkedYoutubeChannel.channel_title;
+  }
+  await env.DB.prepare("INSERT INTO promotion_orders (id,promotion_id,user_id,package_key,platforms_json,currency,total_amount_ngn,ad_spend_ngn,platform_fee_ngn,tax_ngn,maintenance_ngn,status,payment_reference,metadata_json,created_at) VALUES (?,?,?,?,?,'NGN',?,?,?,?,?,'pending',?,?,?)")
+    .bind(orderId,promotionId,userId,packageKey,JSON.stringify(platforms),total,adSpend,fee,tax,maintenance,reference,JSON.stringify(metadata),now).run();
+  for (const platform of platforms) await env.DB.prepare("INSERT INTO promotion_deliveries (id,order_id,platform,status,created_at,updated_at) VALUES (?,?,?,'awaiting_payment',?,?)").bind(crypto.randomUUID(),orderId,platform,now,now).run();
+  try {
+    const callback=String(env.APP_PUBLIC_URL||"https://artistlevelup.com.ng")+"?campaign_payment=return";
+    const checkout=await initializePaystack(env,{email:credentials.email_normalized,amountNgn:total,reference,metadata,returnUrl:callback});
+    return json({ok:true,order_id:orderId,reference,authorization_url:checkout.authorization_url,total_amount_ngn:total,currency:"NGN"},200,cors);
+  } catch(e) {
+    await env.DB.prepare("UPDATE promotion_orders SET status='failed' WHERE id=? AND status='pending'").bind(orderId).run();
+    return json({error:String(e?.message||"Campaign checkout could not start.")},503,cors);
+  }
+}
+async function campaignVerifyRoute(request,env,userId) {
+  const cors=corsHeaders(request,env);
+  if(request.method!=="POST") return json({error:"Method not allowed"},405,cors);
+  const body=await readJson(request), reference=cleanText(body?.reference,160,true);
+  if(!reference) return json({error:"Payment reference is required."},400,cors);
+  const order=await env.DB.prepare("SELECT id,user_id,total_amount_ngn,currency,status FROM promotion_orders WHERE payment_reference=? AND user_id=? LIMIT 1").bind(reference,userId).first();
+  if(!order) return json({error:"Campaign order not found."},404,cors);
+  if(order.status==="paid") return json({ok:true,paid:true,order_id:order.id},200,cors);
+  const response=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(reference),{headers:{Authorization:"Bearer "+env.PAYSTACK_SECRET_KEY}});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||result.status!==true||result.data?.status!=="success"||Number(result.data?.amount)!==Math.round(Number(order.total_amount_ngn)*100)||String(result.data?.currency)!=="NGN")
+    return json({error:"Paystack has not confirmed this campaign payment yet."},409,cors);
+  const paidAt=new Date().toISOString();
+  await env.DB.batch([
+    env.DB.prepare("UPDATE promotion_orders SET status='paid',paid_at=COALESCE(paid_at,?) WHERE id=? AND status='pending'").bind(paidAt,order.id),
+    env.DB.prepare("UPDATE promotion_deliveries SET status='queued',updated_at=? WHERE order_id=? AND status='awaiting_payment'").bind(paidAt,order.id)
+  ]);
+  return json({ok:true,paid:true,order_id:order.id,delivery_status:"queued"},200,cors);
+}
+
+
+async function adminCampaignDeliveriesRoute(request, env, session, url) {
+  const cors = corsHeaders(request, env);
+  if (session.role !== "admin") return json({ error: "Admin access required" }, 403, cors);
+  if (request.method === "GET") {
+    const rawLimit = Number(url.searchParams.get("limit") || 100);
+    if (!Number.isInteger(rawLimit) || rawLimit < 1) return json({ error: "Invalid limit" }, 400, cors);
+    const limit = Math.min(100, rawLimit);
+    const rows = await env.DB.prepare(
+      "SELECT d.id, d.order_id, d.platform, d.provider_customer_id, d.provider_campaign_id, d.status, d.response_json, d.created_at, d.updated_at, o.status AS order_status, o.package_key, o.total_amount_ngn, o.currency, o.paid_at, p.title AS promotion_title, a.artist_name, pr.display_name FROM promotion_deliveries d JOIN promotion_orders o ON o.id=d.order_id LEFT JOIN promotions p ON p.id=o.promotion_id LEFT JOIN artists a ON a.id=p.artist_id LEFT JOIN profiles pr ON pr.id=o.user_id ORDER BY d.created_at DESC LIMIT ?"
+    ).bind(limit).all();
+    return json({ deliveries: rows.results || [] }, 200, cors);
+  }
+  if (request.method === "PATCH") {
+    const deliveryId = url.pathname.slice("/api/admin/campaign-deliveries/".length);
+    if (!/^[0-9a-f-]{36}$/i.test(deliveryId)) return json({ error: "Invalid delivery ID" }, 400, cors);
+    let body;
+    try { body = await readJson(request); } catch { return json({ error: "Invalid JSON body" }, 400, cors); }
+    const status = String(body?.status || "");
+    const allowed = new Set(["queued", "paused", "active", "failed", "completed", "cancelled"]);
+    if (!allowed.has(status)) return json({ error: "Choose a valid delivery status." }, 400, cors);
+    const note = cleanText(body?.note, 500, status === "active" || status === "completed" || status === "failed");
+    if ((status === "active" || status === "completed" || status === "failed") && !note)
+      return json({ error: "Add a delivery note or evidence before setting this status." }, 400, cors);
+    const existing = await env.DB.prepare(
+      "SELECT d.id, d.order_id, d.response_json, o.status AS order_status FROM promotion_deliveries d JOIN promotion_orders o ON o.id=d.order_id WHERE d.id=? LIMIT 1"
+    ).bind(deliveryId).first();
+    if (!existing) return json({ error: "Campaign delivery not found." }, 404, cors);
+    if (existing.order_status !== "paid") return json({ error: "Only paid campaign orders can be moved through delivery. No payment status was changed." }, 409, cors);
+    let prior = {};
+    try { prior = JSON.parse(existing.response_json || "{}"); } catch {}
+    const history = Array.isArray(prior.admin_updates) ? prior.admin_updates : [];
+    history.push({ status, note: note || null, updated_at: new Date().toISOString(), updated_by: session.user_id });
+    const responseJson = JSON.stringify({ ...prior, admin_updates: history.slice(-20) });
+    const providerCampaignId = body?.provider_campaign_id == null ? null : cleanText(body.provider_campaign_id, 160, false);
+    const result = await env.DB.prepare(
+      "UPDATE promotion_deliveries SET status=?, provider_campaign_id=COALESCE(?,provider_campaign_id), response_json=?, updated_at=? WHERE id=?"
+    ).bind(status, providerCampaignId, responseJson, new Date().toISOString(), deliveryId).run();
+    if (!result.meta?.changes) return json({ error: "Campaign delivery was not updated." }, 409, cors);
+    return json({ success: true, id: deliveryId, status }, 200, cors);
+  }
+  return json({ error: "Method not allowed" }, 405, cors);
+}
+__name(adminCampaignDeliveriesRoute, "adminCampaignDeliveriesRoute");
+
 async function promotionRoute(request, env, userId) {
+  const cors = corsHeaders(request, env);
   if (request.method !== "POST")
     return null;
-  return json({
-    error: "ADVERTISING_NOT_AVAILABLE",
-    code: "AD_PROVIDER_NOT_CONFIGURED",
-    message: "Paid advertising is temporarily unavailable. No campaign payment has been taken. Please try again after advertising delivery is enabled."
-  }, 503, corsHeaders(request, env));
+  let body;
+  try {
+    body = await readJson(request);
+    if (!body || typeof body !== "object" || Array.isArray(body))
+      return json({ error: "A valid campaign request is required." }, 400, cors);
+    const title = cleanText(body.title, 160, true);
+    const description = cleanText(body.description, 1e3);
+    const targetType = String(body.target_type || "music").trim().toLowerCase();
+    const budget = Number(body.budget ?? 0);
+    const videoId = targetType === "video" ? cleanText(body.video_id, 80, true) : null;
+    if (!["music", "video"].includes(targetType))
+      return json({ error: "Choose music or video promotion." }, 400, cors);
+    if (!Number.isFinite(budget) || budget < 0 || budget > 1e8)
+      return json({ error: "Enter a valid campaign budget." }, 400, cors);
+    const artist = await env.DB.prepare(
+      "SELECT id, status, suspended FROM artists WHERE user_id = ? LIMIT 1"
+    ).bind(userId).first();
+    if (!artist || artist.suspended || artist.status === "rejected")
+      return json({ error: "An active Artist Account is required to submit a campaign." }, 403, cors);
+    const youtubeConnection = await env.DB.prepare(
+      "SELECT channel_id, channel_title FROM artist_youtube_oauth_connections WHERE user_id = ? AND status = 'connected' LIMIT 1"
+    ).bind(userId).first();
+    if (!youtubeConnection)
+      return json({ error: "Connect your own YouTube channel in Artist Profile before submitting a YouTube promotion request." }, 403, cors);
+    if (targetType === "video") {
+      const video = await env.DB.prepare(
+        "SELECT id FROM artist_videos WHERE id = ? AND artist_id = ? AND status IN ('approved','published') LIMIT 1"
+      ).bind(videoId, artist.id).first();
+      if (!video)
+        return json({ error: "Choose one of your approved or published videos." }, 400, cors);
+    }
+    const id = crypto.randomUUID();
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    await env.DB.prepare(
+      "INSERT INTO promotions (id, artist_id, title, description, budget, status, starts_at, ends_at, created_at, target_type, video_id) VALUES (?, ?, ?, ?, ?, 'pending', NULL, NULL, ?, ?, ?)"
+    ).bind(id, artist.id, title, description, budget, now, targetType, videoId).run();
+    return json({
+      ok: true,
+      promotion: {
+        id,
+        artist_id: artist.id,
+        title,
+        description,
+        budget,
+        status: "pending",
+        target_type: targetType,
+        video_id: videoId,
+        created_at: now,
+        payment_required: false,
+        delivery_status: "not_started"
+      },
+      message: "Campaign request saved for review. No payment was taken and no advertisement has been launched."
+    }, 201, cors);
+  } catch (error) {
+    if (String(error?.message || "").includes("INVALID_FIELD"))
+      return json({ error: "Check the campaign title, description and selected video." }, 400, cors);
+    console.error("Campaign request could not be saved:", error);
+    return json({ error: "Campaign request could not be saved. Please try again." }, 500, cors);
+  }
 }
 __name(promotionRoute, "promotionRoute");
 async function withdrawalRoute(request, env, userId) {
@@ -969,7 +1288,7 @@ async function adminDashboardRoute(request, env, session) {
     return json({ error: "Admin access required" }, 403, cors);
   const [sales, beats, users, orders, recent, music, videos, pictures] = await Promise.all([
     env.DB.prepare("SELECT COALESCE(SUM(CASE WHEN status = 'paid' THEN amount_ngn ELSE 0 END), 0) AS totalSales, COALESCE(SUM(CASE WHEN status = 'paid' THEN platform_fee_ngn ELSE 0 END), 0) AS platformCommission, COALESCE(SUM(CASE WHEN status = 'paid' THEN producer_payout_ngn ELSE 0 END), 0) AS producerPayouts, SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END) AS paidOrders, SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pendingOrders, COUNT(*) AS totalOrders FROM marketplace_orders").first(),
-    env.DB.prepare("SELECT COUNT(*) AS publishedBeats, COUNT(DISTINCT producer_name) AS connectedProducers FROM marketplace_beats WHERE status = 'published'").first(),
+    env.DB.prepare("SELECT COUNT(*) AS publishedBeats, (SELECT COUNT(*) FROM marketplace_producer_payouts WHERE status = 'active') AS connectedProducers FROM marketplace_beats WHERE status = 'published'").first(),
     env.DB.prepare("SELECT COUNT(*) AS totalUsers FROM app_users WHERE status = 'active'").first(),
     env.DB.prepare("SELECT COUNT(*) AS totalOrders FROM marketplace_orders").first(),
     env.DB.prepare("SELECT beat_title, producer_name, amount_ngn, platform_fee_ngn, producer_payout_ngn, paid_at, paystack_reference FROM marketplace_orders WHERE status = 'paid' ORDER BY paid_at DESC LIMIT 10").all(),
@@ -1033,7 +1352,7 @@ async function verifyPaystackSignature(rawBody, signature, secret) {
   return paystackHex(digest) === String(signature).toLowerCase();
 }
 __name(verifyPaystackSignature, "verifyPaystackSignature");
-async function initializePaystack(env, { email, amountNgn, reference, metadata, returnUrl }) {
+async function initializePaystack(env, { email, amountNgn, reference, metadata, returnUrl, subaccount, bearer }) {
   if (!env.PAYSTACK_SECRET_KEY)
     throw new Error("PAYSTACK_SECRET_KEY is not configured in the Cloudflare Worker.");
   const callback = String(returnUrl || env.APP_PUBLIC_URL || "https://artistlevelup.com.ng");
@@ -1046,7 +1365,9 @@ async function initializePaystack(env, { email, amountNgn, reference, metadata, 
       amount: Math.round(Number(amountNgn) * 100),
       reference,
       callback_url: safeCallback,
-      metadata
+      metadata,
+      ...(subaccount ? { subaccount } : {}),
+      ...(bearer === "account" || bearer === "subaccount" ? { bearer } : {})
     })
   });
   const payload = await response2.json().catch(() => ({}));
@@ -1166,6 +1487,168 @@ async function musicUploadFeeVerifyRoute(request,env,userId) {
 }
 __name(musicUploadFeeVerifyRoute, "musicUploadFeeVerifyRoute");
 
+
+
+async function adVisitorHash(request,campaignId) {
+  const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+  const ua=(request.headers.get("User-Agent")||"").slice(0,300);
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(ip+"|"+ua+"|"+campaignId));
+  return [...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+async function publicAdFeedRoute(request,env) {
+  const cors=corsHeaders(request,env);
+  if(request.method!=="GET") return json({error:"Method not allowed"},405,cors);
+  const country=String(request.cf?.country||"NG").toUpperCase().slice(0,2);
+  const now=new Date().toISOString();
+  const rows=await env.DB.prepare("SELECT c.id,c.campaign_type,c.title,c.description,c.creative_url,c.thumbnail_url,c.destination_url,c.call_to_action FROM ad_campaigns c WHERE c.status='approved' AND c.spent_ngn<c.total_budget_ngn AND (c.starts_at IS NULL OR c.starts_at<=?) AND (c.ends_at IS NULL OR c.ends_at>?) AND EXISTS (SELECT 1 FROM ad_campaign_payments p WHERE p.campaign_id=c.id AND p.status='paid') AND (EXISTS (SELECT 1 FROM json_each(c.target_countries_json) j WHERE j.value=?) OR EXISTS (SELECT 1 FROM json_each(c.target_countries_json) j WHERE j.value='ALL')) ORDER BY RANDOM() LIMIT 60").bind(now,now,country).all();
+  const candidates=rows.results||[];
+  const eligible=await Promise.all(candidates.map(async ad=>{
+    const hash=await adVisitorHash(request,ad.id);
+    const prior=await env.DB.prepare("SELECT id FROM ad_campaign_events WHERE campaign_id=? AND event_type='impression' AND visitor_hash=? AND created_at>=? LIMIT 1").bind(ad.id,hash,new Date(Date.now()-24*60*60*1000).toISOString()).first();
+    return prior?null:ad;
+  }));
+  return json({ok:true,placement:"global_video",ads:eligible.filter(Boolean).slice(0,12)},200,cors);
+}
+async function adCampaignEventRoute(request,env) {
+  const cors=corsHeaders(request,env);
+  if(request.method!=="POST") return json({error:"Method not allowed"},405,cors);
+  const body=await readJson(request), campaignId=cleanText(body?.campaign_id,64,true);
+  const eventType=["impression","click","landing_visit"].includes(body?.event_type)?body.event_type:"";
+  if(!campaignId||!eventType) return json({error:"Invalid advertising event."},400,cors);
+  const botScore=Number(request.cf?.botManagement?.score);
+  if(Number.isFinite(botScore)&&botScore>0&&botScore<30) return json({ok:true,recorded:false,filtered:true},200,cors);
+  if(eventType==="click") {
+    const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+    const rateNow=Math.floor(Date.now()/1000);
+    if(!await rateAllowed(env,"ad-click:ip:"+ip,rateNow)) return response({error:"Too many advertising clicks. Please try again shortly."},429,cors);
+  }
+  const campaign=await env.DB.prepare("SELECT id,status,total_budget_ngn,spent_ngn,starts_at,ends_at FROM ad_campaigns WHERE id=? LIMIT 1").bind(campaignId).first();
+  const now=new Date().toISOString();
+  if(!campaign||campaign.status!=="approved"||Number(campaign.spent_ngn)>=Number(campaign.total_budget_ngn)||(campaign.starts_at&&campaign.starts_at>now)||(campaign.ends_at&&campaign.ends_at<=now)) return json({ok:true,recorded:false},200,cors);
+  const visitorHash=await adVisitorHash(request,campaignId);
+  const dedupeHours=eventType==="impression"?24:1;
+  const since=new Date(Date.now()-dedupeHours*60*60*1000).toISOString();
+  if(eventType==="click"||eventType==="landing_visit") {
+    const prerequisite=eventType==="click"?"impression":"click";
+    const priorAction=await env.DB.prepare("SELECT id FROM ad_campaign_events WHERE campaign_id=? AND event_type=? AND visitor_hash=? AND created_at>=? LIMIT 1").bind(campaignId,prerequisite,visitorHash,new Date(Date.now()-24*60*60*1000).toISOString()).first();
+    if(!priorAction) return json({ok:true,recorded:false,reason:"prior_engagement_required"},200,cors);
+  }
+  const insert=await env.DB.prepare("INSERT INTO ad_campaign_events (id,campaign_id,event_type,placement,visitor_hash,created_at) SELECT ?,?,?,'global_video',?,? WHERE NOT EXISTS (SELECT 1 FROM ad_campaign_events WHERE campaign_id=? AND event_type=? AND visitor_hash=? AND created_at>=?)").bind(crypto.randomUUID(),campaignId,eventType,visitorHash,now,campaignId,eventType,visitorHash,since).run();
+  const changed=Number(insert?.meta?.changes||0)>0;
+  return json({ok:true,recorded:changed,deduplicated:!changed},changed?201:200,cors);
+}
+async function adCampaignReportRoute(request,env,userId) {
+  const cors=corsHeaders(request,env);
+  if(request.method!=="GET") return json({error:"Method not allowed"},405,cors);
+  const rows=await env.DB.prepare("SELECT c.id,c.title,c.status,c.total_budget_ngn,c.spent_ngn,c.created_at,COALESCE(SUM(CASE WHEN e.event_type='impression' THEN 1 ELSE 0 END),0) AS impressions,COALESCE(SUM(CASE WHEN e.event_type='click' THEN 1 ELSE 0 END),0) AS clicks,COALESCE(SUM(CASE WHEN e.event_type='landing_visit' THEN 1 ELSE 0 END),0) AS landing_visits FROM ad_campaigns c LEFT JOIN ad_campaign_events e ON e.campaign_id=c.id WHERE c.user_id=? GROUP BY c.id ORDER BY c.created_at DESC LIMIT 100").bind(userId).all();
+  const campaigns=(rows.results||[]).map(x=>({...x,ctr:Number(x.impressions)>0?Number((Number(x.clicks)/Number(x.impressions)*100).toFixed(2)):0}));
+  return json({ok:true,campaigns},200,cors);
+}
+
+async function adCampaignsRoute(request,env,userId) {
+  const cors=corsHeaders(request,env);
+  if(request.method==="GET") {
+    const rows=await env.DB.prepare("SELECT id,campaign_type,title,description,creative_url,thumbnail_url,destination_url,call_to_action,target_countries_json,target_audience_json,currency,total_budget_ngn,spent_ngn,status,review_note,starts_at,ends_at,created_at,updated_at FROM ad_campaigns WHERE user_id=? ORDER BY created_at DESC LIMIT 100").bind(userId).all();
+    return json({ok:true,campaigns:rows.results||[]},200,cors);
+  }
+  if(request.method!=="POST") return json({error:"Method not allowed"},405,cors);
+  const credentials=await env.DB.prepare("SELECT email_normalized,email_verified_at FROM app_credentials WHERE user_id=? LIMIT 1").bind(userId).first();
+  if(!credentials?.email_normalized||!credentials.email_verified_at) return json({error:"Verify your email before creating an advertising campaign."},403,cors);
+  const body=await readJson(request);
+  const type=["video","website","product","service","business"].includes(body?.campaign_type)?body.campaign_type:"";
+  const title=cleanText(body?.title,100,true);
+  const description=cleanText(body?.description||"",500,false)||"";
+  const creativeUrl=cleanText(body?.creative_url,2048,false);
+  const thumbnailUrl=cleanText(body?.thumbnail_url,2048,false);
+  const destinationUrl=cleanText(body?.destination_url,2048,false);
+  const cta=["LEARN_MORE","VISIT_WEBSITE","SHOP_NOW","WATCH_NOW","JOIN_NOW","SIGN_UP","CONTACT_US"].includes(body?.call_to_action)?body.call_to_action:"LEARN_MORE";
+  const safeUrl=(value)=>{if(!value)return true;try{const u=new URL(value);return (u.protocol==="https:"||u.protocol==="http:")&&!u.username&&!u.password;}catch{return false;}};
+  if(!type) return json({error:"Choose a valid campaign type."},400,cors);
+  if(!safeUrl(creativeUrl)||!safeUrl(thumbnailUrl)||!safeUrl(destinationUrl)) return json({error:"Campaign links must be valid HTTP or HTTPS URLs."},400,cors);
+  if(type==="video"&&!creativeUrl) return json({error:"A video URL is required for a video campaign."},400,cors);
+  if(["website","product","service","business"].includes(type)&&!destinationUrl) return json({error:"A destination website URL is required."},400,cors);
+  const budget=Number(body?.total_budget_ngn);
+  if(!Number.isSafeInteger(budget)||budget<1000||budget>100000000) return json({error:"Set a campaign budget between ₦1,000 and ₦100,000,000."},400,cors);
+  let countries=Array.isArray(body?.target_countries)?body.target_countries:["NG"];
+  countries=[...new Set(countries.filter(x=>typeof x==="string"&&/^[A-Z]{2}$/.test(x)).slice(0,10))];
+  if(!countries.length) countries=["NG"];
+  const audience=body?.target_audience&&typeof body.target_audience==="object"&&!Array.isArray(body.target_audience)?body.target_audience:{};
+  if(JSON.stringify(audience).length>3000) return json({error:"Audience settings are too large."},400,cors);
+  const now=new Date().toISOString(), id=crypto.randomUUID();
+  const starts=body?.starts_at?new Date(body.starts_at):null, ends=body?.ends_at?new Date(body.ends_at):null;
+  if((starts&&!Number.isFinite(starts.getTime()))||(ends&&!Number.isFinite(ends.getTime()))||(starts&&ends&&ends<=starts)) return json({error:"Campaign dates are invalid."},400,cors);
+  await env.DB.prepare("INSERT INTO ad_campaigns (id,user_id,campaign_type,title,description,creative_url,thumbnail_url,destination_url,call_to_action,target_countries_json,target_audience_json,total_budget_ngn,status,starts_at,ends_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'draft',?,?,?,?)").bind(id,userId,type,title,description,creativeUrl,thumbnailUrl,destinationUrl,cta,JSON.stringify(countries),JSON.stringify(audience),budget,starts?starts.toISOString():null,ends?ends.toISOString():null,now,now).run();
+  return json({ok:true,campaign:{id,campaign_type:type,title,total_budget_ngn:budget,currency:"NGN",status:"draft"}},201,cors);
+}
+async function adCampaignCheckoutRoute(request,env,userId) {
+  const cors=corsHeaders(request,env);
+  if(request.method!=="POST") return json({error:"Method not allowed"},405,cors);
+  if(!env.PAYSTACK_SECRET_KEY) return json({error:"Paystack is not configured."},503,cors);
+  const body=await readJson(request), id=cleanText(body?.campaign_id,64,true);
+  const campaign=await env.DB.prepare("SELECT id,user_id,total_budget_ngn,status FROM ad_campaigns WHERE id=? AND user_id=? LIMIT 1").bind(id,userId).first();
+  if(!campaign) return json({error:"Advertising campaign not found."},404,cors);
+  if(!["draft","pending_payment"].includes(campaign.status)) return json({error:"This campaign is not awaiting payment."},409,cors);
+  const c=await env.DB.prepare("SELECT email_normalized,email_verified_at FROM app_credentials WHERE user_id=? LIMIT 1").bind(userId).first();
+  if(!c?.email_normalized||!c.email_verified_at) return json({error:"Verify your email before checkout."},403,cors);
+  const amount=Number(campaign.total_budget_ngn);
+  if(!Number.isSafeInteger(amount)||amount<1000) return json({error:"Campaign budget is invalid."},409,cors);
+  const reference="ALU-AD-"+crypto.randomUUID(), now=new Date().toISOString();
+  await env.DB.prepare("INSERT INTO ad_campaign_payments (id,campaign_id,user_id,reference,amount_ngn,currency,status,provider,created_at) VALUES (?,?,?,?,?,'NGN','pending','paystack',?)").bind(crypto.randomUUID(),id,userId,reference,amount,now).run();
+  await env.DB.prepare("UPDATE ad_campaigns SET status='pending_payment',updated_at=? WHERE id=? AND user_id=?").bind(now,id,userId).run();
+  try {
+    const checkout=await initializePaystack(env,{email:c.email_normalized,amountNgn:amount,reference,metadata:{purpose:"advertising_campaign",campaign_id:id,user_id:userId},returnUrl:String(env.APP_PUBLIC_URL||"https://artistlevelup.com.ng")+"/?alu_ad_payment=1"});
+    return json({ok:true,authorization_url:checkout.authorization_url,reference,campaign_id:id,amount_ngn:amount,currency:"NGN"},200,cors);
+  } catch(e) {
+    await env.DB.batch([
+      env.DB.prepare("UPDATE ad_campaign_payments SET status='failed' WHERE reference=? AND status='pending'").bind(reference),
+      env.DB.prepare("UPDATE ad_campaigns SET status='draft',updated_at=? WHERE id=? AND status='pending_payment'").bind(new Date().toISOString(),id)
+    ]);
+    return json({error:String(e?.message||"Advertising checkout failed.")},503,cors);
+  }
+}
+async function adCampaignVerifyRoute(request,env,userId) {
+  const cors=corsHeaders(request,env);
+  if(request.method!=="POST") return json({error:"Method not allowed"},405,cors);
+  if(!env.PAYSTACK_SECRET_KEY) return json({error:"Paystack is not configured."},503,cors);
+  const body=await readJson(request), reference=cleanText(body?.reference,120,true);
+  const payment=await env.DB.prepare("SELECT id,campaign_id,user_id,reference,amount_ngn,currency,status FROM ad_campaign_payments WHERE reference=? AND user_id=? LIMIT 1").bind(reference,userId).first();
+  if(!payment) return json({error:"Advertising payment reference not found."},404,cors);
+  if(payment.status==="paid") {
+    const campaign=await env.DB.prepare("SELECT id,status FROM ad_campaigns WHERE id=? AND user_id=?").bind(payment.campaign_id,userId).first();
+    return json({ok:true,paid:true,campaign},200,cors);
+  }
+  const response=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(reference),{headers:{Authorization:"Bearer "+env.PAYSTACK_SECRET_KEY}});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||result.status!==true||result.data?.status!=="success"||String(result.data?.reference)!==reference||Number(result.data?.amount)!==Number(payment.amount_ngn)*100||String(result.data?.currency)!=="NGN"||payment.currency!=="NGN") return json({error:"Paystack has not confirmed this advertising payment yet."},409,cors);
+  const paidAt=new Date().toISOString();
+  await env.DB.batch([
+    env.DB.prepare("UPDATE ad_campaign_payments SET status='paid',provider_transaction_id=?,paid_at=COALESCE(paid_at,?) WHERE reference=? AND user_id=? AND status='pending'").bind(String(result.data?.id||""),paidAt,reference,userId),
+    env.DB.prepare("UPDATE ad_campaigns SET status='pending_review',updated_at=? WHERE id=? AND user_id=? AND status IN ('draft','pending_payment')").bind(paidAt,payment.campaign_id,userId)
+  ]);
+  return json({ok:true,paid:true,status:"pending_review",message:"Payment confirmed. Your advert is waiting for review."},200,cors);
+}
+async function adminAdCampaignsRoute(request,env,session,url) {
+  const cors=corsHeaders(request,env);
+  if(session?.role!=="admin") return json({error:"Admin access required"},403,cors);
+  if(request.method==="GET") {
+    const rows=await env.DB.prepare("SELECT c.id,c.user_id,c.campaign_type,c.title,c.description,c.creative_url,c.thumbnail_url,c.destination_url,c.call_to_action,c.target_countries_json,c.total_budget_ngn,c.spent_ngn,c.status,c.created_at,p.reference,p.amount_ngn,p.status AS payment_status,p.paid_at FROM ad_campaigns c LEFT JOIN ad_campaign_payments p ON p.campaign_id=c.id AND p.status='paid' WHERE c.status='pending_review' ORDER BY c.created_at ASC LIMIT 100").all();
+    return json({ok:true,campaigns:rows.results||[]},200,cors);
+  }
+  const match=/^\/api\/admin\/advertising\/campaigns\/([0-9a-f-]{36})\/review$/i.exec(url.pathname);
+  if(request.method!=="POST"||!match) return json({error:"Method not allowed"},405,cors);
+  const body=await readJson(request), decision=body?.decision;
+  if(!["approve","reject"].includes(decision)) return json({error:"Choose approve or reject."},400,cors);
+  const note=cleanText(body?.review_note||"",500,false)||"";
+  const campaign=await env.DB.prepare("SELECT id,status FROM ad_campaigns WHERE id=? LIMIT 1").bind(match[1]).first();
+  if(!campaign) return json({error:"Campaign not found."},404,cors);
+  if(campaign.status!=="pending_review") return json({error:"Only paid campaigns awaiting review can be reviewed."},409,cors);
+  const paid=await env.DB.prepare("SELECT id FROM ad_campaign_payments WHERE campaign_id=? AND status='paid' LIMIT 1").bind(match[1]).first();
+  if(!paid) return json({error:"A verified payment is required before approval."},409,cors);
+  const status=decision==="approve"?"approved":"rejected", now=new Date().toISOString();
+  await env.DB.prepare("UPDATE ad_campaigns SET status=?,review_note=?,updated_at=? WHERE id=? AND status='pending_review'").bind(status,note,now,match[1]).run();
+  return json({ok:true,campaign_id:match[1],status,review_note:note},200,cors);
+}
+
 async function paystackWebhookRoute(request, env) {
   if (request.method !== "POST")
     return json({ error: "Method not allowed" }, 405);
@@ -1187,6 +1670,18 @@ async function paystackWebhookRoute(request, env) {
   const reference = String(event?.data?.reference || "").trim();
   if (!reference)
     return json({ error: "Missing payment reference" }, 400);
+  const advertisingPayment = await env.DB.prepare("SELECT id,campaign_id,user_id,amount_ngn,currency,status FROM ad_campaign_payments WHERE reference=? LIMIT 1").bind(reference).first();
+  if (advertisingPayment) {
+    if (Number(event?.data?.amount || 0) !== Number(advertisingPayment.amount_ngn) * 100 || String(event?.data?.currency || "") !== "NGN" || advertisingPayment.currency !== "NGN") return json({ error: "Advertising payment amount or currency does not match" }, 400);
+    if (advertisingPayment.status !== "paid") {
+      const paidAtAd = new Date().toISOString();
+      await env.DB.batch([
+        env.DB.prepare("UPDATE ad_campaign_payments SET status='paid',provider_transaction_id=?,paid_at=COALESCE(paid_at,?) WHERE reference=? AND status='pending'").bind(String(event?.data?.id || ""),paidAtAd,reference),
+        env.DB.prepare("UPDATE ad_campaigns SET status='pending_review',updated_at=? WHERE id=? AND status IN ('draft','pending_payment')").bind(paidAtAd,advertisingPayment.campaign_id)
+      ]);
+    }
+    return json({ received:true, advertising_campaign_paid:true, review_status:"pending_review" },200);
+  }
   const distributionPayment = await env.DB.prepare(
     "SELECT request_id, user_id, amount_ngn, currency, status FROM music_distribution_payments WHERE reference = ? LIMIT 1"
   ).bind(reference).first();
@@ -1203,6 +1698,19 @@ async function paystackWebhookRoute(request, env) {
       ]);
     }
     return json({ received: true, distribution_paid: true }, 200);
+  }
+  const campaignOrder = await env.DB.prepare("SELECT id,total_amount_ngn,currency,status FROM promotion_orders WHERE payment_reference=? LIMIT 1").bind(reference).first();
+  if (campaignOrder) {
+    if (Number(event?.data?.amount || 0) !== Math.round(Number(campaignOrder.total_amount_ngn) * 100) || String(event?.data?.currency || "") !== String(campaignOrder.currency || "NGN"))
+      return json({ error: "Campaign payment amount or currency does not match" }, 400);
+    if (campaignOrder.status !== "paid") {
+      const paidAtCampaign = new Date().toISOString();
+      await env.DB.batch([
+        env.DB.prepare("UPDATE promotion_orders SET status='paid',paid_at=COALESCE(paid_at,?) WHERE id=? AND status='pending'").bind(paidAtCampaign,campaignOrder.id),
+        env.DB.prepare("UPDATE promotion_deliveries SET status='queued',updated_at=? WHERE order_id=? AND status='awaiting_payment'").bind(paidAtCampaign,campaignOrder.id)
+      ]);
+    }
+    return json({ received:true,campaign_paid:true,delivery_status:"queued" },200);
   }
   const payment = await env.DB.prepare(
     "SELECT id, user_id, purpose, status, amount_ngn, currency, metadata_json FROM payment_transactions WHERE reference = ? LIMIT 1"
@@ -1280,8 +1788,10 @@ async function courseCheckoutRoute(request, env, userId) {
       email: credentials.email_normalized,
       amountNgn: 15e3,
       reference,
-      metadata,
-      returnUrl: body?.return_url
+      metadata: { ...metadata, producer_user_id: beat.producer_user_id },
+      returnUrl: body?.return_url,
+      subaccount: producerPayout.subaccount_code,
+      bearer: "account"
     });
     return json({ ok: true, authorization_url: checkout.authorization_url, reference }, 200, cors);
   } catch (error) {
@@ -1326,6 +1836,76 @@ async function courseAccessRoute(request, env, userId) {
   return json({ ok: true, enrolled: !!enrollment, enrollment: enrollment || null, payment: latest || null, published_lessons: publishedLessons, ready: publishedLessons >= 15 }, 200, cors);
 }
 __name(courseAccessRoute, "courseAccessRoute");
+
+async function paystackPayoutApi(env, path, method = "GET", body) {
+  if (!env.PAYSTACK_SECRET_KEY) throw new Error("Paystack is not configured.");
+  const response = await fetch("https://api.paystack.co" + path, {
+    method, headers: { Authorization: "Bearer " + env.PAYSTACK_SECRET_KEY, "Content-Type": "application/json" },
+    body: body == null ? undefined : JSON.stringify(body)
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || payload.status !== true) throw new Error(payload.message || "Paystack request failed.");
+  return payload.data;
+}
+async function marketplacePayoutBanksRoute(request, env) {
+  const cors = corsHeaders(request, env);
+  if (request.method !== "GET") return json({ error: "Method not allowed" }, 405, cors);
+  try {
+    const data = await paystackPayoutApi(env, "/bank?country=nigeria&perPage=200");
+    const banks = (Array.isArray(data) ? data : []).filter(b => b && b.active !== false && (!b.type || b.type === "nuban")).map(b => ({ name: String(b.name || ""), code: String(b.code || "") })).filter(b => b.name && b.code);
+    return json({ ok: true, banks }, 200, cors);
+  } catch (e) { return json({ error: String(e?.message || "Could not load Paystack banks.") }, 503, cors); }
+}
+async function marketplacePayoutResolveRoute(request, env) {
+  const cors = corsHeaders(request, env);
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, cors);
+  let body; try { body = await readJson(request); } catch { return json({ error: "Invalid JSON body" }, 400, cors); }
+  const accountNumber = String(body?.account_number || "").replace(/\D/g, "");
+  const bankCode = cleanText(body?.bank_code, 12, true);
+  if (!/^\d{10}$/.test(accountNumber) || !/^\d{2,8}$/.test(bankCode)) return json({ error: "Enter a valid 10-digit Nigerian account number and choose a bank." }, 400, cors);
+  try {
+    const data = await paystackPayoutApi(env, "/bank/resolve?account_number=" + encodeURIComponent(accountNumber) + "&bank_code=" + encodeURIComponent(bankCode));
+    if (!data?.account_name) return json({ error: "Paystack could not verify this bank account." }, 422, cors);
+    return json({ ok: true, account_name: String(data.account_name), bank_code: bankCode }, 200, cors);
+  } catch (e) { return json({ error: String(e?.message || "Account verification failed.") }, 422, cors); }
+}
+async function marketplacePayoutStatusRoute(request, env, userId) {
+  const cors = corsHeaders(request, env);
+  if (request.method !== "GET") return json({ error: "Method not allowed" }, 405, cors);
+  const payout = await env.DB.prepare("SELECT bank_name, account_name, account_last4, percentage_charge, status, created_at FROM marketplace_producer_payouts WHERE user_id = ? LIMIT 1").bind(userId).first();
+  return json({ ok: true, connected: !!(payout && payout.status === "active"), payout: payout || null, platform_percent: 15, producer_percent: 85 }, 200, cors);
+}
+async function marketplacePayoutConnectRoute(request, env, userId) {
+  const cors = corsHeaders(request, env);
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, cors);
+  let body; try { body = await readJson(request); } catch { return json({ error: "Invalid JSON body" }, 400, cors); }
+  const accountNumber = String(body?.account_number || "").replace(/\D/g, "");
+  const bankCode = cleanText(body?.bank_code, 12, true);
+  const expectedName = cleanText(body?.confirmed_account_name, 120, true);
+  if (!/^\d{10}$/.test(accountNumber) || !/^\d{2,8}$/.test(bankCode) || !expectedName) return json({ error: "Verify the bank account and confirm the exact account name first." }, 400, cors);
+  const existing = await env.DB.prepare("SELECT subaccount_code, bank_name, account_name, account_last4, status FROM marketplace_producer_payouts WHERE user_id = ? LIMIT 1").bind(userId).first();
+  if (existing?.subaccount_code && existing.status === "active") return json({ ok: true, connected: true, payout: { bank_name: existing.bank_name, account_name: existing.account_name, account_last4: existing.account_last4 } }, 200, cors);
+  const credentials = await env.DB.prepare("SELECT email_normalized FROM app_credentials WHERE user_id = ? LIMIT 1").bind(userId).first();
+  if (!credentials?.email_normalized) return json({ error: "A verified member email is required." }, 403, cors);
+  try {
+    const resolved = await paystackPayoutApi(env, "/bank/resolve?account_number=" + encodeURIComponent(accountNumber) + "&bank_code=" + encodeURIComponent(bankCode));
+    const normalize = v => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!resolved?.account_name || normalize(resolved.account_name) !== normalize(expectedName)) return json({ error: "The confirmed account name does not match Paystack's verified bank account name." }, 422, cors);
+    const bankList = await paystackPayoutApi(env, "/bank?country=nigeria&perPage=200");
+    const bank = (Array.isArray(bankList) ? bankList : []).find(b => String(b.code) === bankCode && b.active !== false);
+    if (!bank) return json({ error: "Choose an active bank from Paystack's Nigerian bank list." }, 400, cors);
+    const sub = await paystackPayoutApi(env, "/subaccount", "POST", {
+      business_name: String(resolved.account_name).slice(0, 100), settlement_bank: bankCode, account_number: accountNumber,
+      percentage_charge: 15, primary_contact_email: credentials.email_normalized,
+      metadata: JSON.stringify({ user_id: userId, purpose: "artist_level_up_marketplace_producer" })
+    });
+    if (!sub?.subaccount_code) throw new Error("Paystack did not return a producer subaccount code.");
+    const now = new Date().toISOString();
+    await env.DB.prepare("INSERT INTO marketplace_producer_payouts (user_id,subaccount_code,bank_code,bank_name,account_name,account_last4,percentage_charge,status,created_at,updated_at) VALUES (?,?,?,?,?,?,15,'active',?,?) ON CONFLICT(user_id) DO UPDATE SET subaccount_code=excluded.subaccount_code,bank_code=excluded.bank_code,bank_name=excluded.bank_name,account_name=excluded.account_name,account_last4=excluded.account_last4,percentage_charge=15,status='active',updated_at=excluded.updated_at").bind(userId, sub.subaccount_code, bankCode, String(bank.name), String(resolved.account_name), accountNumber.slice(-4), now, now).run();
+    return json({ ok: true, connected: true, payout: { bank_name: String(bank.name), account_name: String(resolved.account_name), account_last4: accountNumber.slice(-4), percentage_charge: 15 }, producer_percent: 85 }, 201, cors);
+  } catch (e) { return json({ error: String(e?.message || "Could not connect the Paystack payout account.") }, 503, cors); }
+}
+
 async function marketplaceCheckoutRoute(request, env, userId) {
   const cors = corsHeaders(request, env);
   if (request.method !== "POST")
@@ -1342,11 +1922,14 @@ async function marketplaceCheckoutRoute(request, env, userId) {
     return json({ error: "Choose a valid beat and licence" }, 400, cors);
   }
   const beat = await env.DB.prepare(
-    "SELECT id, title, producer_name, price_ngn, status, moderation_status FROM marketplace_beats WHERE id = ? LIMIT 1"
+    "SELECT id, title, producer_name, producer_user_id, price_ngn, status, moderation_status FROM marketplace_beats WHERE id = ? LIMIT 1"
   ).bind(beatId).first();
   if (!beat || beat.status !== "published" || beat.moderation_status !== "approved") {
     return json({ error: "This beat is not available for purchase" }, 404, cors);
   }
+  if (!beat.producer_user_id) return json({ error: "This beat is not linked to a producer account." }, 409, cors);
+  const producerPayout = await env.DB.prepare("SELECT subaccount_code FROM marketplace_producer_payouts WHERE user_id = ? AND status = 'active' LIMIT 1").bind(beat.producer_user_id).first();
+  if (!producerPayout?.subaccount_code) return json({ error: "Producer must connect a verified Paystack payout account before this beat can be purchased." }, 409, cors);
   const credentials = await env.DB.prepare(
     "SELECT email_normalized, email_verified_at FROM app_credentials WHERE user_id = ? LIMIT 1"
   ).bind(userId).first();
@@ -1361,12 +1944,12 @@ async function marketplaceCheckoutRoute(request, env, userId) {
     return json({ error: "Paystack is not connected yet. Checkout is safely disabled." }, 503, cors);
   const id = crypto.randomUUID();
   const reference = "ALU-" + crypto.randomUUID();
-  const fee = Math.round(amount * 0.1 * 100) / 100;
+  const fee = Math.round(amount * 0.15 * 100) / 100;
   const payout = Math.round((amount - fee) * 100) / 100;
   const now = (/* @__PURE__ */ new Date()).toISOString();
   const metadata = { order_id: id, beat_id: beat.id, license, purpose: "marketplace_beat" };
   await env.DB.prepare(
-    "INSERT INTO marketplace_orders (id, buyer_user_id, beat_id, beat_title, producer_name, license, amount_ngn, currency, status, platform_fee_percent, platform_fee_ngn, producer_payout_ngn, paystack_reference, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'NGN', 'pending', 10, ?, ?, ?, ?)"
+    "INSERT INTO marketplace_orders (id, buyer_user_id, beat_id, beat_title, producer_name, license, amount_ngn, currency, status, platform_fee_percent, platform_fee_ngn, producer_payout_ngn, paystack_reference, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'NGN', 'pending', 15, ?, ?, ?, ?)"
   ).bind(id, userId, beat.id, beat.title, beat.producer_name, license, amount, fee, payout, reference, now).run();
   await env.DB.prepare(
     "INSERT INTO payment_transactions (id, reference, user_id, purpose, amount_ngn, currency, status, metadata_json, created_at) VALUES (?, ?, ?, 'marketplace_beat', ?, 'NGN', 'pending', ?, ?)"
@@ -1377,7 +1960,8 @@ async function marketplaceCheckoutRoute(request, env, userId) {
       amountNgn: amount,
       reference,
       metadata,
-      returnUrl: body?.return_url
+      returnUrl: body?.return_url,
+      subaccount: producerPayout.subaccount_code
     });
     return json({ ok: true, authorization_url: checkout.authorization_url, reference, order_id: id }, 200, cors);
   } catch (error) {
@@ -1387,6 +1971,32 @@ async function marketplaceCheckoutRoute(request, env, userId) {
   }
 }
 __name(marketplaceCheckoutRoute, "marketplaceCheckoutRoute");
+async function marketplaceVerifyRoute(request, env, userId) {
+  const cors = corsHeaders(request, env);
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, cors);
+  let body;
+  try { body = await readJson(request); } catch { return json({ error: "Invalid JSON body" }, 400, cors); }
+  const reference = cleanText(body?.reference, 120, true);
+  if (!reference || !/^ALU-[A-Za-z0-9-]{8,100}$/.test(reference)) return json({ error: "A valid Paystack reference is required." }, 400, cors);
+  const order = await env.DB.prepare("SELECT id, amount_ngn, currency, status FROM marketplace_orders WHERE paystack_reference = ? AND buyer_user_id = ? LIMIT 1").bind(reference, userId).first();
+  if (!order) return json({ error: "Marketplace order not found for this account." }, 404, cors);
+  if (order.status === "paid") return json({ ok: true, paid: true, order_id: order.id, reference }, 200, cors);
+  const payment = await env.DB.prepare("SELECT amount_ngn, currency, status FROM payment_transactions WHERE reference = ? AND user_id = ? AND purpose = 'marketplace_beat' LIMIT 1").bind(reference, userId).first();
+  if (!payment) return json({ error: "Marketplace payment record not found." }, 404, cors);
+  if (!env.PAYSTACK_SECRET_KEY) return json({ error: "Paystack is not configured. Payment verification is unavailable." }, 503, cors);
+  const expectedKobo = Math.round(Number(order.amount_ngn) * 100);
+  if (!Number.isFinite(expectedKobo) || expectedKobo < 1 || Number(payment.amount_ngn) !== Number(order.amount_ngn) || String(payment.currency) !== String(order.currency) || String(order.currency) !== "NGN") return json({ error: "Marketplace order amount or currency does not match its payment record." }, 409, cors);
+  const response = await fetch("https://api.paystack.co/transaction/verify/" + encodeURIComponent(reference), { headers: { Authorization: "Bearer " + env.PAYSTACK_SECRET_KEY } });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result.status !== true || result.data?.status !== "success" || String(result.data?.reference || "") !== reference || Number(result.data?.amount) !== expectedKobo || String(result.data?.currency) !== "NGN") return json({ error: "Paystack has not confirmed this marketplace payment yet." }, 409, cors);
+  const paidAt = new Date().toISOString();
+  await env.DB.batch([
+   env.DB.prepare("UPDATE payment_transactions SET status = 'paid', paid_at = COALESCE(paid_at, ?) WHERE reference = ? AND user_id = ? AND purpose = 'marketplace_beat'").bind(paidAt, reference, userId),
+   env.DB.prepare("UPDATE marketplace_orders SET status = 'paid', paid_at = COALESCE(paid_at, ?) WHERE id = ? AND buyer_user_id = ? AND paystack_reference = ?").bind(paidAt, order.id, userId, reference)
+  ]);
+  return json({ ok: true, paid: true, order_id: order.id, reference }, 200, cors);
+}
+__name(marketplaceVerifyRoute, "marketplaceVerifyRoute");
 async function marketplaceDownloadRoute(request, env, userId, url) {
   if (request.method !== "GET")
     return null;
@@ -1396,18 +2006,90 @@ async function marketplaceDownloadRoute(request, env, userId, url) {
   ).bind(orderId, userId).first();
   if (!order || order.status !== "paid")
     return json({ error: "Paid order not found" }, 404, corsHeaders(request, env));
-  if (!order.audio_file_url)
+  const masterKey = String(order.audio_file_url || "");
+  if (!masterKey)
     return json({ error: "The producer has not uploaded the licensed audio file yet" }, 409, corsHeaders(request, env));
-  return json({ ok: true, title: order.beat_title, download_url: order.audio_file_url }, 200, corsHeaders(request, env));
+  if (!/^[0-9a-f-]{36}\/beats-private\/[A-Za-z0-9._-]{1,180}$/i.test(masterKey))
+    return json({ error: "This beat is awaiting secure master-file migration. Please contact support." }, 409, corsHeaders(request, env));
+  if (!env.MARKETPLACE_BUCKET || typeof env.MARKETPLACE_BUCKET.get !== "function")
+    return json({ error: "Secure marketplace storage is temporarily unavailable." }, 503, corsHeaders(request, env));
+  try {
+    const storedObject = await env.MARKETPLACE_BUCKET.head(masterKey);
+    if (!storedObject) return json({ error: "The licensed master file is not available in private storage yet." }, 404, corsHeaders(request, env));
+    const downloadUrl = await presignR2Object(env, masterKey, "GET", "", String(env.MARKETPLACE_R2_BUCKET || "artist-level-up-marketplace-private"), 60);
+    return json({ ok: true, title: order.beat_title, download_url: downloadUrl, expires_in: 60 }, 200, corsHeaders(request, env));
+  } catch (error) {
+    console.error("MARKETPLACE_PRIVATE_DOWNLOAD_ERROR", error);
+    return json({ error: "Secure download could not be prepared." }, 503, corsHeaders(request, env));
+  }
 }
 __name(marketplaceDownloadRoute, "marketplaceDownloadRoute");
+async function adminMigrateMarketplacePrivateMastersRoute(request, env, session) {
+  const cors = corsHeaders(request, env);
+  if (session?.role !== "admin") return json({ error: "Admin access required" }, 403, cors);
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, cors);
+  if (!env.MEDIA_BUCKET || !env.MARKETPLACE_BUCKET || typeof env.MEDIA_BUCKET.get !== "function" || typeof env.MARKETPLACE_BUCKET.put !== "function") {
+    return json({ error: "Private marketplace storage is not configured." }, 503, cors);
+  }
+  const baseText = String(env.R2_PUBLIC_BASE_URL || "").replace(/\/$/, "");
+  let base;
+  try { base = new URL(baseText); } catch { return json({ error: "Public media storage configuration is invalid." }, 503, cors); }
+  const rows = await env.DB.prepare(
+    "SELECT b.id, b.audio_file_url, b.audio_preview_url, a.id AS artist_id FROM marketplace_beats b JOIN artists a ON a.user_id = b.producer_user_id WHERE substr(b.audio_file_url, 1, length(?)) = ? ORDER BY b.created_at ASC LIMIT 100"
+  ).bind(baseText + "/", baseText + "/").all();
+  let migrated = 0, skipped = 0, failed = 0;
+  const details = [];
+  for (const row of rows.results || []) {
+    try {
+      if (String(row.audio_preview_url || "") === String(row.audio_file_url || "")) {
+        skipped++;
+        details.push({ id: row.id, reason: "preview_is_full_master_upload_a_separate_preview_first" });
+        continue;
+      }
+      const oldUrl = new URL(String(row.audio_file_url || ""));
+      if (oldUrl.origin !== base.origin || oldUrl.search || oldUrl.hash) { skipped++; continue; }
+      const key = decodeURIComponent(oldUrl.pathname.replace(/^\//, ""));
+      if (!key.startsWith(String(row.artist_id) + "/beats/") || !/^[0-9a-f-]{36}\/beats\/[A-Za-z0-9._-]{1,180}$/i.test(key)) { skipped++; continue; }
+      const object = await env.MEDIA_BUCKET.get(key);
+      if (!object) { failed++; details.push({ id: row.id, reason: "source_object_missing" }); continue; }
+      const filename = key.split("/").pop().replace(/[^A-Za-z0-9._-]/g, "_");
+      const privateKey = String(row.artist_id) + "/beats-private/" + crypto.randomUUID() + "-" + filename;
+      await env.MARKETPLACE_BUCKET.put(privateKey, object.body, {
+        httpMetadata: object.httpMetadata,
+        customMetadata: object.customMetadata
+      });
+      const update = await env.DB.prepare("UPDATE marketplace_beats SET audio_file_url = ? WHERE id = ? AND audio_file_url = ?").bind(privateKey, row.id, row.audio_file_url).run();
+      if (!update.meta?.changes) {
+        await env.MARKETPLACE_BUCKET.delete(privateKey);
+        skipped++;
+        continue;
+      }
+      await env.MEDIA_BUCKET.delete(key);
+      migrated++;
+      details.push({ id: row.id, status: "migrated" });
+    } catch (error) {
+      failed++;
+      details.push({ id: row.id, reason: String(error?.message || "migration_failed").slice(0, 120) });
+    }
+  }
+  return json({ ok: failed === 0, scanned: (rows.results || []).length, migrated, skipped, failed, details }, 200, cors);
+}
+__name(adminMigrateMarketplacePrivateMastersRoute, "adminMigrateMarketplacePrivateMastersRoute");
 async function picturePostsRoute(request, env, userId, url, mode = "member") {
   const cors = corsHeaders(request, env);
   if (mode === "public" && request.method === "GET") {
-    const rows = await env.DB.prepare(
-      "SELECT p.id, p.image_url, p.caption, p.artist_name, p.created_at, p.sound_title, p.sound_audio_url FROM picture_posts p WHERE p.status IN ('approved','published') ORDER BY p.created_at DESC LIMIT 50"
-    ).all();
-    return json({ pictures: rows.results || [] }, 200, cors);
+    const [rows, community] = await Promise.all([
+      env.DB.prepare(
+        "SELECT p.id, p.image_url, p.caption, p.artist_name, p.created_at, p.sound_title, p.sound_audio_url FROM picture_posts p WHERE p.status IN ('approved','published') ORDER BY p.created_at DESC LIMIT 50"
+      ).all(),
+      env.DB.prepare(
+        "SELECT 'community_' || id AS id, media_url AS image_url, caption, 'ALU Member' AS artist_name, created_at, NULL AS sound_title, NULL AS sound_audio_url FROM community_posts WHERE status='published' AND media_type='picture' ORDER BY created_at DESC LIMIT 50"
+      ).all()
+    ]);
+    const pictures = [...(rows.results || []), ...(community.results || [])]
+      .sort((a,b) => Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0))
+      .slice(0, 50);
+    return json({ pictures }, 200, cors);
   }
   if (mode === "admin") {
     if (request.method === "GET") {
@@ -1488,6 +2170,8 @@ async function marketplaceBeatsRoute(request, env, userId, url, admin = false) {
     return json({ beats: rows.results || [] }, 200, cors);
   }
   if (!admin && request.method === "POST" && url.pathname === "/api/me/marketplace/beats") {
+    const sub = await env.DB.prepare("SELECT status, expires_at FROM artist_pro_subscriptions WHERE user_id = ? LIMIT 1").bind(userId).first();
+    if (!sub || sub.status !== "active" || Date.parse(sub.expires_at) <= Date.now()) return json({ error: "An active Artist Pro subscription is required to upload marketplace beats during the launch promotion." }, 403, cors);
     const artist = await env.DB.prepare("SELECT id, artist_name FROM artists WHERE user_id = ? AND suspended = 0 LIMIT 1").bind(userId).first();
     if (!artist)
       return json({ error: "Active artist account required" }, 403, cors);
@@ -1502,14 +2186,15 @@ async function marketplaceBeatsRoute(request, env, userId, url, admin = false) {
     const mood = cleanText(body?.mood, 80);
     const bpm = body?.bpm == null || body.bpm === "" ? null : Number(body.bpm);
     const price = Number(body?.price_ngn);
-    const audioUrl = cleanText(body?.audio_file_url, 2048, true);
-    const previewUrl = cleanText(body?.audio_preview_url || body?.audio_file_url, 2048, true);
+    const audioUrl = cleanText(body?.audio_file_url, 512, true);
+    const previewUrl = cleanText(body?.audio_preview_url, 2048, true);
     const license = cleanText(body?.default_license || "Premium", 24, true);
     if (!title || !audioUrl || !previewUrl || !Number.isFinite(price) || price <= 0 || bpm != null && (!Number.isInteger(bpm) || bpm < 30 || bpm > 300)) {
       return json({ error: "Enter a title, valid price, and uploaded beat master and preview" }, 400, cors);
     }
-    if (!trustedR2ObjectUrl(audioUrl, env, artist.id, "beats") || !trustedR2ObjectUrl(previewUrl, env, artist.id, "beats")) {
-      return json({ error: "BEAT_AUDIO_MUST_BE_AN_OWNED_R2_UPLOAD" }, 400, cors);
+    const privateMasterPrefix = artist.id + "/beats-private/";
+    if (!audioUrl.startsWith(privateMasterPrefix) || !/^[0-9a-f-]{36}\/beats-private\/[A-Za-z0-9._-]{1,180}$/i.test(audioUrl) || !trustedR2ObjectUrl(previewUrl, env, artist.id, "beats")) {
+      return json({ error: "BEAT_MASTER_MUST_USE_PRIVATE_STORAGE_AND_PREVIEW_MUST_BE_AN_OWNED_R2_UPLOAD" }, 400, cors);
     }
     if (!(/* @__PURE__ */ new Set(["Basic", "Premium", "Exclusive"])).has(license))
       return json({ error: "Invalid default licence" }, 400, cors);
@@ -1747,9 +2432,9 @@ async function presignR2Put(env, objectKey, contentType) {
   const kSigning = await hmacSha256(kService, "aws4_request");
   const signature = hex(await hmacSha256(kSigning, stringToSign));
   const uploadUrl = "https://" + host + path + "?" + canonicalQuery + "&X-Amz-Signature=" + signature;
-  const publicBase = String(env.R2_PUBLIC_BASE_URL || "").replace(/\/$/, "");
-  if (!publicBase || !/^https:\/\//i.test(publicBase))
-    throw new Error("R2_PUBLIC_URL_NOT_CONFIGURED");
+    const configuredPublicBase = String(env.R2_PUBLIC_BASE_URL || "");
+    const publicBase = configuredPublicBase.endsWith("/") ? configuredPublicBase.slice(0, -1) : configuredPublicBase;
+    if (!/^https:\/\//i.test(publicBase)) throw new Error("R2_PUBLIC_URL_NOT_CONFIGURED");
   return { uploadUrl, publicUrl: publicBase + "/" + objectKey.split("/").map(awsEncode).join("/"), objectKey, contentType, expiresIn: 300 };
 }
 __name(presignR2Put, "presignR2Put");
@@ -1764,6 +2449,11 @@ async function videoUploadIntentRoute(request, env, userId) {
     return json({ error: "Active artist account required" }, 403, cors);
   const body = await readJson(request);
   const purpose = body.purpose == null ? "video" : cleanText(body.purpose, 16, true);
+  if (purpose === "audio") return json({ error: "Streaming music uploads are temporarily paused during the launch promotion." }, 403, cors);
+  if (purpose === "beat") {
+    const sub = await env.DB.prepare("SELECT status, expires_at FROM artist_pro_subscriptions WHERE user_id = ? LIMIT 1").bind(userId).first();
+    if (!sub || sub.status !== "active" || Date.parse(sub.expires_at) <= Date.now()) return json({ error: "An active Artist Pro subscription is required to upload marketplace beats during the launch promotion." }, 403, cors);
+  }
   if (!["video", "thumbnail", "audio", "beat", "picture"].includes(purpose))
     return json({ error: "INVALID_PURPOSE" }, 400, cors);
   const filename = cleanText(body.filename, 180, true);
@@ -1775,7 +2465,8 @@ async function videoUploadIntentRoute(request, env, userId) {
     return json({ error: "UNSUPPORTED_CONTENT_TYPE" }, 415, cors);
   if (!Number.isSafeInteger(size) || size < 1 || size > maxBytes)
     return json({ error: "INVALID_FILE_SIZE" }, 413, cors);
-  const extension = (filename.match(/\.([a-z0-9]{1,8})$/i)?.[1] || (purpose === "video" ? "mp4" : purpose === "audio" || purpose === "beat" ? "mp3" : "jpg")).toLowerCase();
+  const defaultExtension = purpose === "audio" || purpose === "beat" ? "mp3" : purpose === "video" ? "mp4" : "jpg";
+  const extension = (filename.includes(".") ? filename.split(".").pop() : defaultExtension).toLowerCase();
   const key = artist.id + "/" + (purpose === "video" ? "videos" : purpose === "audio" ? "audio" : purpose === "beat" ? "beats" : purpose === "picture" ? "pictures" : "thumbnails") + "/" + crypto.randomUUID() + "." + extension;
   try {
     const signed = await presignR2Put(env, key, contentType);
@@ -1788,11 +2479,11 @@ async function videoUploadIntentRoute(request, env, userId) {
   }
 }
 __name(videoUploadIntentRoute, "videoUploadIntentRoute");
-async function presignR2Object(env, objectKey, method, contentType = "") {
+async function presignR2Object(env, objectKey, method, contentType = "", bucketOverride = "", expiresSeconds = 300) {
   const account = String(env.CLOUDFLARE_ACCOUNT_ID || "");
   const accessKey = String(env.R2_ACCESS_KEY_ID || "");
   const secret = String(env.R2_SECRET_ACCESS_KEY || "");
-  const bucket = String(env.R2_DISTRIBUTION_BUCKET || "");
+  const bucket = String(bucketOverride || env.R2_DISTRIBUTION_BUCKET || "");
   if (!/^[a-f0-9]{32}$/i.test(account) || !accessKey || !secret || !bucket) {
     throw new Error("DISTRIBUTION_R2_NOT_CONFIGURED");
   }
@@ -1806,7 +2497,7 @@ async function presignR2Object(env, objectKey, method, contentType = "") {
     "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
     "X-Amz-Credential": accessKey + "/" + scope,
     "X-Amz-Date": amzDate,
-    "X-Amz-Expires": "300",
+    "X-Amz-Expires": String(Math.max(1, Math.min(604800, Math.floor(Number(expiresSeconds) || 300)))),
     "X-Amz-SignedHeaders": method === "PUT" ? "content-type;host" : "host"
   });
   const headers = method === "PUT" ? "content-type:" + contentType + "\nhost:" + host + "\n" : "host:" + host + "\n";
@@ -1857,34 +2548,59 @@ async function mediaUploadProxyRoute(request, env, userId, url) {
   const cors = corsHeaders(request, env);
   if (request.method !== "POST")
     return json({ error: "Method not allowed" }, 405, cors);
-  const purpose = cleanText(url.searchParams.get("purpose"), 16, true);
+  const purpose = cleanText(url.searchParams.get("purpose"), 24, true);
   const filename = cleanText(url.searchParams.get("filename"), 180, true);
   const contentType = cleanText(request.headers.get("Content-Type"), 100, true).toLowerCase();
-  if (!["audio", "thumbnail"].includes(purpose))
+  if (!["audio", "beat", "beat-master", "thumbnail", "picture", "video", "community-picture", "community-video"].includes(purpose))
     return json({ error: "INVALID_PURPOSE" }, 400, cors);
-  const artist = await env.DB.prepare(
+  const communityUpload = purpose === "community-picture" || purpose === "community-video";
+  const artist = communityUpload ? null : await env.DB.prepare(
     "SELECT id FROM artists WHERE user_id = ? AND suspended = 0 LIMIT 1"
   ).bind(userId).first();
-  if (!artist)
+  if (!communityUpload && !artist)
     return json({ error: "Active artist account required" }, 403, cors);
-  const allowed = purpose === "audio" ? AUDIO_TYPES : IMAGE_TYPES;
+  if (purpose === "audio") return json({ error: "Streaming music uploads are temporarily paused during the launch promotion." }, 403, cors);
+  if (purpose === "beat" || purpose === "beat-master") {
+    const sub = await env.DB.prepare("SELECT status, expires_at FROM artist_pro_subscriptions WHERE user_id = ? LIMIT 1").bind(userId).first();
+    if (!sub || sub.status !== "active" || Date.parse(sub.expires_at) <= Date.now()) return json({ error: "An active Artist Pro subscription is required to upload marketplace beats during the launch promotion." }, 403, cors);
+  }
+  const allowed = purpose === "audio" || purpose === "beat" || purpose === "beat-master" ? AUDIO_TYPES : purpose === "video" || purpose === "community-video" ? VIDEO_TYPES : IMAGE_TYPES;
   if (!allowed.has(contentType))
     return json({ error: "UNSUPPORTED_CONTENT_TYPE" }, 415, cors);
-  const bytes = await request.arrayBuffer();
-  const size = bytes.byteLength;
-  const maxBytes = purpose === "audio" ? MAX_AUDIO_BYTES : 10 * 1024 * 1024;
-  if (!Number.isSafeInteger(size) || size < 1 || size > maxBytes)
+  const declaredSizeHeader = request.headers.get("Content-Length");
+  const declaredSize = declaredSizeHeader === null ? null : Number(declaredSizeHeader);
+  const maxBytes = purpose === "audio" || purpose === "beat" || purpose === "beat-master" ? MAX_AUDIO_BYTES : purpose === "community-video" ? 50 * 1024 * 1024 : purpose === "video" ? MAX_VIDEO_BYTES : 10 * 1024 * 1024;
+  if (declaredSize !== null && (!Number.isSafeInteger(declaredSize) || declaredSize < 1 || declaredSize > maxBytes))
     return json({ error: "INVALID_FILE_SIZE" }, 413, cors);
-  const extension = (filename.match(/\.([a-z0-9]{1,8})$/i)?.[1] || (purpose === "audio" ? "mp3" : "jpg")).toLowerCase();
+  const defaultExtension = purpose === "audio" || purpose === "beat-master" || purpose === "beat" ? "mp3" : purpose === "video" ? "mp4" : "jpg";
+  const extension = (filename.includes(".") ? filename.split(".").pop() : defaultExtension).toLowerCase();
   const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
-  const key = artist.id + "/" + (purpose === "audio" ? "audio" : "thumbnails") + "/" + crypto.randomUUID() + "-" + (safeName || ("upload." + extension));
+  const privateMaster = purpose === "beat-master";
+  const folder = communityUpload ? "community/" + userId : purpose === "audio" ? "audio" : privateMaster ? "beats-private" : purpose === "beat" ? "beats" : purpose === "thumbnail" ? "thumbnails" : purpose === "picture" ? "pictures" : "videos";
+  const key = (communityUpload ? "" : artist.id + "/") + folder + "/" + crypto.randomUUID() + "-" + (safeName || ("upload." + extension));
   try {
-    if (!env.MEDIA_BUCKET || typeof env.MEDIA_BUCKET.put !== "function")
-      throw new Error("R2_BINDING_NOT_CONFIGURED");
-    const publicBase = String(env.R2_PUBLIC_BASE_URL || "").replace(/\/$/, "");
-    if (!publicBase || !/^https:\/\//i.test(publicBase))
+    const targetBucket = privateMaster ? env.MARKETPLACE_BUCKET : env.MEDIA_BUCKET;
+    if (!targetBucket || typeof targetBucket.put !== "function")
+      throw new Error(privateMaster ? "MARKETPLACE_PRIVATE_BUCKET_NOT_CONFIGURED" : "R2_BINDING_NOT_CONFIGURED");
+    const configuredPublicBase = String(env.R2_PUBLIC_BASE_URL || "");
+    const publicBase = configuredPublicBase.endsWith("/") ? configuredPublicBase.slice(0, -1) : configuredPublicBase;
+    if (!privateMaster && !publicBase.startsWith("https://"))
       throw new Error("R2_PUBLIC_URL_NOT_CONFIGURED");
-    await env.MEDIA_BUCKET.put(key, bytes, { httpMetadata: { contentType } });
+    if (!request.body) throw new Error("UPLOAD_BODY_MISSING");
+    let uploadBody;
+    if (declaredSize === null) {
+      // Mobile browsers may omit Content-Length for File uploads. Buffer these bounded
+      // unknown-length uploads so R2 receives a concrete byte array and we can verify size.
+      const bytes = await request.arrayBuffer();
+      if (bytes.byteLength < 1) throw new Error("UPLOAD_BODY_EMPTY");
+      if (bytes.byteLength > maxBytes) throw new Error("UPLOAD_TOO_LARGE");
+      uploadBody = bytes;
+    } else {
+      if (!request.body) throw new Error("UPLOAD_BODY_MISSING");
+      uploadBody = request.body;
+    }
+    await targetBucket.put(key, uploadBody, { httpMetadata: { contentType } });
+    if (privateMaster) return json({ remote: true, path: key, private: true, contentType }, 200, cors);
     const publicUrl = publicBase + "/" + key.split("/").map(awsEncode).join("/");
     return json({ remote: true, path: key, url: publicUrl, contentType }, 200, cors);
   } catch (error) {
@@ -2225,8 +2941,8 @@ async function validateSession(request, env) {
   const tokenHash = await hashToken2(token, env.SESSION_PEPPER);
   const now = Math.floor(Date.now() / 1e3);
   await env.DB.prepare(
-    "UPDATE app_sessions SET expires_at = ? WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?"
-  ).bind(now + SESSION_TTL_SECONDS, tokenHash, now).run();
+    "UPDATE app_sessions SET expires_at = MIN(expires_at, created_at + ?) WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?"
+  ).bind(SESSION_TTL_SECONDS, tokenHash, now).run();
   const row = await env.DB.prepare(
     "SELECT s.user_id, s.expires_at, c.email_normalized, c.email_verified_at, CASE WHEN EXISTS (SELECT 1 FROM platform_admins pa WHERE pa.user_id = s.user_id AND pa.active = 1) THEN 'admin' ELSE 'user' END AS role FROM app_sessions s JOIN app_users u ON u.user_id = s.user_id JOIN app_session_families f ON f.family_id = s.family_id LEFT JOIN app_credentials c ON c.user_id = s.user_id WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.status = 'active' AND f.revoked_at IS NULL LIMIT 1"
   ).bind(tokenHash, now).first();
@@ -2242,6 +2958,366 @@ async function validateSession(request, env) {
   return row;
 }
 __name(validateSession, "validateSession");
+
+async function googleAdsOauthEncrypt(value, env) {
+  const pepper = requirePepper(env);
+  const rawKey = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("ALU-GOOGLE-ADS-OAUTH-V1:" + pepper));
+  const key = await crypto.subtle.importKey("raw", rawKey, { name: "AES-GCM" }, false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(value));
+  return base64url(iv) + "." + base64url(new Uint8Array(encrypted));
+}
+async function googleAdsOauthDecrypt(value, env) {
+  const parts = String(value || "").split(".");
+  if (parts.length !== 2) throw new Error("GOOGLE_ADS_TOKEN_INVALID");
+  const decode = (part) => {
+    const normalized = part.replace(/-/g, "+").replace(/_/g, "/");
+    const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
+    return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  };
+  const pepper = requirePepper(env);
+  const rawKey = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("ALU-GOOGLE-ADS-OAUTH-V1:" + pepper));
+  const key = await crypto.subtle.importKey("raw", rawKey, { name: "AES-GCM" }, false, ["decrypt"]);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: decode(parts[0]) }, key, decode(parts[1]));
+  return new TextDecoder().decode(plain);
+}
+
+async function googleAdsOauthRoute(request, env, url, cors, session) {
+  const path = url.pathname;
+  const redirectUri = "https://artistlevelup.com.ng/api/admin/google-ads/oauth/callback";
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return json({ error: "GOOGLE_OAUTH_NOT_CONFIGURED" }, 503, cors);
+  if (path === "/api/admin/google-ads/oauth/start" && request.method === "GET") {
+    if (!session || session.role !== "admin") return json({ error: "Admin access required" }, 403, cors);
+    const state = await newToken();
+    const stateHash = await hashToken2(state, requirePepper(env));
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.prepare("INSERT INTO google_ads_oauth_states (state_hash, user_id, created_at, expires_at, consumed_at) VALUES (?, ?, ?, ?, NULL)").bind(stateHash, session.user_id, now, now + 600).run();
+    const params = new URLSearchParams({ client_id: String(env.GOOGLE_CLIENT_ID), redirect_uri: redirectUri, response_type: "code", scope: "openid email https://www.googleapis.com/auth/adwords", access_type: "offline", prompt: "consent", include_granted_scopes: "true", state });
+    return json({ authorization_url: "https://accounts.google.com/o/oauth2/v2/auth?" + params.toString(), redirect_uri: redirectUri }, 200, cors);
+  }
+  if (path === "/api/admin/google-ads/oauth/status" && request.method === "GET") {
+    if (!session || session.role !== "admin") return json({ error: "Admin access required" }, 403, cors);
+    const row = await env.DB.prepare("SELECT google_email, scope, status, created_at, updated_at FROM google_ads_oauth_connections WHERE connection_id = 'primary' LIMIT 1").first();
+    return json({ connected: !!row && row.status === "connected", connection: row || null, redirect_uri: redirectUri }, 200, cors);
+  }
+  if (path === "/api/admin/google-ads/accounts" && request.method === "GET") {
+    if (!session || session.role !== "admin") return json({ error: "Admin access required" }, 403, cors);
+    try {
+      const row = await env.DB.prepare("SELECT refresh_token_ciphertext, google_email, status FROM google_ads_oauth_connections WHERE connection_id = 'primary' LIMIT 1").first();
+      if (!row || row.status !== "connected" || !row.refresh_token_ciphertext)
+        return json({ connected: false, accounts: [], error: "Connect the Google Ads account first." }, 409, cors);
+      const refreshToken = await googleAdsOauthDecrypt(row.refresh_token_ciphertext, env);
+      const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: String(env.GOOGLE_CLIENT_ID),
+          client_secret: String(env.GOOGLE_CLIENT_SECRET),
+          refresh_token: refreshToken,
+          grant_type: "refresh_token"
+        })
+      });
+      const tokenData = await tokenResponse.json().catch(() => ({}));
+      if (!tokenResponse.ok || !tokenData.access_token) {
+        console.error("Google Ads access token refresh failed", tokenData.error || tokenResponse.status);
+        return json({ connected: true, accounts: [], error: "Google Ads authorization needs to be reconnected." }, 502, cors);
+      }
+      const adsResponse = await fetch("https://googleads.googleapis.com/v26/customers:listAccessibleCustomers", {
+        method: "GET",
+        headers: { Authorization: "Bearer " + tokenData.access_token }
+      });
+      const adsData = await adsResponse.json().catch(() => ({}));
+      if (!adsResponse.ok) {
+        const apiError = adsData?.error?.status || adsData?.error?.message || "Google Ads API request failed.";
+        console.error("Google Ads account discovery failed", adsResponse.status, apiError);
+        return json({ connected: true, accounts: [], error: "Google Ads account check failed: " + String(apiError).slice(0, 180) }, 502, cors);
+      }
+      const accounts = Array.isArray(adsData.resourceNames) ? adsData.resourceNames.map((name) => ({
+        customer_id: String(name).replace(/^customers\//, "")
+      })) : [];
+      return json({ connected: true, google_email: row.google_email, accounts, account_count: accounts.length, api_version: "v26" }, 200, cors);
+    } catch (error) {
+      console.error("Google Ads account verification failed", error);
+      return json({ error: "Google Ads account verification could not be completed." }, 500, cors);
+    }
+  }
+  if (path === "/api/admin/google-ads/customer-profile" && request.method === "GET") {
+    if (!session || session.role !== "admin") return json({ error: "Admin access required" }, 403, cors);
+    const customerId = String(url.searchParams.get("customer_id") || "").replace(/-/g, "");
+    if (!/^\d{10}$/.test(customerId)) return json({ error: "A valid 10-digit customer_id is required." }, 400, cors);
+    try {
+      const row = await env.DB.prepare("SELECT refresh_token_ciphertext, google_email, status FROM google_ads_oauth_connections WHERE connection_id = 'primary' LIMIT 1").first();
+      if (!row || row.status !== "connected" || !row.refresh_token_ciphertext)
+        return json({ connected: false, error: "Google Ads account is not connected." }, 409, cors);
+      const refreshToken = await googleAdsOauthDecrypt(row.refresh_token_ciphertext, env);
+      const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: String(env.GOOGLE_CLIENT_ID),
+          client_secret: String(env.GOOGLE_CLIENT_SECRET),
+          refresh_token: refreshToken,
+          grant_type: "refresh_token"
+        })
+      });
+      const tokenData = await tokenResponse.json().catch(() => ({}));
+      if (!tokenResponse.ok || !tokenData.access_token) {
+        console.error("Google Ads profile token refresh failed", tokenData.error || tokenResponse.status);
+        return json({ error: "Google Ads authorization could not be refreshed." }, 502, cors);
+      }
+      const adsResponse = await fetch("https://googleads.googleapis.com/v26/customers/" + customerId + "/googleAds:search", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + tokenData.access_token, "Content-Type": "application/json" },
+        body: JSON.stringify({ query: "SELECT customer.id, customer.descriptive_name, customer.currency_code, customer.time_zone, customer.manager, customer.test_account, customer.status FROM customer" })
+      });
+      const adsData = await adsResponse.json().catch(() => ({}));
+      if (!adsResponse.ok) {
+        const googleAdsFailure = Array.isArray(adsData?.error?.details) ? adsData.error.details.find((detail) => Array.isArray(detail?.errors) && detail.errors.length) : null;
+        const googleAdsIssue = googleAdsFailure?.errors?.[0] || null;
+        const googleAdsCode = googleAdsIssue?.errorCode ? Object.values(googleAdsIssue.errorCode).find(Boolean) : "";
+        const googleAdsMessage = googleAdsIssue?.message || adsData?.error?.message || "Google Ads customer profile request failed.";
+        console.error("Google Ads customer profile request failed", adsResponse.status, googleAdsCode || adsData?.error?.status, googleAdsMessage, googleAdsFailure?.requestId || "");
+        return json({
+          error: "Google Ads profile check failed: " + String(googleAdsCode || adsData?.error?.status || "API_ERROR") + " - " + String(googleAdsMessage).slice(0, 260),
+          api_status: adsResponse.status,
+          google_ads_error_code: googleAdsCode || null,
+          google_ads_request_id: googleAdsFailure?.requestId || null
+        }, 502, cors);
+      }
+      const customer = adsData?.results?.[0]?.customer;
+      if (!customer) return json({ error: "Google Ads returned no customer profile for this account." }, 404, cors);
+      return json({
+        connected: true,
+        google_email: row.google_email,
+        customer: {
+          customer_id: String(customer.id || customerId),
+          descriptive_name: customer.descriptiveName || "",
+          currency_code: customer.currencyCode || "",
+          time_zone: customer.timeZone || "",
+          manager: !!customer.manager,
+          test_account: !!customer.testAccount,
+          status: customer.status || "UNKNOWN"
+        },
+        read_only: true
+      }, 200, cors);
+    } catch (error) {
+      console.error("Google Ads customer profile check failed", error);
+      return json({ error: "Google Ads customer profile could not be retrieved." }, 500, cors);
+    }
+  }
+  if (path === "/api/admin/google-ads/oauth/callback" && request.method === "GET") {
+    const code = url.searchParams.get("code") || "";
+    const state = url.searchParams.get("state") || "";
+    if (url.searchParams.get("error")) return new Response("Google Ads connection was not authorized. Return to Artist Level Up.", { status: 400 });
+    if (!code || !state) return new Response("Missing Google OAuth code or state.", { status: 400 });
+    const stateHash = await hashToken2(state, requirePepper(env));
+    const now = Math.floor(Date.now() / 1000);
+    const pending = await env.DB.prepare("SELECT state_hash, user_id FROM google_ads_oauth_states WHERE state_hash = ? AND expires_at > ? AND consumed_at IS NULL LIMIT 1").bind(stateHash, now).first();
+    if (!pending) return new Response("Google connection link expired. Return to Artist Level Up and try again.", { status: 400 });
+    const consumed = await env.DB.prepare("UPDATE google_ads_oauth_states SET consumed_at = ? WHERE state_hash = ? AND consumed_at IS NULL").bind(now, stateHash).run();
+    if (!consumed.meta || consumed.meta.changes !== 1) return new Response("Google connection link already used.", { status: 409 });
+    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ code, client_id: String(env.GOOGLE_CLIENT_ID), client_secret: String(env.GOOGLE_CLIENT_SECRET), redirect_uri: redirectUri, grant_type: "authorization_code" }) });
+    const tokenData = await tokenResponse.json().catch(() => ({}));
+    if (!tokenResponse.ok || !tokenData.refresh_token) {
+      console.error("Google Ads OAuth token exchange failed", tokenData.error || tokenResponse.status);
+      return new Response("Google did not return a refresh token. Reconnect and approve access when prompted.", { status: 502 });
+    }
+    const profileResponse = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", { headers: { Authorization: "Bearer " + tokenData.access_token } });
+    const profile = profileResponse.ok ? await profileResponse.json().catch(() => ({})) : {};
+    const encrypted = await googleAdsOauthEncrypt(tokenData.refresh_token, env);
+    const timestamp = new Date().toISOString();
+    await env.DB.prepare("INSERT INTO google_ads_oauth_connections (connection_id, connected_by_user_id, google_email, refresh_token_ciphertext, scope, status, created_at, updated_at) VALUES ('primary', ?, ?, ?, ?, 'connected', ?, ?) ON CONFLICT(connection_id) DO UPDATE SET connected_by_user_id = excluded.connected_by_user_id, google_email = excluded.google_email, refresh_token_ciphertext = excluded.refresh_token_ciphertext, scope = excluded.scope, status = 'connected', updated_at = excluded.updated_at").bind(pending.user_id, String(profile.email || ""), encrypted, String(tokenData.scope || ""), timestamp, timestamp).run();
+    return new Response("Google Ads account connected to Artist Level Up successfully. Return to the Admin Control Room.", { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+  }
+  return null;
+}
+
+async function youtubeOauthEncrypt(value, env) {
+  const pepper = requirePepper(env);
+  const rawKey = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("ALU-YOUTUBE-OAUTH-V1:" + pepper));
+  const key = await crypto.subtle.importKey("raw", rawKey, { name: "AES-GCM" }, false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(value));
+  return base64url(iv) + "." + base64url(new Uint8Array(encrypted));
+}
+async function artistYoutubeOauthRoute(request, env, url, cors, session) {
+  const path = url.pathname, redirectUri = "https://artistlevelup.com.ng/api/admin/google-ads/oauth/callback";
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return json({ error: "GOOGLE_OAUTH_NOT_CONFIGURED" }, 503, cors);
+  if (path === "/api/me/youtube/oauth/start" && request.method === "GET") {
+    if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+    const state = await newToken(), stateHash = await hashToken2(state, requirePepper(env)), now = Math.floor(Date.now() / 1000);
+    await env.DB.prepare("INSERT INTO artist_youtube_oauth_states (state_hash, user_id, created_at, expires_at, consumed_at) VALUES (?, ?, ?, ?, NULL)").bind(stateHash, session.user_id, now, now + 600).run();
+    const params = new URLSearchParams({ client_id: String(env.GOOGLE_CLIENT_ID), redirect_uri: redirectUri, response_type: "code", scope: "openid email https://www.googleapis.com/auth/youtube.readonly", access_type: "offline", prompt: "consent", include_granted_scopes: "true", state });
+    return json({ authorization_url: "https://accounts.google.com/o/oauth2/v2/auth?" + params.toString(), redirect_uri: redirectUri }, 200, cors);
+  }
+  if (path === "/api/me/youtube/oauth/status" && request.method === "GET") {
+    if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+    const row = await env.DB.prepare("SELECT google_email, channel_id, channel_title, status, created_at, updated_at FROM artist_youtube_oauth_connections WHERE user_id = ? LIMIT 1").bind(session.user_id).first();
+    return json({ connected: !!row && row.status === "connected", connection: row || null }, 200, cors);
+  }
+  if (path === "/api/me/youtube/oauth/disconnect" && request.method === "POST") {
+    if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+    await env.DB.prepare("UPDATE artist_youtube_oauth_connections SET status = 'revoked', refresh_token_ciphertext = '', updated_at = ? WHERE user_id = ?").bind(new Date().toISOString(), session.user_id).run();
+    return json({ ok: true }, 200, cors);
+  }
+  if (path === "/api/me/youtube/oauth/callback" && request.method === "GET") {
+    const code = url.searchParams.get("code") || "", state = url.searchParams.get("state") || "";
+    if (url.searchParams.get("error")) return new Response("YouTube channel connection was not authorized. Return to Artist Level Up and try again.", { status: 400 });
+    if (!code || !state) return new Response("Missing YouTube authorization code or state.", { status: 400 });
+    const stateHash = await hashToken2(state, requirePepper(env)), now = Math.floor(Date.now() / 1000);
+    const pending = await env.DB.prepare("SELECT state_hash, user_id FROM artist_youtube_oauth_states WHERE state_hash = ? AND expires_at > ? AND consumed_at IS NULL LIMIT 1").bind(stateHash, now).first();
+    if (!pending) return new Response("Artist YouTube connection link expired. Return to Artist Level Up and try again.", { status: 400 });
+    const consumed = await env.DB.prepare("UPDATE artist_youtube_oauth_states SET consumed_at = ? WHERE state_hash = ? AND consumed_at IS NULL").bind(now, stateHash).run();
+    if (!consumed.meta || consumed.meta.changes !== 1) return new Response("Artist YouTube connection link already used.", { status: 409 });
+    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ code, client_id: String(env.GOOGLE_CLIENT_ID), client_secret: String(env.GOOGLE_CLIENT_SECRET), redirect_uri: redirectUri, grant_type: "authorization_code" }) });
+    const tokenData = await tokenResponse.json().catch(() => ({}));
+    if (!tokenResponse.ok || !tokenData.refresh_token) return new Response("Google did not return a YouTube refresh token. Return to Artist Level Up and reconnect.", { status: 502 });
+    const channelResponse = await fetch("https://www.googleapis.com/youtube/v3/channels?part=id,snippet&mine=true", { headers: { Authorization: "Bearer " + tokenData.access_token } });
+    const channelData = await channelResponse.json().catch(() => ({})), channel = channelData.items && channelData.items[0];
+    if (!channelResponse.ok || !channel) return new Response("We could not verify a YouTube channel for this Google account. Make sure the channel exists, then reconnect.", { status: 502 });
+    const profileResponse = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", { headers: { Authorization: "Bearer " + tokenData.access_token } });
+    const profile = profileResponse.ok ? await profileResponse.json().catch(() => ({})) : {};
+    const encrypted = await youtubeOauthEncrypt(tokenData.refresh_token, env), timestamp = new Date().toISOString();
+    await env.DB.prepare("INSERT INTO artist_youtube_oauth_connections (user_id, google_email, channel_id, channel_title, refresh_token_ciphertext, scope, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'connected', ?, ?) ON CONFLICT(user_id) DO UPDATE SET google_email = excluded.google_email, channel_id = excluded.channel_id, channel_title = excluded.channel_title, refresh_token_ciphertext = excluded.refresh_token_ciphertext, scope = excluded.scope, status = 'connected', updated_at = excluded.updated_at").bind(pending.user_id, String(profile.email || ""), String(channel.id), String(channel.snippet?.title || ""), encrypted, String(tokenData.scope || ""), timestamp, timestamp).run();
+    return new Response(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>YouTube connected - Artist Level Up</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#101116;color:#fff;font:16px Arial,sans-serif;padding:20px;box-sizing:border-box}.panel{width:min(100%,440px);box-sizing:border-box;background:#1b1c23;border:1px solid #5e4c16;border-radius:18px;padding:28px;text-align:center}.mark{font-size:42px}.muted{color:#b8b8c2;line-height:1.6}.btn{display:block;margin-top:22px;padding:15px 18px;border-radius:12px;background:#ffd21c;color:#111;text-decoration:none;font-weight:800}</style></head>
+<body><main class="panel"><div class="mark">✓</div><h1>YouTube channel connected!</h1><p class="muted">Your YouTube channel is connected to your Artist Level Up account.</p><a class="btn" href="https://artistlevelup.com.ng/#promote">← Return to Artist Level Up Promotion</a></main></body></html>`, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+  }
+  return null;
+}
+
+async function youtubeOauthRoute(request, env, url, cors, session) {
+  const path = url.pathname, redirectUri = "https://artistlevelup.com.ng/api/admin/google-ads/oauth/callback";
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return json({ error: "GOOGLE_OAUTH_NOT_CONFIGURED" }, 503, cors);
+  if (path === "/api/admin/youtube/oauth/start" && request.method === "GET") {
+    if (!session || session.role !== "admin") return json({ error: "Admin access required" }, 403, cors);
+    const state = await newToken(), stateHash = await hashToken2(state, requirePepper(env)), now = Math.floor(Date.now() / 1000);
+    await env.DB.prepare("INSERT INTO youtube_oauth_states (state_hash, user_id, created_at, expires_at, consumed_at) VALUES (?, ?, ?, ?, NULL)").bind(stateHash, session.user_id, now, now + 600).run();
+    const params = new URLSearchParams({ client_id: String(env.GOOGLE_CLIENT_ID), redirect_uri: redirectUri, response_type: "code", scope: "openid email https://www.googleapis.com/auth/youtube.readonly", access_type: "offline", prompt: "consent", include_granted_scopes: "true", state });
+    return json({ authorization_url: "https://accounts.google.com/o/oauth2/v2/auth?" + params.toString(), redirect_uri: redirectUri }, 200, cors);
+  }
+  if (path === "/api/admin/youtube/oauth/status" && request.method === "GET") {
+    if (!session || session.role !== "admin") return json({ error: "Admin access required" }, 403, cors);
+    const row = await env.DB.prepare("SELECT google_email, channel_id, channel_title, scope, status, created_at, updated_at FROM youtube_oauth_connections WHERE connection_id = 'primary' LIMIT 1").first();
+    return json({ connected: !!row && row.status === "connected", connection: row || null, redirect_uri: redirectUri }, 200, cors);
+  }
+  if (path === "/api/admin/youtube/oauth/callback" && request.method === "GET") {
+    const code = url.searchParams.get("code") || "", state = url.searchParams.get("state") || "";
+    if (url.searchParams.get("error")) return new Response("YouTube channel connection was not authorized. Return to the Admin Control Room.", { status: 400 });
+    if (!code || !state) return new Response("Missing YouTube authorization code or state.", { status: 400 });
+    const stateHash = await hashToken2(state, requirePepper(env)), now = Math.floor(Date.now() / 1000);
+    const pending = await env.DB.prepare("SELECT state_hash, user_id FROM youtube_oauth_states WHERE state_hash = ? AND expires_at > ? AND consumed_at IS NULL LIMIT 1").bind(stateHash, now).first();
+    if (!pending) return new Response("YouTube connection link expired. Return to the Admin Control Room and try again.", { status: 400 });
+    const consumed = await env.DB.prepare("UPDATE youtube_oauth_states SET consumed_at = ? WHERE state_hash = ? AND consumed_at IS NULL").bind(now, stateHash).run();
+    if (!consumed.meta || consumed.meta.changes !== 1) return new Response("YouTube connection link already used.", { status: 409 });
+    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ code, client_id: String(env.GOOGLE_CLIENT_ID), client_secret: String(env.GOOGLE_CLIENT_SECRET), redirect_uri: redirectUri, grant_type: "authorization_code" }) });
+    const tokenData = await tokenResponse.json().catch(() => ({}));
+    if (!tokenResponse.ok || !tokenData.refresh_token) return new Response("Google did not return a YouTube refresh token. Reconnect and approve access when prompted.", { status: 502 });
+    const channelResponse = await fetch("https://www.googleapis.com/youtube/v3/channels?part=id,snippet&mine=true", { headers: { Authorization: "Bearer " + tokenData.access_token } });
+    const channelData = await channelResponse.json().catch(() => ({})), channel = channelData.items && channelData.items[0];
+    if (!channelResponse.ok) {
+      const apiError = channelData.error || {}, apiDetail = Array.isArray(apiError.errors) ? apiError.errors[0] : null;
+      const diagnostic = String(apiDetail?.reason || apiError.status || "YOUTUBE_API_ERROR") + ": " + String(apiError.message || "YouTube Data API request failed");
+      return new Response("YouTube verification failed (HTTP " + channelResponse.status + "): " + diagnostic, { status: 502, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+    }
+    if (!channel) return new Response("YouTube API responded successfully but returned no channel for this Google account (items: " + (Array.isArray(channelData.items) ? channelData.items.length : 0) + "). Check that the channel is created under this account, then reconnect.", { status: 502, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+    const profileResponse = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", { headers: { Authorization: "Bearer " + tokenData.access_token } });
+    const profile = profileResponse.ok ? await profileResponse.json().catch(() => ({})) : {};
+    const encrypted = await youtubeOauthEncrypt(tokenData.refresh_token, env), timestamp = new Date().toISOString();
+    await env.DB.prepare("INSERT INTO youtube_oauth_connections (connection_id, connected_by_user_id, google_email, channel_id, channel_title, refresh_token_ciphertext, scope, status, created_at, updated_at) VALUES ('primary', ?, ?, ?, ?, ?, ?, 'connected', ?, ?) ON CONFLICT(connection_id) DO UPDATE SET connected_by_user_id = excluded.connected_by_user_id, google_email = excluded.google_email, channel_id = excluded.channel_id, channel_title = excluded.channel_title, refresh_token_ciphertext = excluded.refresh_token_ciphertext, scope = excluded.scope, status = 'connected', updated_at = excluded.updated_at").bind(pending.user_id, String(profile.email || ""), String(channel.id), String(channel.snippet?.title || ""), encrypted, String(tokenData.scope || ""), timestamp, timestamp).run();
+    return new Response("YouTube channel connected and verified successfully. Return to the Artist Level Up Admin Control Room.", { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+  }
+  return null;
+}
+
+
+async function verifyGoogleLoginIdToken(idToken, env) {
+ const parts=String(idToken||"").split("."); if(parts.length!==3)return null;
+ let header,claims; try{header=JSON.parse(new TextDecoder().decode(decode(parts[0])));claims=JSON.parse(new TextDecoder().decode(decode(parts[1])))}catch{return null}
+ const now=Math.floor(Date.now()/1000),aud=claims.aud;
+ const audOk=Array.isArray(aud)?aud.includes(String(env.GOOGLE_CLIENT_ID)):aud===String(env.GOOGLE_CLIENT_ID);
+ if(header.alg!=="RS256"||!header.kid||!audOk||(Array.isArray(aud)&&claims.azp!==String(env.GOOGLE_CLIENT_ID))||
+ !["accounts.google.com","https://accounts.google.com"].includes(claims.iss)||!Number.isFinite(Number(claims.exp))||
+ Number(claims.exp)<=now||Number(claims.iat||0)>now+60||Number(claims.iat||0)<now-3600||typeof claims.nonce!=="string"||
+ !(claims.email_verified===true||claims.email_verified==="true")||!validEmail(String(claims.email||""))||!String(claims.sub||""))return null;
+ const response=await fetch("https://www.googleapis.com/oauth2/v3/certs");if(!response.ok)return null;
+ const certs=await response.json(),jwk=(certs.keys||[]).find(x=>x.kid===header.kid&&x.kty==="RSA"&&x.use==="sig");if(!jwk)return null;
+ try{const key=await crypto.subtle.importKey("jwk",jwk,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["verify"]);
+ const ok=await crypto.subtle.verify({name:"RSASSA-PKCS1-v1_5"},key,decode(parts[2]),new TextEncoder().encode(parts[0]+"."+parts[1]));return ok?claims:null}catch{return null}
+}
+async function googleLoginRoute(request,env,url,cors){
+ const callback="/api/auth/google/callback",redirectUri="https://artistlevelup.com.ng"+callback;
+ if(!env.GOOGLE_CLIENT_ID||!env.GOOGLE_CLIENT_SECRET)return json({error:"GOOGLE_OAUTH_NOT_CONFIGURED"},503,cors);
+ if(url.pathname==="/auth/google/start"&&request.method==="GET"){
+  const native=url.searchParams.get("platform")==="android",codeChallenge=url.searchParams.get("code_challenge")||"";
+  if(native&&!/^[A-Za-z0-9_-]{43,128}$/.test(codeChallenge))return json({error:"INVALID_ANDROID_AUTH_CHALLENGE"},400,cors);
+  const state=await newToken(),nonce=await newToken(),now=Math.floor(Date.now()/1000),pepper=requirePepper(env);
+  const stateHash=await hashToken2(state,pepper),nonceHash=await hashToken2(nonce,pepper);
+  await env.DB.prepare("DELETE FROM google_login_oauth_states WHERE expires_at < ? OR (consumed_at IS NOT NULL AND created_at < ?)").bind(now-600,now-86400).run();
+  await env.DB.prepare("INSERT INTO google_login_oauth_states (state_hash,nonce_hash,created_at,expires_at,consumed_at,client_type,code_challenge) VALUES (?,?,?,?,NULL,?,?)").bind(stateHash,nonceHash,now,now+600,native?"android":"web",native?codeChallenge:null).run();
+  const params=new URLSearchParams({client_id:String(env.GOOGLE_CLIENT_ID),redirect_uri:redirectUri,response_type:"code",scope:"openid email profile",state,nonce,prompt:"select_account"});
+  return json({authorization_url:"https://accounts.google.com/o/oauth2/v2/auth?"+params.toString(),redirect_uri:redirectUri},200,cors);
+ }
+ if(url.pathname==="/api/auth/google/exchange"&&request.method==="POST"){
+  const body=await request.json().catch(()=>null),appCode=typeof body?.code==="string"?body.code:"",verifier=typeof body?.verifier==="string"?body.verifier:"";
+  if(appCode.length<40||appCode.length>128||!/^[A-Za-z0-9_-]{43,128}$/.test(verifier))return json({error:"INVALID_OR_EXPIRED_GOOGLE_CODE"},400,cors);
+  const now=Math.floor(Date.now()/1000),pepper=requirePepper(env),tokenHash=await hashToken2(appCode,pepper);
+  const row=await env.DB.prepare("SELECT user_id,code_challenge,email_normalized,display_name FROM google_login_app_codes WHERE token_hash=? AND consumed_at IS NULL AND expires_at>? LIMIT 1").bind(tokenHash,now).first();
+  if(!row)return json({error:"INVALID_OR_EXPIRED_GOOGLE_CODE"},400,cors);
+  const actualChallenge=encode(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier))));
+  if(actualChallenge!==row.code_challenge)return json({error:"INVALID_OR_EXPIRED_GOOGLE_CODE"},400,cors);
+  const consumed=await env.DB.prepare("UPDATE google_login_app_codes SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL AND expires_at>?").bind(now,tokenHash,now).run();
+  if(!consumed?.meta?.changes)return json({error:"GOOGLE_CODE_ALREADY_USED"},400,cors);
+  const session=await createUserSession(env,row.user_id);
+  return json({...session,email:row.email_normalized,name:row.display_name||""},200,cors);
+}
+if(url.pathname!==callback||request.method!=="GET")return null;
+ const fail=code=>new Response(null,{status:302,headers:{Location:"https://artistlevelup.com.ng/?google_error="+encodeURIComponent(code),"Cache-Control":"no-store"}});
+ if(url.searchParams.get("error"))return fail("access_denied");
+ const code=url.searchParams.get("code")||"",state=url.searchParams.get("state")||"";if(!code||!state)return fail("missing_code_or_state");
+ const now=Math.floor(Date.now()/1000),pepper=requirePepper(env),stateHash=await hashToken2(state,pepper);
+ const pending=await env.DB.prepare("SELECT state_hash,nonce_hash,client_type,code_challenge FROM google_login_oauth_states WHERE state_hash=? AND expires_at>? AND consumed_at IS NULL LIMIT 1").bind(stateHash,now).first();
+ if(!pending)return fail("invalid_or_expired_state");
+ const tokenResponse=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:String(env.GOOGLE_CLIENT_ID),client_secret:String(env.GOOGLE_CLIENT_SECRET),redirect_uri:redirectUri,grant_type:"authorization_code"})});
+ if(!tokenResponse.ok)return fail("token_exchange_failed");
+ const tokenData=await tokenResponse.json(),claims=await verifyGoogleLoginIdToken(tokenData.id_token,env);
+ if(!claims||await hashToken2(claims.nonce,pepper)!==pending.nonce_hash)return fail("google_identity_not_verified");
+ const consumed=await env.DB.prepare("UPDATE google_login_oauth_states SET consumed_at=? WHERE state_hash=? AND consumed_at IS NULL AND expires_at>?").bind(now,stateHash,now).run();
+ if(!consumed?.meta?.changes)return fail("state_already_used");
+ let email=String(claims.email).trim().toLowerCase();const sub=String(claims.sub);
+ const identity=await env.DB.prepare("SELECT user_id,email_normalized FROM google_login_identities WHERE google_sub=? LIMIT 1").bind(sub).first();
+ let userId=identity?.user_id||"";
+ if(userId){
+  email=String(identity.email_normalized||email).toLowerCase();
+  const active=await env.DB.prepare("SELECT user_id FROM app_users WHERE user_id=? AND status='active' AND is_anonymous=0 LIMIT 1").bind(userId).first();
+  if(!active)return fail("account_unavailable");
+ }else{
+  const existing=await env.DB.prepare("SELECT c.user_id,u.status,u.is_anonymous FROM app_credentials c JOIN app_users u ON u.user_id=c.user_id WHERE c.email_normalized=? LIMIT 1").bind(email).first();
+  if(existing){
+   if(existing.status!=="active"||existing.is_anonymous!==0)return fail("account_unavailable");
+   userId=existing.user_id;
+   await env.DB.prepare("UPDATE app_credentials SET email_verified_at=COALESCE(email_verified_at,?) WHERE user_id=?").bind(now,userId).run();
+  }else{
+   userId=crypto.randomUUID();const salt=crypto.getRandomValues(new Uint8Array(16)),randomPassword=encode(crypto.getRandomValues(new Uint8Array(48)));
+   const passwordHash=await derivePassword(randomPassword,salt);
+   await env.DB.batch([
+    env.DB.prepare("INSERT INTO app_users (user_id,is_anonymous,status,created_at,updated_at) VALUES (?,0,'active',?,?)").bind(userId,now,now),
+    env.DB.prepare("INSERT INTO app_credentials (user_id,email_normalized,password_hash,password_salt,password_iterations,email_verified_at,password_changed_at) VALUES (?,?,?,?,?,?,?)").bind(userId,email,passwordHash,encode(salt),PASSWORD_ITERATIONS,now,now)
+   ]);
+  }
+  await env.DB.prepare("INSERT INTO google_login_identities (google_sub,user_id,email_normalized,created_at) VALUES (?,?,?,?)").bind(sub,userId,email,now).run();
+ }
+ if(pending.client_type==="android"){
+  const appCode=await newToken(),appCodeHash=await hashToken2(appCode,pepper);
+  await env.DB.prepare("INSERT INTO google_login_app_codes (token_hash,user_id,code_challenge,email_normalized,display_name,created_at,expires_at,consumed_at) VALUES (?,?,?,?,?,?,?,NULL)").bind(appCodeHash,userId,pending.code_challenge,email,String(claims.name||""),now,now+90).run();
+  const callbackUrl="artistlevelup://auth/callback?code="+encodeURIComponent(appCode)+"&google_email="+encodeURIComponent(email)+"&google_name="+encodeURIComponent(String(claims.name||""));
+  return new Response(null,{status:302,headers:{Location:callbackUrl,"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
+ }
+ const session=await createUserSession(env,userId);
+ return new Response(null,{status:302,headers:{Location:"https://artistlevelup.com.ng/#google_session="+encodeURIComponent(session.token)+"&google_email="+encodeURIComponent(email)+"&google_name="+encodeURIComponent(String(claims.name||"")),"Cache-Control":"no-store"}});
+}
+
 var worker_default = {
   async fetch(request, env) {
     const cors = corsHeaders(request, env);
@@ -2271,6 +3347,58 @@ var worker_default = {
       return json({ error: "Authentication service is not configured" }, 503, cors);
     }
     try {
+      if (url.pathname === "/auth/google/start" || url.pathname === "/api/auth/google/callback" || url.pathname === "/api/auth/google/exchange") {
+        const result = await googleLoginRoute(request, env, url, cors);
+        if (result) return result;
+      }
+      if (url.pathname === "/api/me/youtube/oauth/callback" && request.method === "GET") {
+        const result = await artistYoutubeOauthRoute(request, env, url, cors, null);
+        if (result) return result;
+      }
+      if (url.pathname === "/api/admin/youtube/oauth/callback" && request.method === "GET") {
+        const result = await youtubeOauthRoute(request, env, url, cors, null);
+        if (result) return result;
+      }
+      if (url.pathname === "/api/admin/google-ads/oauth/callback" && request.method === "GET") {
+        const callbackState = url.searchParams.get("state") || "";
+        if (callbackState) {
+          const callbackHash = await hashToken2(callbackState, requirePepper(env));
+          const artistYoutubePending = await env.DB.prepare("SELECT state_hash FROM artist_youtube_oauth_states WHERE state_hash = ? AND expires_at > ? AND consumed_at IS NULL LIMIT 1").bind(callbackHash, Math.floor(Date.now() / 1000)).first();
+          if (artistYoutubePending) {
+            const artistYoutubeCallbackUrl = new URL(url.toString());
+            artistYoutubeCallbackUrl.pathname = "/api/me/youtube/oauth/callback";
+            const artistYoutubeResult = await artistYoutubeOauthRoute(request, env, artistYoutubeCallbackUrl, cors, null);
+            if (artistYoutubeResult) return artistYoutubeResult;
+          }
+          const youtubePending = await env.DB.prepare("SELECT state_hash FROM youtube_oauth_states WHERE state_hash = ? AND expires_at > ? AND consumed_at IS NULL LIMIT 1").bind(callbackHash, Math.floor(Date.now() / 1000)).first();
+          if (youtubePending) {
+            const youtubeCallbackUrl = new URL(url.toString());
+            youtubeCallbackUrl.pathname = "/api/admin/youtube/oauth/callback";
+            const youtubeResult = await youtubeOauthRoute(request, env, youtubeCallbackUrl, cors, null);
+            if (youtubeResult) return youtubeResult;
+          }
+        }
+        const result = await googleAdsOauthRoute(request, env, url, cors, null);
+        if (result) return result;
+      }
+      if (url.pathname === "/api/me/youtube/oauth/start" || url.pathname === "/api/me/youtube/oauth/status" || url.pathname === "/api/me/youtube/oauth/disconnect") {
+        const session = await validateSession(request, env);
+        if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+        const result = await artistYoutubeOauthRoute(request, env, url, cors, session);
+        if (result) return result;
+      }
+      if (url.pathname === "/api/admin/youtube/oauth/start" || url.pathname === "/api/admin/youtube/oauth/status") {
+        const session = await validateSession(request, env);
+        if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+        const result = await youtubeOauthRoute(request, env, url, cors, session);
+        if (result) return result;
+      }
+      if (url.pathname === "/api/admin/google-ads/oauth/start" || url.pathname === "/api/admin/google-ads/oauth/status" || url.pathname === "/api/admin/google-ads/accounts" || url.pathname === "/api/admin/google-ads/customer-profile") {
+        const session = await validateSession(request, env);
+        if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+        const result = await googleAdsOauthRoute(request, env, url, cors, session);
+        if (result) return result;
+      }
       if (url.pathname === "/auth/register" && request.method === "POST") {
         return await registerPasswordAccount(request, env, cors);
       }
@@ -2340,6 +3468,18 @@ var worker_default = {
         if (result)
           return result;
       }
+      if (url.pathname === "/api/admin/marketplace/migrate-private-masters") {
+        try {
+          const session = await validateSession(request, env);
+          if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+          if (session.role !== "admin") return json({ error: "Admin access required" }, 403, cors);
+          return await adminMigrateMarketplacePrivateMastersRoute(request, env, session);
+        } catch (error) {
+          console.error("V101_MARKETPLACE_PRIVATE_MIGRATION_ROUTE_ERROR", error);
+          const detail = String(error?.message || "Unknown migration error").replace(/[\r\n]+/g, " ").slice(0, 180);
+          return json({ error: "Private master migration failed: " + detail }, 500, cors);
+        }
+      }
       if (url.pathname === "/api/admin/marketplace/beats" || /^\/api\/admin\/marketplace\/beats\/[0-9a-f-]{36}$/i.test(url.pathname)) {
         const session = await validateSession(request, env);
         if (!session)
@@ -2395,6 +3535,25 @@ var worker_default = {
           return json({ error: "Invalid or expired session" }, 401, cors);
         return await courseCheckoutRoute(request, env, session.user_id);
       }
+      if (url.pathname === "/api/public/advertising/feed" && request.method === "GET") return await publicAdFeedRoute(request,env);
+      if (url.pathname === "/api/public/advertising/event" && request.method === "POST") return await adCampaignEventRoute(request,env);
+      if (url.pathname === "/api/me/advertising/report") {
+        const session=await validateSession(request,env);
+        if(!session) return json({error:"Invalid or expired session"},401,cors);
+        return await adCampaignReportRoute(request,env,session.user_id);
+      }
+      if (url.pathname === "/api/me/advertising/campaigns" || url.pathname === "/api/me/advertising/checkout" || url.pathname === "/api/me/advertising/verify") {
+        const session = await validateSession(request, env);
+        if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+        if (url.pathname.endsWith("/checkout")) return await adCampaignCheckoutRoute(request, env, session.user_id);
+        if (url.pathname.endsWith("/verify")) return await adCampaignVerifyRoute(request, env, session.user_id);
+        return await adCampaignsRoute(request, env, session.user_id);
+      }
+      if (url.pathname === "/api/admin/advertising/campaigns" || /^\/api\/admin\/advertising\/campaigns\/[0-9a-f-]{36}\/review$/i.test(url.pathname)) {
+        const session = await validateSession(request, env);
+        if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+        return await adminAdCampaignsRoute(request, env, session, url);
+      }
       if (url.pathname === "/api/me/artist-pro/checkout" || url.pathname === "/api/me/artist-pro/verify" || url.pathname === "/api/me/artist-pro/status") {
         const session = await validateSession(request, env);
         if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
@@ -2407,6 +3566,31 @@ var worker_default = {
         if (!session)
           return json({ error: "Invalid or expired session" }, 401, cors);
         return await courseAccessRoute(request, env, session.user_id);
+      }
+      if (url.pathname === "/api/me/marketplace/payout/banks") {
+        const session = await validateSession(request, env);
+        if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+        return await marketplacePayoutBanksRoute(request, env);
+      }
+      if (url.pathname === "/api/me/marketplace/payout/resolve") {
+        const session = await validateSession(request, env);
+        if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+        return await marketplacePayoutResolveRoute(request, env);
+      }
+      if (url.pathname === "/api/me/marketplace/payout/connect") {
+        const session = await validateSession(request, env);
+        if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+        return await marketplacePayoutConnectRoute(request, env, session.user_id);
+      }
+      if (url.pathname === "/api/me/marketplace/payout") {
+        const session = await validateSession(request, env);
+        if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+        return await marketplacePayoutStatusRoute(request, env, session.user_id);
+      }
+      if (url.pathname === "/api/me/marketplace/verify") {
+        const session = await validateSession(request, env);
+        if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+        return await marketplaceVerifyRoute(request, env, session.user_id);
       }
       if (url.pathname === "/api/me/marketplace/checkout") {
         const session = await validateSession(request, env);
@@ -2446,6 +3630,7 @@ var worker_default = {
           return result;
         return json({ error: "Method not allowed" }, 405, cors);
       }
+      if (url.pathname === "/api/community/posts") { const session=await validateSession(request,env); if(!session)return json({error:"Invalid or expired session"},401,cors); return await communityPostsRoute(request,env,session.user_id); }
       if (url.pathname === "/api/me/media/upload") {
         const session = await validateSession(request, env);
         if (!session)
@@ -2482,6 +3667,38 @@ var worker_default = {
           return json({ error: "Invalid or expired session" }, 401, cors);
         return await musicDistributionRoute(request, env, session, url, false);
       }
+      if (url.pathname === "/api/admin/campaign-deliveries" || url.pathname.startsWith("/api/admin/campaign-deliveries/")) {
+        const session = await validateSession(request, env);
+        if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+        return await adminCampaignDeliveriesRoute(request, env, session, url);
+      }
+      if (url.pathname === "/api/admin/paystack/test/initialize" || url.pathname === "/api/admin/paystack/test/verify") {
+        const session = await validateSession(request, env);
+        if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+        if (session.role !== "admin") return json({ error: "Admin access required" }, 403, cors);
+        if (!env.PAYSTACK_TEST_SECRET_KEY) return json({ error: "Paystack test secret is not configured" }, 503, cors);
+        if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, cors);
+        if (url.pathname.endsWith("/initialize")) {
+          if (!session.email_normalized) return json({ error: "Admin account email is unavailable" }, 400, cors);
+          const reference = "ALU-TEST-" + crypto.randomUUID();
+          const callback = String(env.APP_PUBLIC_URL || "https://artistlevelup.com.ng") + "/admin-control/?alu_paystack_test=1";
+          const response = await fetch("https://api.paystack.co/transaction/initialize", { method: "POST", headers: { Authorization: "Bearer " + env.PAYSTACK_TEST_SECRET_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email: session.email_normalized, amount: 10000, currency: "NGN", reference, callback_url: callback, metadata: { purpose: "alu_admin_paystack_test", test_only: true } }) });
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok || payload.status !== true || !payload.data?.authorization_url) return json({ error: payload.message || "Paystack test checkout could not be initialized" }, 502, cors);
+          return json({ ok: true, test_only: true, amount_ngn: 100, reference, authorization_url: payload.data.authorization_url }, 200, cors);
+        }
+        const body = await readJson(request);
+        const reference = cleanText(body?.reference, 160, true);
+        if (!reference || !reference.startsWith("ALU-TEST-")) return json({ error: "A valid ALU test reference is required" }, 400, cors);
+        const response = await fetch("https://api.paystack.co/transaction/verify/" + encodeURIComponent(reference), { headers: { Authorization: "Bearer " + env.PAYSTACK_TEST_SECRET_KEY } });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || payload.status !== true) return json({ error: payload.message || "Paystack test verification failed" }, 502, cors);
+        const verified = payload.data || {};
+        if (verified.reference !== reference || verified.status !== "success" || Number(verified.amount) !== 10000 || verified.currency !== "NGN") {
+          return json({ ok: false, test_only: true, reference, status: verified.status || "unknown", amount_kobo: Number(verified.amount || 0), currency: verified.currency || null, error: "Sandbox payment must be successful, exactly NGN 100.00, and match the requested reference." }, 409, cors);
+        }
+        return json({ ok: true, test_only: true, reference, status: verified.status, amount_kobo: Number(verified.amount), currency: verified.currency }, 200, cors);
+      }
       if (url.pathname === "/api/admin/distribution") {
         const session = await validateSession(request, env);
         if (!session)
@@ -2489,6 +3706,11 @@ var worker_default = {
         if (session.role !== "admin")
           return json({ error: "Admin access required" }, 403, cors);
         return await musicDistributionRoute(request, env, session, url, true);
+      }
+      if (url.pathname === "/api/me/campaigns/checkout" || url.pathname === "/api/me/campaigns/verify") {
+        const session = await validateSession(request, env);
+        if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+        return url.pathname.endsWith("/checkout") ? await campaignCheckoutRoute(request, env, session.user_id) : await campaignVerifyRoute(request, env, session.user_id);
       }
       if (url.pathname === "/api/me/promotions") {
         const session = await validateSession(request, env);
@@ -2503,6 +3725,24 @@ var worker_default = {
         const result = await publicVideosRoute(request, env, url);
         if (result)
           return result;
+      }
+      if (url.pathname === "/api/admin/streaming/revenue") {
+        const session = await validateSession(request, env);
+        if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+        return await adminStreamingRevenueRoute(request, env, session);
+      }
+      if (url.pathname === "/api/admin/streaming/royalties/close") {
+        const session = await validateSession(request, env);
+        if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+        return await adminCloseStreamingRoyaltiesRoute(request, env, session);
+      }
+      if (url.pathname === "/api/me/streaming/royalties") {
+        const session = await validateSession(request, env);
+        if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+        return await memberStreamingRoyaltiesRoute(request, env, session.user_id);
+      }
+      if (url.pathname === "/api/public/streams/start" || url.pathname === "/api/public/streams/heartbeat" || url.pathname === "/api/public/streams/complete") {
+        return await streamingListenRoute(request, env, url);
       }
       if (url.pathname.startsWith("/api/public/songs")) {
         const result = await publicSongsRoute(request, env, url);

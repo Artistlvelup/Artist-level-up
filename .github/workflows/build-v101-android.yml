@@ -8,6 +8,7 @@ on:
       - android-v101-rebuild-2026-12-03
       - fix-v101-member-gate-js-syntax-2026-12-03
       - fix-v101-home-logo-registration-google-auth-2026-12-03
+      - fix-v101-google-login-native-return-2026-12-03
     paths:
       - "android-wrapper/**"
       - "index.html"
@@ -29,6 +30,9 @@ jobs:
       - name: Validate V101 JavaScript and navigation targets
         run: node scripts/validate-v101.mjs
 
+      - name: Validate live V101 Worker JavaScript syntax
+        run: node --input-type=module --check < ../worker/worker.v101.snapshot.js
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -48,6 +52,9 @@ jobs:
 
       - name: Sync Android project
         run: npx cap sync android
+
+      - name: Register Google sign-in app callback
+        run: node scripts/patch-android-manifest.mjs
 
       - name: Build debug APK
         run: |

@@ -23,25 +23,33 @@ jobs:
       - name: Checkout migration branch
         uses: actions/checkout@v4
 
-      - name: Validate SQLite migration syntax
+      - name: Validate native Google handoff migration
         shell: bash
         run: |
           python - <<'PY'
           import sqlite3
           from pathlib import Path
-          sql = Path("migrations/d1/0001_initial_schema.sql").read_text()
           db = sqlite3.connect(":memory:")
           db.execute("PRAGMA foreign_keys = ON")
-          db.executescript(sql)
-          violations = db.execute("PRAGMA foreign_key_check").fetchall()
-          tables = db.execute(
-              "SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-          ).fetchone()[0]
-          if violations:
-              raise SystemExit(f"Foreign-key violations: {violations}")
-          if tables != 27:
-              raise SystemExit(f"Expected 27 tables, found {tables}")
-          print(f"Validated {tables} tables; no foreign-key violations.")
+          db.executescript("""
+          CREATE TABLE app_users (user_id TEXT PRIMARY KEY);
+          CREATE TABLE google_login_oauth_states (
+            state_hash TEXT PRIMARY KEY NOT NULL,
+            nonce_hash TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            expires_at INTEGER NOT NULL,
+            consumed_at INTEGER
+          );
+          """)
+          db.executescript(Path("migrations/d1/0005_google_login_native_handoff.sql").read_text())
+          columns = {row[1] for row in db.execute("PRAGMA table_info(google_login_oauth_states)")}
+          required = {"client_type", "code_challenge"}
+          if not required.issubset(columns):
+              raise SystemExit("Google OAuth state columns are missing")
+          tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+          if "google_login_app_codes" not in tables:
+              raise SystemExit("Google app-code table was not created")
+          print("Native Google handoff migration validated.")
           PY
 
   apply:
@@ -57,4 +65,4 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: d1 migrations apply artist_level_up_v101 --remote
+          command: d1 migrations apply artist_level_up_v101 --directory migrations/d1 --remote

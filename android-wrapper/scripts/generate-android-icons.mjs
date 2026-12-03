@@ -4,7 +4,7 @@ import sharp from "sharp";
 
 const root = path.resolve("android");
 const res = path.join(root, "app/src/main/res");
-const approvedLogo = path.resolve("../icons/artist-level-up-logo.jpg");
+const approvedLogo = path.resolve("../icons/artist-level-up.svg");
 await fs.access(path.join(root, "app/src/main/AndroidManifest.xml"));
 await fs.access(approvedLogo);
 

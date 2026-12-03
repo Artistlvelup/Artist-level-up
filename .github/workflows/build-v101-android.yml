@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - main
       - android-v101-rebuild-2026-12-03
     paths:
       - "android-wrapper/**"

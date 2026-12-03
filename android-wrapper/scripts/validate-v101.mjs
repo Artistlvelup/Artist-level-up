@@ -9,7 +9,7 @@ for (let i = 0; i < scriptTags.length; i++) {
   const [, attributes, source] = scriptTags[i];
   if (/application\/ld\+json/i.test(attributes)) continue;
   try {
-    new vm.Script(source, { filename: \`index.html:inline-script-\${i + 1}\` });
+    new vm.Script(source, { filename: 'index.html:inline-script-' + (i + 1) });
   } catch (error) {
     failures.push(error.stack || String(error));
   }
@@ -32,4 +32,4 @@ if (missing.length) {
   process.exit(1);
 }
 
-console.log(\`Validated \${scriptTags.length} inline script blocks and \${new Set(targets).size} navigation targets.\`);
+console.log('Validated ' + scriptTags.length + ' inline script blocks and ' + new Set(targets).size + ' navigation targets.');

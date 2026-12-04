@@ -8535,11 +8535,32 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
 <script id="aluCustomerInstallPromptV101">
 (function(){
  'use strict';
- var deferredPrompt=null, card=null, help=null, installButton=null, closeButton=null;
+ var deferredPrompt=null, card=null, help=null, installButton=null;
+ var DISMISSED_KEY='aluInstallPromptDismissedV101';
+ var INSTALLED_KEY='aluInstalledV101';
  var isStandalone=window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone===true;
+ function readFlag(key){try{return localStorage.getItem(key)==='1'}catch(e){return false}}
+ function writeFlag(key){try{localStorage.setItem(key,'1')}catch(e){}}
+ function removeCard(){if(card){card.remove();card=null}help=null;installButton=null}
+ async function isAppInstalled(){
+  if(isStandalone || readFlag(INSTALLED_KEY)) return true;
+  if(typeof navigator.getInstalledRelatedApps==='function'){
+   try{
+    var apps=await navigator.getInstalledRelatedApps();
+    if(Array.isArray(apps) && apps.some(function(app){
+     return app && app.platform==='webapp' &&
+      (String(app.url||'').includes('/manifest.webmanifest') || app.id===new URL('/',location.origin).href);
+    })){
+     writeFlag(INSTALLED_KEY);
+     return true;
+    }
+   }catch(e){}
+  }
+  return false;
+ }
  if(isStandalone) return;
  function makeCard(){
-  if(card || !document.body) return;
+  if(card || !document.body || readFlag(DISMISSED_KEY)) return;
   card=document.createElement('section');
   card.id='aluInstallPromptV101';
   card.setAttribute('role','region');
@@ -8549,40 +8570,43 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
   document.body.appendChild(card);
   help=card.querySelector('#aluInstallHelpV101');
   installButton=card.querySelector('#aluInstallActionV101');
-  closeButton=card.querySelector('#aluInstallCloseV101');
-  closeButton.addEventListener('click',function(){card.remove();card=null});
+  card.querySelector('#aluInstallCloseV101').addEventListener('click',function(){
+   writeFlag(DISMISSED_KEY);
+   removeCard();
+  });
   installButton.addEventListener('click',async function(){
-   if(deferredPrompt){
-    installButton.disabled=true;
-    try{
-     deferredPrompt.prompt();
-     var choice=await deferredPrompt.userChoice;
-     deferredPrompt=null;
-     if(choice && choice.outcome==='accepted'){card.remove();card=null;return}
-     installButton.disabled=false;
-     help.textContent='You can install it later from Chrome’s menu.';
-    }catch(e){installButton.disabled=false;help.textContent='Open Chrome’s ⋮ menu and choose Install app.'}
-   }else{
-    help.textContent=/iphone|ipad|ipod/i.test(navigator.userAgent)?'In Safari, tap Share, then Add to Home Screen.':'In Chrome, tap ⋮ at the top-right, then choose Install app.';
-    installButton.textContent='Got it';
-    installButton.onclick=function(){card.remove();card=null};
+   if(!deferredPrompt) return;
+   var promptEvent=deferredPrompt;
+   deferredPrompt=null;
+   installButton.disabled=true;
+   try{
+    await promptEvent.prompt();
+    var choice=await promptEvent.userChoice;
+    if(choice && choice.outcome==='accepted') writeFlag(INSTALLED_KEY);
+    else writeFlag(DISMISSED_KEY);
+    removeCard();
+   }catch(e){
+    writeFlag(DISMISSED_KEY);
+    removeCard();
    }
   });
  }
- window.addEventListener('beforeinstallprompt',function(event){
+ window.addEventListener('beforeinstallprompt',async function(event){
   event.preventDefault();
   deferredPrompt=event;
+  if(readFlag(DISMISSED_KEY)) return;
+  if(await isAppInstalled()){
+   writeFlag(INSTALLED_KEY);
+   deferredPrompt=null;
+   return;
+  }
   makeCard();
-  if(help) help.textContent='Install the app directly from Chrome.';
-  if(installButton){installButton.textContent='Install app';installButton.onclick=null}
  });
- window.addEventListener('appinstalled',function(){if(card){card.remove();card=null}deferredPrompt=null});
- window.addEventListener('load',function(){
-  window.setTimeout(function(){
-   if(card) return;
-   var mobile=/android|iphone|ipad|ipod/i.test(navigator.userAgent);
-   if(mobile) makeCard();
-  },2200);
+ window.addEventListener('appinstalled',function(){
+  writeFlag(INSTALLED_KEY);
+  writeFlag(DISMISSED_KEY);
+  deferredPrompt=null;
+  removeCard();
  });
 })();
 </script>

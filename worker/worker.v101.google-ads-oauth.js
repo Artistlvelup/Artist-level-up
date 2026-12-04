@@ -4014,3 +4014,4 @@ export {
   worker_default as default
 };
 //# sourceMappingURL=worker.js.map
+// V101: deploy push self-test endpoint through the preserved-binding Wrangler workflow.

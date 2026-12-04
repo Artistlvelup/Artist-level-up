@@ -1,4 +1,5 @@
 'use strict';
+// V101 push service worker — served from the Cloudflare Pages dist root.
 self.addEventListener('push', event => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; }

@@ -910,6 +910,7 @@ async function campaignVerifyRoute(request,env,userId) {
     env.DB.prepare("UPDATE promotion_orders SET status='paid',paid_at=COALESCE(paid_at,?) WHERE id=? AND status='pending'").bind(paidAt,order.id),
     env.DB.prepare("UPDATE promotion_deliveries SET status='queued',updated_at=? WHERE order_id=? AND status='awaiting_payment'").bind(paidAt,order.id)
   ]);
+  await sendPushToUser(env,userId,{title:"Promotion payment confirmed",body:"Your promotion payment is confirmed and delivery has been queued.",url:"/#promotions"});
   return json({ok:true,paid:true,order_id:order.id,delivery_status:"queued"},200,cors);
 }
 
@@ -1437,6 +1438,7 @@ async function artistProVerifyRoute(request,env,userId) {
   const expected=meta.plan==="Yearly"?2500000:meta.plan==="Monthly"?250000:0;
   if(!v.ok||result.status!==true||result.data?.status!=="success"||Number(result.data?.amount)!==expected||String(result.data?.currency)!=="NGN"||Number(payment.amount_ngn)*100!==expected||payment.currency!=="NGN") return json({error:"Paystack has not confirmed this Artist Pro payment yet."},409,cors);
   const sub=await activateArtistProSubscription(env,payment,reference,new Date().toISOString());
+  await sendPushToUser(env,userId,{title:"Artist Pro activated",body:"Your Artist Pro subscription is now active.",url:"/#pro"});
   return json({ok:true,paid:true,subscription:sub},200,cors);
 }
 __name(artistProVerifyRoute, "artistProVerifyRoute");
@@ -2105,6 +2107,7 @@ async function marketplaceVerifyRoute(request, env, userId) {
    env.DB.prepare("UPDATE marketplace_orders SET status = 'paid', paid_at = COALESCE(paid_at, ?) WHERE id = ? AND buyer_user_id = ? AND paystack_reference = ?").bind(paidAt, order.id, userId, reference),
    env.DB.prepare("UPDATE marketplace_beats SET status = 'sold_out' WHERE id = (SELECT beat_id FROM marketplace_orders WHERE id = ? AND buyer_user_id = ? AND paystack_reference = ? AND status = 'paid')").bind(order.id, userId, reference)
   ]);
+  await sendPushToUser(env,userId,{title:"Beat purchase confirmed",body:"Your beat purchase is confirmed. Your download is ready in My Purchases.",url:"/#marketplace"});
   return json({ ok: true, paid: true, order_id: order.id, reference }, 200, cors);
 }
 __name(marketplaceVerifyRoute, "marketplaceVerifyRoute");

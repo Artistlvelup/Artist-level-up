@@ -2045,7 +2045,7 @@ async function marketplaceCheckoutRoute(request, env, userId) {
     return json({ error: "Verify your member email before checkout" }, 403, cors);
   }
   const base = Number(beat.price_ngn || 0);
-  const amount = license === "Basic" ? Math.max(1e3, Math.round(base * 0.72)) : license === "Exclusive" ? Math.max(base, Math.round(base * 1.75)) : Math.round(base);
+  const amount = Math.round(base); // One producer-set price for every buyer; no licence multipliers.
   if (!Number.isFinite(amount) || amount <= 0)
     return json({ error: "Beat price is not configured" }, 409, cors);
   if (!env.PAYSTACK_SECRET_KEY)

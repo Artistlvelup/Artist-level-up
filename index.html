@@ -2165,8 +2165,8 @@ function updateNotificationUI(){
   const list=document.getElementById('notificationList');
   if(list)list.innerHTML=state.notifications.length?state.notifications.map(n=>`<div class="notification-item ${n.read?'':'unread'}" data-action="readNotification" data-notification-id="${esc(n.id)}"><div class="notification-icon">${esc(n.icon)}</div><div class="grow"><div class="notification-title">${esc(n.title)}</div><div class="notification-body">${esc(n.body)}</div><div class="notification-time">${esc(new Date(n.createdAt).toLocaleString())}${n.read?'':' · NEW'}</div></div></div>`).join(''):'<div class="notification-empty">🔔<br><b>No notifications yet</b><br><span>Important updates will appear here.</span></div>';
   const push=document.getElementById('pushStatus'),btn=document.getElementById('enablePushBtn');
-  if(push)push.textContent='Enable phone alerts to receive Artist Level Up updates when the app is closed.';
-  if(btn){btn.textContent=state.notificationSettings.push?'Phone notifications enabled':'Enable phone notifications';btn.disabled=state.notificationSettings.push;}
+  if(push)push.textContent=state.notificationSettings.push?'Phone registration was submitted. If alerts are not arriving, tap below to refresh this phone.':'Tap below to register this phone for alerts when the app is closed.';
+  if(btn){btn.textContent=state.notificationSettings.push?'Refresh phone notifications':'Enable phone notifications';btn.disabled=false;}
 }
 state.wallet=state.wallet||{pendingBalance:0,paymentMethod:null};state.profile=state.profile||{name:'',email:'',country:'Nigeria',pin:'',saved:false};state.artistStatuses=state.artistStatuses||{};if(typeof state.profile.saved==='undefined')state.profile.saved=!!(state.profile.name&&state.profile.name!=='Artist Level Up');
 if(state.notifications.length===0){state.notifications=[{id:'welcome_'+Date.now(),title:'Welcome to Artist Level Up',body:'Your notification center is ready. Important updates about your music, promotions, payments and your account will appear here.',icon:'🎉',kind:'welcome',read:false,createdAt:new Date().toISOString()}];localStorage.setItem(KEY,JSON.stringify(state));}

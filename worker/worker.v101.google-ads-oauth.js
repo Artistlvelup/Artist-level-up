@@ -1,6 +1,7 @@
 var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
 
+// V101 push self-test endpoint deployment trigger
 // workers/auth/password-auth.js
 var PASSWORD_ITERATIONS = 1e5;
 var VERIFY_TTL_SECONDS = 60 * 60 * 24;

@@ -3499,6 +3499,8 @@ var worker_default = {
       return new Response(null, { status: 204, headers: cors });
     }
     const url = new URL(request.url);
+    if (url.pathname === "/api/push/public-key") { const result = await pushRoute(request, env, null, url); if (result) return result; }
+    if (url.pathname.startsWith("/api/me/push/")) { const session = await validateSession(request, env); const result = await pushRoute(request, env, session, url); if (result) return result; }
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ ok: true, service: "artist-level-up-v101", status: "online" }, 200, cors);
     }
@@ -3989,6 +3991,4 @@ var worker_default = {
 export {
   worker_default as default
 };
-//# sourceMappingURL=worker.js.ma      if (url.pathname === "/api/push/public-key") { const result = await pushRoute(request, env, null, url); if (result) return result; }
-      if (url.pathname.startsWith("/api/me/push/")) { const session = await validateSession(request, env); const result = await pushRoute(request, env, session, url); if (result) return result; }
-p
+//# sourceMappingURL=worker.js.map

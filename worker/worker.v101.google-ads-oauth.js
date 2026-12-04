@@ -3461,16 +3461,21 @@ async function encryptWebPush(subscription, payload, env){
  return {body:concatBytes(prefix,serverPublic,ciphertext),authorization:authHeader};
 }
 async function sendPushToUser(env,userId,payload){
- if(!env.VAPID_PRIVATE_JWK||!env.VAPID_PUBLIC_KEY)return;
+ if(!env.VAPID_PRIVATE_JWK||!env.VAPID_PUBLIC_KEY)return {sent:0,failed:0,error:"VAPID is not configured"};
  const rows=await env.DB.prepare("SELECT id, endpoint, subscription_json FROM push_subscriptions WHERE user_id = ?").bind(userId).all();
+ const result={sent:0,failed:0,statuses:[]};
  for(const row of rows.results||[]){
   try{
    const subscription=JSON.parse(row.subscription_json);
    const encrypted=await encryptWebPush(subscription,payload,env);
    const response=await fetch(subscription.endpoint,{method:"POST",headers:{Authorization:encrypted.authorization,"Content-Encoding":"aes128gcm","Content-Type":"application/octet-stream","TTL":"2419200"},body:encrypted.body});
+   result.statuses.push(response.status);
+   if(response.ok)result.sent++;
+   else result.failed++;
    if(response.status===404||response.status===410)await env.DB.prepare("DELETE FROM push_subscriptions WHERE id = ?").bind(row.id).run();
-  }catch(error){console.error("Push delivery failed",error);}
+  }catch(error){result.failed++;console.error("Push delivery failed",error);}
  }
+ return result;
 }
 async function pushRoute(request,env,session,url){
  if(url.pathname==="/api/push/public-key"&&request.method==="GET")return json({publicKey:String(env.VAPID_PUBLIC_KEY||"")},200,corsHeaders(request,env));
@@ -3478,6 +3483,13 @@ async function pushRoute(request,env,session,url){
  if(url.pathname==="/api/me/push/status"&&request.method==="GET"){
   const row=await env.DB.prepare("SELECT COUNT(*) AS count FROM push_subscriptions WHERE user_id = ?").bind(session.user_id).first();
   return json({enabled:Number(row?.count||0)>0,subscriptions:Number(row?.count||0)},200,corsHeaders(request,env));
+ }
+ if(url.pathname==="/api/me/push/test"&&request.method==="POST"){
+  const row=await env.DB.prepare("SELECT COUNT(*) AS count FROM push_subscriptions WHERE user_id = ?").bind(session.user_id).first();
+  if(!Number(row?.count||0))return json({error:"No phone subscription is registered for this account"},409,corsHeaders(request,env));
+  const result=await sendPushToUser(env,session.user_id,{title:"Artist Level Up test alert",body:"Your phone push notifications are working. You can receive Artist Level Up alerts even when the app is closed.",url:"/#notifications",tag:"alu-push-self-test"});
+  if(result.sent>0)return json({ok:true,sent:result.sent,failed:result.failed,statuses:result.statuses},200,corsHeaders(request,env));
+  return json({ok:false,error:"The push provider did not accept the test alert.",failed:result.failed,statuses:result.statuses},502,corsHeaders(request,env));
  }
  if(url.pathname==="/api/me/push/subscribe"&&request.method==="POST"){
   const body=await readJson(request),sub=body?.subscription;

@@ -2328,6 +2328,10 @@ async function marketplaceBeatsRoute(request, env, userId, url, admin = false) {
     const status = String(body?.status || "");
     if (!(/* @__PURE__ */ new Set(["approved", "rejected", "archived"])).has(status))
       return json({ error: "Invalid moderation status" }, 400, cors);
+    if (status === "approved") {
+      const priorSale = await env.DB.prepare("SELECT id FROM marketplace_orders WHERE beat_id = ? AND status = 'paid' LIMIT 1").bind(beatId).first();
+      if (priorSale) return json({ error: "This beat has already been sold. Sold-out beats cannot be republished." }, 409, cors);
+    }
     const published = status === "approved" ? "published" : status === "archived" ? "archived" : "draft";
     const result = await env.DB.prepare("UPDATE marketplace_beats SET moderation_status = ?, status = ? WHERE id = ?").bind(status, published, beatId).run();
     if (!result.meta?.changes)

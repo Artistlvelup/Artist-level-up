@@ -1789,6 +1789,7 @@ async function paystackWebhookRoute(request, env) {
         env.DB.prepare("UPDATE ad_campaign_payments SET status='paid',provider_transaction_id=?,paid_at=COALESCE(paid_at,?) WHERE reference=? AND status='pending'").bind(String(event?.data?.id || ""),paidAtAd,reference),
         env.DB.prepare("UPDATE ad_campaigns SET status='pending_review',updated_at=? WHERE id=? AND status IN ('draft','pending_payment')").bind(paidAtAd,advertisingPayment.campaign_id)
       ]);
+      await sendPushToUser(env,advertisingPayment.user_id,{title:"Advertising payment confirmed",body:"Your campaign payment is confirmed and is awaiting review.",url:"/#advertising"});
     }
     return json({ received:true, advertising_campaign_paid:true, review_status:"pending_review" },200);
   }
@@ -1806,6 +1807,7 @@ async function paystackWebhookRoute(request, env) {
         env.DB.prepare("UPDATE music_distribution_payments SET status = 'paid', paid_at = COALESCE(paid_at, ?) WHERE reference = ?").bind(paidAt2, reference),
         env.DB.prepare("UPDATE music_distribution_requests SET status = 'paid', paid_at = COALESCE(paid_at, ?), updated_at = ? WHERE id = ? AND user_id = ? AND status = 'quoted'").bind(paidAt2, paidAt2, distributionPayment.request_id, distributionPayment.user_id)
       ]);
+      await sendPushToUser(env,distributionPayment.user_id,{title:"Music distribution payment confirmed",body:"Your music distribution payment is confirmed.",url:"/#distribution"});
     }
     return json({ received: true, distribution_paid: true }, 200);
   }
@@ -1819,6 +1821,8 @@ async function paystackWebhookRoute(request, env) {
         env.DB.prepare("UPDATE promotion_orders SET status='paid',paid_at=COALESCE(paid_at,?) WHERE id=? AND status='pending'").bind(paidAtCampaign,campaignOrder.id),
         env.DB.prepare("UPDATE promotion_deliveries SET status='queued',updated_at=? WHERE order_id=? AND status='awaiting_payment'").bind(paidAtCampaign,campaignOrder.id)
       ]);
+      const campaignOwner=await env.DB.prepare("SELECT user_id FROM promotion_orders WHERE id=? LIMIT 1").bind(campaignOrder.id).first();
+      if(campaignOwner?.user_id)await sendPushToUser(env,campaignOwner.user_id,{title:"Promotion payment confirmed",body:"Your promotion payment is confirmed and delivery has been queued.",url:"/#promotions"});
     }
     return json({ received:true,campaign_paid:true,delivery_status:"queued" },200);
   }
@@ -1842,12 +1846,14 @@ async function paystackWebhookRoute(request, env) {
     await env.DB.prepare(
       "INSERT OR IGNORE INTO course_enrollments (id, user_id, course_key, payment_reference, amount_ngn, currency, status, enrolled_at) VALUES (?, ?, 'music-growth-2026', ?, 15000, 'NGN', 'active', ?)"
     ).bind(crypto.randomUUID(), payment.user_id, reference, paidAt2).run();
+    await sendPushToUser(env,payment.user_id,{title:"Course payment confirmed",body:"Your course enrollment is active.",url:"/#course"});
     return json({ received: true, enrolled: true }, 200);
   }
   if (payment.purpose === "artist_pro") {
     if (payment.status === "paid") return json({ received: true, duplicate: true, artist_pro: true }, 200);
     const paidAtPro = (/* @__PURE__ */ new Date()).toISOString();
     const subscription = await activateArtistProSubscription(env, payment, reference, paidAtPro);
+    await sendPushToUser(env,payment.user_id,{title:"Artist Pro activated",body:"Your Artist Pro subscription is now active.",url:"/#pro"});
     return json({ received: true, artist_pro_activated: true, plan: subscription.plan }, 200);
   }
   if (payment.status === "paid")
@@ -1860,6 +1866,9 @@ async function paystackWebhookRoute(request, env) {
       env.DB.prepare("UPDATE marketplace_orders SET status = 'paid', paid_at = ? WHERE id = ? AND paystack_reference = ?").bind(paidAt, metadata.order_id, reference),
       env.DB.prepare("UPDATE marketplace_beats SET status = 'sold_out' WHERE id = (SELECT beat_id FROM marketplace_orders WHERE id = ? AND paystack_reference = ? AND status = 'paid')").bind(metadata.order_id, reference)
     ]);
+    await sendPushToUser(env,payment.user_id,{title:"Beat purchase confirmed",body:"Your beat purchase is confirmed. Your download is ready in My Purchases.",url:"/#marketplace"});
+  } else {
+    await sendPushToUser(env,payment.user_id,{title:"Payment confirmed",body:"Your Artist Level Up payment has been confirmed.",url:"/#notifications"});
   }
   return json({ received: true }, 200);
 }

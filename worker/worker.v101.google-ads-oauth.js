@@ -4016,3 +4016,5 @@ export {
 };
 //# sourceMappingURL=worker.js.map
 // V101: deploy push self-test endpoint through the preserved-binding Wrangler workflow.
+
+// V101: restrict push self-test to the verified owner account only.

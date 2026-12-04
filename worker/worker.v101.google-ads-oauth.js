@@ -3486,6 +3486,7 @@ async function pushRoute(request,env,session,url){
   return json({enabled:Number(row?.count||0)>0,subscriptions:Number(row?.count||0)},200,corsHeaders(request,env));
  }
  if(url.pathname==="/api/me/push/test"&&request.method==="POST"){
+  if(session.role!=="admin")return json({error:"Admin access required"},403,corsHeaders(request,env));
   const row=await env.DB.prepare("SELECT COUNT(*) AS count FROM push_subscriptions WHERE user_id = ?").bind(session.user_id).first();
   if(!Number(row?.count||0))return json({error:"No phone subscription is registered for this account"},409,corsHeaders(request,env));
   const result=await sendPushToUser(env,session.user_id,{title:"Artist Level Up test alert",body:"Your phone push notifications are working. You can receive Artist Level Up alerts even when the app is closed.",url:"/#notifications",tag:"alu-push-self-test"});

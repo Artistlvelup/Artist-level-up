@@ -1,0 +1,32 @@
+name: Deploy Artist Level Up V101 Worker
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "worker/worker.v101.google-ads-oauth.js"
+      - "wrangler.toml"
+      - ".github/workflows/deploy-v101-worker.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: artist-level-up-v101-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout V101
+        uses: actions/checkout@v4
+
+      - name: Deploy V101 Worker while preserving Cloudflare secrets
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy --config wrangler.toml

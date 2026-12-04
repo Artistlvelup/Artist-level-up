@@ -2507,11 +2507,11 @@ function awsQuery(params) {
   return [...params.entries()].map(([k, v]) => [awsEncode(k), awsEncode(v)]).sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1])).map(([k, v]) => k + "=" + v).join("&");
 }
 __name(awsQuery, "awsQuery");
-async function aluPushHmacSha256(key, value) {
+async function hmacSha256(key, value) {
   const cryptoKey = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return new Uint8Array(await crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(value)));
 }
-__name(aluPushHmacSha256, "aluPushHmacSha256");
+__name(hmacSha256, "hmacSha256");
 function hex(bytes) {
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -2544,11 +2544,11 @@ async function presignR2Put(env, objectKey, contentType) {
   const encoder = new TextEncoder();
   const requestHash = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(canonicalRequest))));
   const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, requestHash].join("\n");
-  const kDate = await aluPushHmacSha256(encoder.encode("AWS4" + secret), dateStamp);
-  const kRegion = await aluPushHmacSha256(kDate, region);
-  const kService = await aluPushHmacSha256(kRegion, service);
-  const kSigning = await aluPushHmacSha256(kService, "aws4_request");
-  const signature = hex(await aluPushHmacSha256(kSigning, stringToSign));
+  const kDate = await hmacSha256(encoder.encode("AWS4" + secret), dateStamp);
+  const kRegion = await hmacSha256(kDate, region);
+  const kService = await hmacSha256(kRegion, service);
+  const kSigning = await hmacSha256(kService, "aws4_request");
+  const signature = hex(await hmacSha256(kSigning, stringToSign));
   const uploadUrl = "https://" + host + path + "?" + canonicalQuery + "&X-Amz-Signature=" + signature;
     const configuredPublicBase = String(env.R2_PUBLIC_BASE_URL || "");
     const publicBase = configuredPublicBase.endsWith("/") ? configuredPublicBase.slice(0, -1) : configuredPublicBase;
@@ -2624,11 +2624,11 @@ async function presignR2Object(env, objectKey, method, contentType = "", bucketO
   const encoder = new TextEncoder();
   const requestHash = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(canonicalRequest))));
   const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, requestHash].join("\n");
-  const kDate = await aluPushHmacSha256(encoder.encode("AWS4" + secret), dateStamp);
-  const kRegion = await aluPushHmacSha256(kDate, "auto");
-  const kService = await aluPushHmacSha256(kRegion, "s3");
-  const kSigning = await aluPushHmacSha256(kService, "aws4_request");
-  const signature = hex(await aluPushHmacSha256(kSigning, stringToSign));
+  const kDate = await hmacSha256(encoder.encode("AWS4" + secret), dateStamp);
+  const kRegion = await hmacSha256(kDate, "auto");
+  const kService = await hmacSha256(kRegion, "s3");
+  const kSigning = await hmacSha256(kService, "aws4_request");
+  const signature = hex(await hmacSha256(kSigning, stringToSign));
   return "https://" + host + path + "?" + awsQuery(params) + "&X-Amz-Signature=" + signature;
 }
 __name(presignR2Object, "presignR2Object");
@@ -3419,8 +3419,8 @@ async function googleLoginRoute(request,env,url,cors){
 
 function b64urlBytes(value){const normalized=String(value||"").replace(/-/g,"+").replace(/_/g,"/");const binary=atob(normalized+"=".repeat((4-normalized.length%4)%4));return Uint8Array.from(binary,c=>c.charCodeAt(0));}
 function concatBytes(){const arrays=[...arguments].map(x=>x instanceof Uint8Array?x:new Uint8Array(x));const out=new Uint8Array(arrays.reduce((n,x)=>n+x.length,0));let p=0;for(const a of arrays){out.set(a,p);p+=a.length;}return out;}
-async function aluPushHmacSha256(keyBytes,data){const key=await crypto.subtle.importKey("raw",keyBytes,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",key,data));}
-async function hkdfExpand(prk,info,length){let t=new Uint8Array(0),out=new Uint8Array(0),i=1;while(out.length<length){t=await aluPushHmacSha256(prk,concatBytes(t,info,new Uint8Array([i++])));out=concatBytes(out,t);}return out.slice(0,length);}
+async function aluPushHmacSha256V101(keyBytes,data){const key=await crypto.subtle.importKey("raw",keyBytes,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",key,data));}
+async function hkdfExpand(prk,info,length){let t=new Uint8Array(0),out=new Uint8Array(0),i=1;while(out.length<length){t=await aluPushHmacSha256V101(prk,concatBytes(t,info,new Uint8Array([i++])));out=concatBytes(out,t);}return out.slice(0,length);}
 async function encryptWebPush(subscription, payload, env){
  const privateJwk=JSON.parse(String(env.VAPID_PRIVATE_JWK||""));
  const publicKey=b64urlBytes(env.VAPID_PUBLIC_KEY||"");
@@ -3438,11 +3438,11 @@ async function encryptWebPush(subscription, payload, env){
  const ephemeral=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveBits"]);
  const serverPublic=new Uint8Array(await crypto.subtle.exportKey("raw",ephemeral.publicKey));
  const shared=new Uint8Array(await crypto.subtle.deriveBits({name:"ECDH",public:peer},ephemeral.privateKey,256));
- const authPrk=await aluPushHmacSha256(authSecret,shared);
+ const authPrk=await aluPushHmacSha256V101(authSecret,shared);
  const keyInfo=concatBytes(new TextEncoder().encode("WebPush: info\0"),userPublic,serverPublic);
  const ikm=await hkdfExpand(authPrk,keyInfo,32);
  const salt=crypto.getRandomValues(new Uint8Array(16));
- const prk=await aluPushHmacSha256(salt,ikm);
+ const prk=await aluPushHmacSha256V101(salt,ikm);
  const cek=await hkdfExpand(prk,new TextEncoder().encode("Content-Encoding: aes128gcm\0"),16);
  const nonce=await hkdfExpand(prk,new TextEncoder().encode("Content-Encoding: nonce\0"),12);
  const plaintext=concatBytes(new TextEncoder().encode(JSON.stringify(payload)),new Uint8Array([2]));

@@ -2145,7 +2145,7 @@ async function enableBackgroundPush(){
     const api=window.ALU_CLOUDFLARE_API_BASE||window.location.origin;
     const keyResponse=await fetch(api+'/api/push/public-key',{cache:'no-store'});
     const keyData=await keyResponse.json();if(!keyResponse.ok||!keyData.publicKey)throw new Error('Push service is not configured on the server yet.');
-    const registration=await navigator.serviceWorker.register('/sw.js',{scope:'/'});
+    const registration=await navigator.serviceWorker.register('/sw.js?v=101-push-20261204',{scope:'/'});
     await navigator.serviceWorker.ready;
     let subscription=await registration.pushManager.getSubscription();
     if(!subscription){

@@ -3413,6 +3413,75 @@ async function googleLoginRoute(request,env,url,cors){
  return new Response(null,{status:302,headers:{Location:"https://artistlevelup.com.ng/#google_session="+encodeURIComponent(session.token)+"&google_email="+encodeURIComponent(email)+"&google_name="+encodeURIComponent(String(claims.name||"")),"Cache-Control":"no-store"}});
 }
 
+
+function b64urlBytes(value){const normalized=String(value||"").replace(/-/g,"+").replace(/_/g,"/");const binary=atob(normalized+"=".repeat((4-normalized.length%4)%4));return Uint8Array.from(binary,c=>c.charCodeAt(0));}
+function concatBytes(){const arrays=[...arguments].map(x=>x instanceof Uint8Array?x:new Uint8Array(x));const out=new Uint8Array(arrays.reduce((n,x)=>n+x.length,0));let p=0;for(const a of arrays){out.set(a,p);p+=a.length;}return out;}
+async function hmacSha256(keyBytes,data){const key=await crypto.subtle.importKey("raw",keyBytes,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",key,data));}
+async function hkdfExpand(prk,info,length){let t=new Uint8Array(0),out=new Uint8Array(0),i=1;while(out.length<length){t=await hmacSha256(prk,concatBytes(t,info,new Uint8Array([i++])));out=concatBytes(out,t);}return out.slice(0,length);}
+async function encryptWebPush(subscription, payload, env){
+ const privateJwk=JSON.parse(String(env.VAPID_PRIVATE_JWK||""));
+ const publicKey=b64urlBytes(env.VAPID_PUBLIC_KEY||"");
+ if(!privateJwk.d||publicKey.length!==65)throw new Error("VAPID_KEYS_NOT_CONFIGURED");
+ const endpoint=new URL(subscription.endpoint);
+ const now=Math.floor(Date.now()/1000);
+ const header=encode(new TextEncoder().encode(JSON.stringify({typ:"JWT",alg:"ES256"})));
+ const claims=encode(new TextEncoder().encode(JSON.stringify({aud:endpoint.origin,exp:now+43200,sub:"mailto:support@artistlevelup.com.ng"})));
+ const unsigned=header+"."+claims;
+ const signingKey=await crypto.subtle.importKey("jwk",privateJwk,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]);
+ const signature=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},signingKey,new TextEncoder().encode(unsigned)));
+ const authHeader="vapid t="+unsigned+"."+encode(signature)+", k="+encode(publicKey);
+ const userPublic=b64urlBytes(subscription.keys.p256dh), authSecret=b64urlBytes(subscription.keys.auth);
+ const peer=await crypto.subtle.importKey("raw",userPublic,{name:"ECDH",namedCurve:"P-256"},false,[]);
+ const ephemeral=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveBits"]);
+ const serverPublic=new Uint8Array(await crypto.subtle.exportKey("raw",ephemeral.publicKey));
+ const shared=new Uint8Array(await crypto.subtle.deriveBits({name:"ECDH",public:peer},ephemeral.privateKey,256));
+ const authPrk=await hmacSha256(authSecret,shared);
+ const keyInfo=concatBytes(new TextEncoder().encode("WebPush: info\0"),userPublic,serverPublic);
+ const ikm=await hkdfExpand(authPrk,keyInfo,32);
+ const salt=crypto.getRandomValues(new Uint8Array(16));
+ const prk=await hmacSha256(salt,ikm);
+ const cek=await hkdfExpand(prk,new TextEncoder().encode("Content-Encoding: aes128gcm\0"),16);
+ const nonce=await hkdfExpand(prk,new TextEncoder().encode("Content-Encoding: nonce\0"),12);
+ const plaintext=concatBytes(new TextEncoder().encode(JSON.stringify(payload)),new Uint8Array([2]));
+ const aes=await crypto.subtle.importKey("raw",cek,{name:"AES-GCM"},false,["encrypt"]);
+ const ciphertext=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce,tagLength:128},aes,plaintext));
+ const prefix=new Uint8Array(21);prefix.set(salt,0);new DataView(prefix.buffer).setUint32(16,4096,false);prefix[20]=serverPublic.length;
+ return {body:concatBytes(prefix,serverPublic,ciphertext),authorization:authHeader};
+}
+async function sendPushToUser(env,userId,payload){
+ if(!env.VAPID_PRIVATE_JWK||!env.VAPID_PUBLIC_KEY)return;
+ const rows=await env.DB.prepare("SELECT id, endpoint, subscription_json FROM push_subscriptions WHERE user_id = ?").bind(userId).all();
+ for(const row of rows.results||[]){
+  try{
+   const subscription=JSON.parse(row.subscription_json);
+   const encrypted=await encryptWebPush(subscription,payload,env);
+   const response=await fetch(subscription.endpoint,{method:"POST",headers:{Authorization:encrypted.authorization,"Content-Encoding":"aes128gcm","Content-Type":"application/octet-stream","TTL":"2419200"},body:encrypted.body});
+   if(response.status===404||response.status===410)await env.DB.prepare("DELETE FROM push_subscriptions WHERE id = ?").bind(row.id).run();
+  }catch(error){console.error("Push delivery failed",error);}
+ }
+}
+async function pushRoute(request,env,session,url){
+ if(url.pathname==="/api/push/public-key"&&request.method==="GET")return json({publicKey:String(env.VAPID_PUBLIC_KEY||"")},200,corsHeaders(request,env));
+ if(!session)return json({error:"Invalid or expired session"},401,corsHeaders(request,env));
+ if(url.pathname==="/api/me/push/status"&&request.method==="GET"){
+  const row=await env.DB.prepare("SELECT COUNT(*) AS count FROM push_subscriptions WHERE user_id = ?").bind(session.user_id).first();
+  return json({enabled:Number(row?.count||0)>0,subscriptions:Number(row?.count||0)},200,corsHeaders(request,env));
+ }
+ if(url.pathname==="/api/me/push/subscribe"&&request.method==="POST"){
+  const body=await readJson(request),sub=body?.subscription;
+  if(!sub||typeof sub.endpoint!=="string"||!sub.endpoint.startsWith("https://")||!sub.keys?.p256dh||!sub.keys?.auth)return json({error:"Invalid push subscription"},400,corsHeaders(request,env));
+  const id=crypto.randomUUID(),now=new Date().toISOString();
+  await env.DB.prepare("INSERT INTO push_subscriptions (id,user_id,endpoint,subscription_json,created_at,updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id,subscription_json=excluded.subscription_json,updated_at=excluded.updated_at").bind(id,session.user_id,sub.endpoint,JSON.stringify(sub),now,now).run();
+  return json({ok:true},200,corsHeaders(request,env));
+ }
+ if(url.pathname==="/api/me/push/subscribe"&&request.method==="DELETE"){
+  const body=await readJson(request),endpoint=String(body?.endpoint||"");
+  if(endpoint)await env.DB.prepare("DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?").bind(session.user_id,endpoint).run();
+  return json({ok:true},200,corsHeaders(request,env));
+ }
+ return null;
+}
+
 var worker_default = {
   async fetch(request, env) {
     const cors = corsHeaders(request, env);
@@ -3917,4 +3986,6 @@ var worker_default = {
 export {
   worker_default as default
 };
-//# sourceMappingURL=worker.js.map
+//# sourceMappingURL=worker.js.ma      if (url.pathname === "/api/push/public-key") { const result = await pushRoute(request, env, null, url); if (result) return result; }
+      if (url.pathname.startsWith("/api/me/push/")) { const session = await validateSession(request, env); const result = await pushRoute(request, env, session, url); if (result) return result; }
+p

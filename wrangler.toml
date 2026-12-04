@@ -1,0 +1,24 @@
+name = "artist-level-up-v101"
+main = "worker/worker.v101.google-ads-oauth.js"
+compatibility_date = "2026-11-05"
+
+[vars]
+ALLOWED_ORIGINS = "https://artist-level-up-v101-launch-hardening-vwiq.onrender.com,https://artistlevelup.com.ng,https://www.artistlevelup.com.ng"
+CLOUDFLARE_ACCOUNT_ID = "2fc40d7fc6991a70d81f33bf57bd5cb4"
+MARKETPLACE_R2_BUCKET = "artist-level-up-marketplace-private"
+R2_BUCKET = "artist-level-up-videos"
+R2_DISTRIBUTION_BUCKET = "artist-level-up-distribution"
+R2_PUBLIC_BASE_URL = "https://pub-7e08b998aa8f48778971fec0f38c0993.r2.dev"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "artist_level_up_v101"
+database_id = "80a7182b-e203-4103-a749-bb4b230aba86"
+
+[[r2_buckets]]
+binding = "MARKETPLACE_BUCKET"
+bucket_name = "artist-level-up-marketplace-private"
+
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "artist-level-up-videos"

@@ -1854,9 +1854,10 @@ async function paystackWebhookRoute(request, env) {
   await env.DB.prepare("UPDATE payment_transactions SET status = 'paid', paid_at = ? WHERE reference = ?").bind(paidAt, reference).run();
   if (payment.purpose === "marketplace_beat") {
     const metadata = JSON.parse(payment.metadata_json || "{}");
-    await env.DB.prepare(
-      "UPDATE marketplace_orders SET status = 'paid', paid_at = ? WHERE id = ? AND paystack_reference = ?"
-    ).bind(paidAt, metadata.order_id, reference).run();
+    await env.DB.batch([
+      env.DB.prepare("UPDATE marketplace_orders SET status = 'paid', paid_at = ? WHERE id = ? AND paystack_reference = ?").bind(paidAt, metadata.order_id, reference),
+      env.DB.prepare("UPDATE marketplace_beats SET status = 'sold_out' WHERE id = (SELECT beat_id FROM marketplace_orders WHERE id = ? AND paystack_reference = ? AND status = 'paid')").bind(metadata.order_id, reference)
+    ]);
   }
   return json({ received: true }, 200);
 }
@@ -2030,8 +2031,9 @@ async function marketplaceCheckoutRoute(request, env, userId) {
     return json({ error: "Choose a valid beat and licence" }, 400, cors);
   }
   const beat = await env.DB.prepare(
-    "SELECT id, title, producer_name, producer_user_id, price_ngn, status, moderation_status FROM marketplace_beats WHERE id = ? LIMIT 1"
+    "SELECT id, title, producer_name, producer_user_id, price_ngn, status, moderation_status, EXISTS(SELECT 1 FROM marketplace_orders o WHERE o.beat_id = marketplace_beats.id AND o.status = 'paid') AS already_sold FROM marketplace_beats WHERE id = ? LIMIT 1"
   ).bind(beatId).first();
+  if (beat?.status === "sold_out" || Number(beat?.already_sold || 0) === 1) return json({ error: "This beat has already been sold out." }, 409, cors);
   if (!beat || beat.status !== "published" || beat.moderation_status !== "approved") {
     return json({ error: "This beat is not available for purchase" }, 404, cors);
   }
@@ -2100,7 +2102,8 @@ async function marketplaceVerifyRoute(request, env, userId) {
   const paidAt = new Date().toISOString();
   await env.DB.batch([
    env.DB.prepare("UPDATE payment_transactions SET status = 'paid', paid_at = COALESCE(paid_at, ?) WHERE reference = ? AND user_id = ? AND purpose = 'marketplace_beat'").bind(paidAt, reference, userId),
-   env.DB.prepare("UPDATE marketplace_orders SET status = 'paid', paid_at = COALESCE(paid_at, ?) WHERE id = ? AND buyer_user_id = ? AND paystack_reference = ?").bind(paidAt, order.id, userId, reference)
+   env.DB.prepare("UPDATE marketplace_orders SET status = 'paid', paid_at = COALESCE(paid_at, ?) WHERE id = ? AND buyer_user_id = ? AND paystack_reference = ?").bind(paidAt, order.id, userId, reference),
+   env.DB.prepare("UPDATE marketplace_beats SET status = 'sold_out' WHERE id = (SELECT beat_id FROM marketplace_orders WHERE id = ? AND buyer_user_id = ? AND paystack_reference = ? AND status = 'paid')").bind(order.id, userId, reference)
   ]);
   return json({ ok: true, paid: true, order_id: order.id, reference }, 200, cors);
 }
@@ -2273,7 +2276,7 @@ async function marketplaceBeatsRoute(request, env, userId, url, admin = false) {
   }
   if (!admin && request.method === "GET") {
     const rows = await env.DB.prepare(
-      "SELECT id, title, producer_name, genre, mood, bpm, price_ngn, default_license, audio_preview_url, created_at FROM marketplace_beats WHERE status = 'published' AND moderation_status = 'approved' ORDER BY created_at DESC LIMIT 100"
+      "SELECT id, title, producer_name, genre, mood, bpm, price_ngn, default_license, audio_preview_url, created_at, CASE WHEN status = 'sold_out' OR EXISTS(SELECT 1 FROM marketplace_orders o WHERE o.beat_id = marketplace_beats.id AND o.status = 'paid') THEN 'sold_out' ELSE status END AS sale_status FROM marketplace_beats WHERE status IN ('published','sold_out') AND moderation_status = 'approved' ORDER BY created_at DESC LIMIT 100"
     ).all();
     return json({ beats: rows.results || [] }, 200, cors);
   }
@@ -2338,7 +2341,7 @@ async function marketplaceRoute(request, env, userId, url) {
   const cors = corsHeaders(request, env);
   if (url.pathname === "/api/marketplace/beats" && request.method === "GET") {
     const rows = await env.DB.prepare(
-      "SELECT id, title, producer_name, genre, mood, bpm, price_ngn, default_license, audio_preview_url, created_at FROM marketplace_beats WHERE status = 'published' AND moderation_status = 'approved' ORDER BY created_at DESC LIMIT 100"
+      "SELECT id, title, producer_name, genre, mood, bpm, price_ngn, default_license, audio_preview_url, created_at, CASE WHEN status = 'sold_out' OR EXISTS(SELECT 1 FROM marketplace_orders o WHERE o.beat_id = marketplace_beats.id AND o.status = 'paid') THEN 'sold_out' ELSE status END AS sale_status FROM marketplace_beats WHERE status IN ('published','sold_out') AND moderation_status = 'approved' ORDER BY created_at DESC LIMIT 100"
     ).all();
     return json({ beats: rows.results || [] }, 200, cors);
   }

@@ -3553,10 +3553,20 @@ async function artistLiveRoute(request, env, session, url) {
   const now = new Date().toISOString();
   const meStatus = path === "/api/me/live/status";
   if (path === "/api/live/discover" && request.method === "GET") {
+    const staleCutoff = new Date(Date.now() - 60000).toISOString();
+    await env.DB.prepare(
+      "UPDATE live_sessions SET status='ended',ended_at=?,updated_at=? WHERE status='live' AND id IN (" +
+      "SELECT l.id FROM live_sessions l LEFT JOIN live_participants p ON p.live_session_id=l.id AND p.role='host' " +
+      "WHERE p.id IS NULL OR p.left_at IS NOT NULL OR p.last_seen_at<?)"
+    ).bind(now, now, staleCutoff).run();
+    await env.DB.prepare(
+      "UPDATE live_participants SET left_at=?,last_seen_at=? WHERE left_at IS NULL AND live_session_id IN " +
+      "(SELECT id FROM live_sessions WHERE status='ended' AND ended_at=?)"
+    ).bind(now, now, now).run();
     const cutoff = new Date(Date.now() - 45000).toISOString();
     const rows = await env.DB.prepare(
       "SELECT l.id,l.title,l.cover_url,l.room_name,l.started_at,a.id AS artist_id,a.artist_name," +
-      "(SELECT COUNT(*) FROM live_participants p WHERE p.live_session_id=l.id AND p.left_at IS NULL AND p.last_seen_at>=?) AS viewer_count " +
+      "(SELECT COUNT(*) FROM live_participants p WHERE p.live_session_id=l.id AND p.role='viewer' AND p.left_at IS NULL AND p.last_seen_at>=?) AS viewer_count " +
       "FROM live_sessions l JOIN artists a ON a.id=l.artist_id WHERE l.status='live' AND a.suspended=0 " +
       "ORDER BY l.started_at DESC LIMIT 50"
     ).bind(cutoff).all();
@@ -3643,7 +3653,7 @@ async function artistLiveRoute(request, env, session, url) {
     if (!updated.meta?.changes) return json({ error: "Join this live room first." }, 403, cors);
     const cutoff = new Date(Date.now() - 45000).toISOString();
     const count = await env.DB.prepare(
-      "SELECT COUNT(*) AS total FROM live_participants WHERE live_session_id=? AND left_at IS NULL AND last_seen_at>=?"
+      "SELECT COUNT(*) AS total FROM live_participants WHERE live_session_id=? AND role='viewer' AND left_at IS NULL AND last_seen_at>=?"
     ).bind(liveId, cutoff).first();
     return json({ ok: true, viewer_count: Number(count?.total || 0) }, 200, cors);
   }

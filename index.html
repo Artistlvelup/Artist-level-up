@@ -1343,24 +1343,82 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
   <button class="creator-room-box" type="button" onclick="return openDJMixStudio(event)" style="min-height:128px;text-align:left;border-color:#2c9c91;background:linear-gradient(135deg,#0d2828,#15161c)"><span class="creator-room-box-icon">🎧</span><b>DJ Mixing Studio</b><small>Load two songs, blend tracks and record your DJ mix</small></button>
   <button class="creator-room-box" type="button" data-go="producerDashboard" style="min-height:128px;text-align:left;border-color:#d6b63b;background:linear-gradient(135deg,#211b05,#15161c)"><span class="creator-room-box-icon">🎹</span><b>Producer Center</b><small>Upload beats, connect payout bank and publish beats to the Beat Marketplace</small></button>
 </div>
-<div class="card creator-tool-panel" id="creatorLivePanel" style="display:none;border:1px solid #7d2638;background:linear-gradient(145deg,#1b0c12,#15161c)">
- <button class="btn" type="button" onclick="return showCreatorChoices(event)">← Back to Creator Room</button>
- <div class="row between" style="margin-top:10px"><div><span class="pill" style="background:#401321;color:#ff9eae">🔴 ARTIST LEVEL UP LIVE</span><h2 style="font-size:25px;margin:9px 0 4px">Go LIVE with your fans</h2><p class="tiny muted">Broadcast from your phone. Your audience can watch, chat and react.</p></div><span id="artistLiveStatusPill" class="pill">READY</span></div>
- <div id="artistLiveSetup" class="card" style="margin:12px 0;background:#101116">
-  <label for="artistLiveTitle">Live room title</label><input id="artistLiveTitle" maxlength="120" placeholder="e.g. New music, studio session with my fans"/>
-  <button class="btn primary full" id="artistLiveStartBtn" type="button">🔴 Start LIVE</button>
-  <p class="tiny muted" id="artistLiveSetupStatus" role="status" aria-live="polite">Camera and microphone permission will be requested when you start.</p>
+<div class="creator-tool-panel alu-live-v2" id="creatorLivePanel" style="display:none">
+ <style>
+ #creatorLivePanel.alu-live-v2{--live-accent:#ff315c;--live-purple:#9d6bff;background:#090a10;border:1px solid #292b37;border-radius:22px;padding:14px;color:#fff;overflow:hidden}
+ #creatorLivePanel .live-topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:2px 0 14px}
+ #creatorLivePanel .live-brand{font-weight:950;letter-spacing:1.2px;font-size:13px}
+ #creatorLivePanel .live-brand em{font-style:normal;color:#ffcc39}
+ #creatorLivePanel .live-back{border:1px solid #343644;background:#171923;color:#fff;border-radius:11px;padding:9px 11px;font-weight:800}
+ #creatorLivePanel .live-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin:3px 0 14px}
+ #creatorLivePanel .live-heading h2{font-size:25px;line-height:1.05;margin:5px 0}
+ #creatorLivePanel .live-kicker{font-size:10px;font-weight:900;letter-spacing:2px;color:#a99abf}
+ #creatorLivePanel .live-stage-shell{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+ #creatorLivePanel .live-stage-frame{width:100%;max-width:430px;margin:0 auto;aspect-ratio:9/16;max-height: min(76vh,720px);min-height:430px;position:relative;background:radial-gradient(ellipse at 50% 35%,#34244c 0%,#171322 42%,#08090e 100%);border:1px solid #393044;border-radius:23px;overflow:hidden;isolation:isolate}
+ #creatorLivePanel #artistLiveStage{position:absolute;inset:0;width:100%;height:100%;min-height:0;border-radius:0;background:transparent;display:block;overflow:hidden}
+ #creatorLivePanel #artistLiveStage video{position:absolute!important;inset:0;width:100%!important;height:100%!important;max-height:none!important;object-fit:cover!important;z-index:1}
+ #creatorLivePanel .live-stage-shade{position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.66),transparent 24%,transparent 58%,rgba(0,0,0,.76))}
+ #creatorLivePanel .live-stage-head{position:absolute;z-index:4;top:12px;left:12px;right:12px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+ #creatorLivePanel .live-live-badge{background:#e52e50;color:#fff;padding:7px 10px;border-radius:9px;font-size:10px;font-weight:950;letter-spacing:1px}
+ #creatorLivePanel .live-viewers{background:rgba(10,10,16,.72);border:1px solid rgba(255,255,255,.18);padding:7px 10px;border-radius:9px;font-size:11px;font-weight:800}
+ #creatorLivePanel .live-stage-artist{position:absolute;z-index:4;left:14px;right:14px;bottom:15px;display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+ #creatorLivePanel .live-artist-copy{min-width:0}
+ #creatorLivePanel .live-artist-copy strong{display:block;font-size:17px}
+ #creatorLivePanel .live-artist-copy small{display:block;color:#e0d9eb;font-size:11px;margin-top:4px}
+ #creatorLivePanel .live-stage-actions{display:flex;flex-direction:column;gap:9px;align-items:center}
+ #creatorLivePanel .live-round-action{width:43px;height:43px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(15,13,22,.75);color:#fff;font-size:18px;font-weight:900}
+ #creatorLivePanel .live-room-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0}
+ #creatorLivePanel .live-room-meta .tiny{color:#b9b6c6}
+ #creatorLivePanel .live-comments{background:#14151e;border:1px solid #292b37;border-radius:17px;padding:13px;margin:12px 0}
+ #creatorLivePanel .live-comments-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+ #creatorLivePanel #artistLiveChatList{max-height:190px;overflow:auto;display:flex;flex-direction:column;gap:7px}
+ #creatorLivePanel #artistLiveChatList>div{background:#20212c!important;border-radius:12px!important;padding:8px 10px!important;font-size:12px!important}
+ #creatorLivePanel .live-chat-compose{display:flex;gap:7px;margin-top:10px}
+ #creatorLivePanel .live-chat-compose input{min-width:0;margin:0;background:#0b0c12;border-radius:12px}
+ #creatorLivePanel .live-chat-compose button{flex:none;margin:0}
+ #creatorLivePanel .live-section{background:#14151e;border:1px solid #292b37;border-radius:17px;padding:13px;margin-top:13px}
+ #creatorLivePanel .live-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+ #creatorLivePanel .live-discover-note{color:#a9a8b7;font-size:11px;margin:5px 0 10px}
+ #creatorLivePanel #artistLiveDiscoverList .listrow{padding:12px 0;border-bottom:1px solid #30313d}
+ #creatorLivePanel .live-host-setup{background:linear-gradient(145deg,#1d1830,#11121a);border:1px solid #47345e;border-radius:17px;padding:14px;margin:12px 0}
+ #creatorLivePanel .live-host-setup input{background:#090a10}
+ #creatorLivePanel .live-host-setup .btn{min-height:48px}
+ #creatorLivePanel .live-monetisation{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+ #creatorLivePanel .live-monetisation>div{background:#1b1c27;border:1px solid #343342;border-radius:13px;padding:11px}
+ #creatorLivePanel .live-monetisation b{display:block;font-size:13px}
+ #creatorLivePanel .live-monetisation small{display:block;color:#aaa8b8;font-size:10px;margin-top:4px}
+ #creatorLivePanel .live-empty-stage{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px;color:#e9ddff;z-index:3}
+ #creatorLivePanel .live-empty-stage .live-play-mark{width:76px;height:76px;border-radius:24px;background:linear-gradient(145deg,#8f54db,#4e327d);display:grid;place-items:center;font-size:31px;margin-bottom:17px;box-shadow:0 12px 40px #0008}
+ #creatorLivePanel .live-empty-stage b{font-size:19px}
+ #creatorLivePanel .live-empty-stage small{color:#c3b5d8;line-height:1.5;margin-top:7px}
+ @media(min-width:760px){#creatorLivePanel .live-stage-shell{grid-template-columns:minmax(270px,430px) minmax(240px,1fr);align-items:start}#creatorLivePanel .live-side-column{min-width:0}#creatorLivePanel .live-stage-frame{margin:0;max-height:720px}#creatorLivePanel .live-comments{margin-top:0}}
+ @media(max-width:380px){#creatorLivePanel.alu-live-v2{padding:10px}#creatorLivePanel .live-stage-frame{min-height:390px;border-radius:18px}}
+ </style>
+ <div class="live-topbar"><button class="live-back" type="button" onclick="return showCreatorChoices(event)">← Creator Room</button><div class="live-brand">ARTIST <em>LEVEL UP</em> · LIVE</div><span id="artistLiveStatusPill" class="pill">READY</span></div>
+ <div class="live-heading"><div><div class="live-kicker">THE STAGE IS YOURS</div><h2>Go LIVE. Build your crowd.</h2><p class="tiny muted">Perform, connect with fans and grow your audience in real time.</p></div></div>
+ <div id="artistLiveSetup" class="live-host-setup">
+  <div class="live-kicker">CREATOR BROADCAST SETUP</div><h3 style="font-size:18px;margin:7px 0">Start your next session</h3>
+  <label for="artistLiveTitle">What are you going LIVE about?</label><input id="artistLiveTitle" maxlength="120" placeholder="New single listening party, studio session…"/>
+  <button class="btn primary full" id="artistLiveStartBtn" type="button">🔴 Start your LIVE broadcast</button>
+  <p class="tiny muted" id="artistLiveSetupStatus" role="status" aria-live="polite">Your camera and microphone will be requested when you start. Only approved artists can host.</p>
  </div>
  <div id="artistLiveStageWrap" style="display:none">
-  <div id="artistLiveStage" style="position:relative;min-height:300px;background:#050608;border-radius:16px;overflow:hidden;display:grid;place-items:center">
-   <div id="artistLiveStagePlaceholder" style="padding:30px;text-align:center;color:#aaa">Connecting to your live room…</div>
+  <div class="live-stage-shell">
+   <div class="live-stage-frame">
+    <div id="artistLiveStage"><div id="artistLiveStagePlaceholder" class="live-empty-stage"><div class="live-play-mark">▶</div><b>Preparing your stage</b><small>Your live video will appear here once the room connects.</small></div></div>
+    <div class="live-stage-shade"></div>
+    <div class="live-stage-head"><span class="live-live-badge">● LIVE SESSION</span><span class="live-viewers" id="artistLiveViewerBadge">LIVE AUDIENCE</span></div>
+    <div class="live-stage-artist"><div class="live-artist-copy"><strong>Artist Level Up LIVE</strong><small id="artistLiveRoomMeta">LIVE · Connecting audience…</small></div><div class="live-stage-actions"><button class="live-round-action" id="artistLiveLikeBtn" type="button" aria-label="Like live">♥</button><span class="tiny" style="color:#fff" id="artistLiveLikeCount">0 likes</span></div></div>
+   </div>
+   <div class="live-side-column">
+    <div class="live-comments"><div class="live-comments-head"><b>Live conversation</b><button class="btn" id="artistLiveRefreshChatBtn" type="button">↻ Refresh</button></div><div id="artistLiveChatList"><p class="tiny muted">Comments will appear here.</p></div><div class="live-chat-compose"><input id="artistLiveChatInput" maxlength="500" placeholder="Say something to the artist…"/><button class="btn primary" id="artistLiveChatSendBtn" type="button">Send</button></div></div>
+    <div class="live-section"><div class="live-section-head"><b>Fan support</b><span class="pill">COMING SOON</span></div><p class="live-discover-note">Virtual gifts, coin balance and artist earnings are planned for the monetisation stage.</p><div class="live-monetisation"><div><b>🎁 Virtual gifts</b><small>Animated fan gifts</small></div><div><b>🪙 Fan coins</b><small>Secure coin wallet</small></div><div><b>🏆 Top supporters</b><small>Fan ranking</small></div><div><b>💰 Artist earnings</b><small>Creator payout dashboard</small></div></div></div>
+    <button class="btn red full" id="artistLiveEndBtn" type="button" style="margin-top:12px">End LIVE session</button>
+   </div>
   </div>
-  <div class="row between" style="margin:10px 0"><span class="tiny muted" id="artistLiveRoomMeta">LIVE · 0 viewers</span><button class="btn red" id="artistLiveEndBtn" type="button">End LIVE</button></div>
-  <div class="grid" style="margin:8px 0"><button class="btn" id="artistLiveLikeBtn" type="button">❤️ Like <span id="artistLiveLikeCount">0</span></button><button class="btn" id="artistLiveRefreshChatBtn" type="button">↻ Refresh comments</button></div>
-  <div class="card" style="margin:10px 0;background:#101116"><h3>Live comments</h3><div id="artistLiveChatList" style="max-height:210px;overflow:auto;display:flex;flex-direction:column;gap:8px"><p class="tiny muted">Comments will appear here.</p></div><div class="row" style="margin-top:8px"><input id="artistLiveChatInput" maxlength="500" placeholder="Say something…" style="margin:0"/><button class="btn primary" id="artistLiveChatSendBtn" type="button">Send</button></div></div>
  </div>
- <div class="card" id="artistLiveDiscoverCard" style="margin:12px 0;background:#101116"><div class="row between"><h3>Artists LIVE now</h3><button class="btn" id="artistLiveDiscoverRefresh" type="button">Refresh</button></div><div id="artistLiveDiscoverList"><p class="tiny muted">Loading live artists…</p></div></div>
- <p class="tiny muted">Virtual gifts and coin purchases will be connected in the next monetisation stage. Never share your payment or service passwords with anyone.</p>
+ <div class="live-section" id="artistLiveDiscoverCard"><div class="live-section-head"><div><div class="live-kicker">FIND YOUR NEXT PERFORMANCE</div><h3 style="font-size:18px;margin:5px 0">Artists LIVE now</h3></div><button class="btn" id="artistLiveDiscoverRefresh" type="button">↻ Refresh</button></div><p class="live-discover-note">Join a live session, meet new artists and be part of the audience.</p><div id="artistLiveDiscoverList"><p class="tiny muted">Loading live artists…</p></div></div>
+ <p class="tiny muted" style="margin:12px 2px 2px">Live video, comments and likes use the current streaming service. Gifts, coin purchases and withdrawals are not active yet.</p>
 </div>
 <div class="card creator-tool-panel alu-dj-studio" id="aluDJMixPanel" style="display:none">
  <button class="btn" type="button" onclick="return closeDJMixStudio(event)">← Back to Creator Room</button>
@@ -8685,7 +8743,7 @@ function attachTrack(track,local){
  var placeholder=el('artistLiveStagePlaceholder');if(placeholder)placeholder.remove();
  var node=track.attach();node.playsInline=true;
  if(node.tagName==='AUDIO'){node.style.display='none';}
- else{node.style.width='100%';node.style.height='100%';node.style.maxHeight='65vh';node.style.objectFit='contain';node.muted=!!local;}
+ else{node.style.position='absolute';node.style.inset='0';node.style.width='100%';node.style.height='100%';node.style.maxHeight='none';node.style.objectFit='cover';node.style.zIndex='1';node.muted=!!local;}
  stage.appendChild(node);
 }
 function clearStage(){
@@ -8718,7 +8776,7 @@ async function connectRoom(data,role){
  el('artistLiveSetup').style.display='none';el('artistLiveStageWrap').style.display='block';
  syncAudioPlayback();
  setPill('LIVE');status('You are connected to Artist Level Up LIVE.');
- if(el('artistLiveRoomMeta'))el('artistLiveRoomMeta').textContent='LIVE · '+(role==='host'?'You are hosting':'Watching '+(data.live.artist_name||'artist'));
+ if(el('artistLiveRoomMeta'))el('artistLiveRoomMeta').textContent='LIVE · '+(role==='host'?'You are hosting':'Watching '+(data.live.artist_name||'artist'));if(el('artistLiveViewerBadge'))el('artistLiveViewerBadge').textContent=role==='host'?'YOU ARE HOSTING':'JOINED LIVE';
  if(el('artistLiveEndBtn'))el('artistLiveEndBtn').textContent=role==='host'?'End LIVE':'Leave LIVE';
  startRoomPolling();await refreshChat();
 }

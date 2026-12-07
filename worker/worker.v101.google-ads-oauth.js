@@ -1415,14 +1415,14 @@ async function verifyPaystackSignature(rawBody, signature, secret) {
   return paystackHex(digest) === String(signature).toLowerCase();
 }
 __name(verifyPaystackSignature, "verifyPaystackSignature");
-async function getPaystackSecret(env) {
+function getPaystackSecret(env) {
   // Test mode is opt-in and fail-closed: it never falls back to the live secret.
   if (env.PAYSTACK_MODE === "test") return env.PAYSTACK_TEST_SECRET_KEY || "";
   return env.PAYSTACK_SECRET_KEY || "";
 }
 __name(getPaystackSecret, "getPaystackSecret");
 
-function initializePaystack(env, { email, amountNgn, reference, metadata, returnUrl, subaccount, bearer }) {
+async function initializePaystack(env, { email, amountNgn, reference, metadata, returnUrl, subaccount, bearer }) {
   const paystackSecret = getPaystackSecret(env);
   if (!paystackSecret)
     throw new Error(env.PAYSTACK_MODE === "test" ? "PAYSTACK_TEST_SECRET_KEY is not configured." : "PAYSTACK_SECRET_KEY is not configured in the Cloudflare Worker.");

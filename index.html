@@ -1416,6 +1416,26 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
  body.alu-live-hosting #creatorLivePanel #artistLiveDiscoverCard,body.alu-live-hosting #creatorLivePanel>p.tiny{display:none!important}
  #creatorLivePanel .live-camera-flip{border:1px solid #ffffff35;background:#11131cc9;color:#fff;border-radius:999px;padding:8px 11px;font-size:11px;font-weight:850;backdrop-filter:blur(12px)}
  @media(max-width:520px){body.alu-live-hosting #creatorLivePanel .live-stage-frame{max-height:calc(100dvh - 170px);height:calc(100dvh - 170px);min-height:340px;border-radius:18px}body.alu-live-hosting #creatorLivePanel .live-comments{bottom:78px}body.alu-live-hosting #creatorLivePanel #artistLiveChatList{max-height:115px}}
+ /* V101 LIVE FULL-BLEED HOST VIEW */
+ body.alu-live-hosting{overflow:hidden!important;background:#000!important}
+ body.alu-live-hosting .app{padding:0!important;margin:0!important;max-width:none!important;width:100%!important}
+ body.alu-live-hosting #creatorLivePanel.alu-live-v2{position:fixed!important;inset:0!important;z-index:99999!important;width:100vw!important;height:100vh!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;overflow:hidden!important;background:#000!important;box-sizing:border-box!important}
+ body.alu-live-hosting #creatorLivePanel .live-topbar,body.alu-live-hosting #creatorLivePanel .live-heading{display:none!important}
+ body.alu-live-hosting #creatorLivePanel .live-stage-shell,body.alu-live-hosting #creatorLivePanel .live-stage-shell>div:first-child{display:block!important;position:absolute!important;inset:0!important;width:100%!important;height:100%!important;margin:0!important;padding:0!important}
+ body.alu-live-hosting #creatorLivePanel .live-stage-frame{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;min-height:0!important;aspect-ratio:auto!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+ body.alu-live-hosting #creatorLivePanel #artistLiveStage,body.alu-live-hosting #creatorLivePanel #artistLiveStage video{width:100%!important;height:100%!important;max-height:none!important;object-fit:cover!important}
+ body.alu-live-hosting #creatorLivePanel .live-stage-head{top:max(14px,env(safe-area-inset-top))!important;left:14px!important;right:14px!important}
+ body.alu-live-hosting #creatorLivePanel .live-comments{left:14px!important;right:72px!important;bottom:calc(82px + env(safe-area-inset-bottom))!important;padding-top:12px!important}
+ body.alu-live-hosting #creatorLivePanel #artistLiveChatList{max-height:24dvh!important}
+ body.alu-live-hosting #creatorLivePanel .live-stage-artist{left:auto!important;right:14px!important;bottom:calc(76px + env(safe-area-inset-bottom))!important}
+ body.alu-live-hosting #creatorLivePanel .live-artist-copy{display:none!important}
+ body.alu-live-hosting #creatorLivePanel .live-stage-actions{gap:2px!important}
+ body.alu-live-hosting #creatorLivePanel #artistLiveEndBtn{position:fixed!important;z-index:100001!important;left:14px!important;right:14px!important;bottom:calc(10px + env(safe-area-inset-bottom))!important;width:auto!important;max-width:none!important;min-height:46px!important;margin:0!important;border-radius:999px!important;background:#9f2341ed!important;backdrop-filter:blur(14px)!important;box-shadow:0 6px 24px #0009!important}
+ body.alu-live-hosting #creatorLivePanel .live-side-column{display:contents!important}
+ body.alu-live-hosting #creatorLivePanel .live-side-column>.live-section,body.alu-live-hosting #creatorLivePanel #artistLiveDiscoverCard,body.alu-live-hosting #creatorLivePanel>p.tiny{display:none!important}
+ body.alu-live-hosting #creatorLivePanel .live-stage-note{display:none!important}
+ body.alu-live-hosting #creatorLivePanel .live-comments-head{display:none!important}
+
  </style>
  <div class="live-topbar"><button class="live-back" type="button" onclick="return showCreatorChoices(event)">← Back</button><div class="live-brand">ARTIST <em>LEVEL UP</em> · LIVE</div><span id="artistLiveStatusPill" class="pill">READY</span></div>
  <div class="live-heading"><div><div class="live-kicker">YOUR STAGE. YOUR COMMUNITY.</div><h2>Go LIVE. Make your moment.</h2><p class="tiny muted">Perform for your fans, build your audience and connect in real time.</p></div></div>

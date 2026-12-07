@@ -40,3 +40,11 @@ CREATE TABLE IF NOT EXISTS artist_community_votes (
  PRIMARY KEY (poll_id,user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_artist_community_polls ON artist_community_polls(community_id,created_at DESC);
+
+CREATE TABLE IF NOT EXISTS artist_community_follows (
+ artist_id TEXT NOT NULL REFERENCES artists(id) ON DELETE CASCADE,
+ user_id TEXT NOT NULL REFERENCES app_users(user_id) ON DELETE CASCADE,
+ created_at TEXT NOT NULL,
+ PRIMARY KEY (artist_id,user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_artist_community_follows_user ON artist_community_follows(user_id,created_at DESC);

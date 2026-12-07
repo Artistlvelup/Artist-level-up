@@ -8655,7 +8655,7 @@ function loadSdk(){
  return new Promise(function(resolve,reject){
   var existing=document.querySelector('script[data-alu-livekit-sdk]');
   if(existing){existing.addEventListener('load',function(){resolve(window.LivekitClient)});existing.addEventListener('error',reject);return}
-  var script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js';script.async=true;script.dataset.aluLivekitSdk='1';
+  var script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/livekit-client@2.25.0/dist/livekit-client.umd.min.js';script.async=true;script.dataset.aluLivekitSdk='1';
   script.onload=function(){if(window.LivekitClient)resolve(window.LivekitClient);else reject(new Error('Live video SDK did not initialise.'))};
   script.onerror=function(){reject(new Error('Could not load the live video service. Check your internet connection.'))};
   document.head.appendChild(script);

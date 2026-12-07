@@ -810,10 +810,10 @@ async function artistCommunityRoute(request,env,userId,url){
   await ensure();
   const communityId=cleanText(url.searchParams.get("community_id"),64);
   if(!communityId){
-   const rows=await env.DB.prepare("SELECT c.id,c.artist_id,c.title,c.description,c.created_at,a.artist_name,(SELECT COUNT(*) FROM artist_community_members m WHERE m.community_id=c.id) AS member_count,EXISTS(SELECT 1 FROM artist_community_members mine WHERE mine.community_id=c.id AND mine.user_id=?) AS is_member FROM artist_communities c JOIN artists a ON a.id=c.artist_id WHERE a.status='approved' AND a.suspended=0 ORDER BY member_count DESC,c.created_at DESC LIMIT 60").bind(userId).all();
+   const rows=await env.DB.prepare("SELECT c.id,c.artist_id,c.title,c.description,c.created_at,a.artist_name,(SELECT COUNT(*) FROM artist_community_members m WHERE m.community_id=c.id) AS member_count,EXISTS(SELECT 1 FROM artist_community_members mine WHERE mine.community_id=c.id AND mine.user_id=?) AS is_member,EXISTS(SELECT 1 FROM artist_community_follows f WHERE f.artist_id=a.id AND f.user_id=?) AS is_following,(SELECT COUNT(*) FROM artist_community_follows f WHERE f.artist_id=a.id) AS follower_count FROM artist_communities c JOIN artists a ON a.id=c.artist_id WHERE a.status='approved' AND a.suspended=0 ORDER BY member_count DESC,c.created_at DESC LIMIT 60").bind(userId,userId).all();
    return json({communities:rows.results||[]},200,cors);
   }
-  const community=await env.DB.prepare("SELECT c.id,c.artist_id,c.title,c.description,c.created_at,a.artist_name,a.user_id AS owner_user_id,(SELECT COUNT(*) FROM artist_community_members m WHERE m.community_id=c.id) AS member_count,EXISTS(SELECT 1 FROM artist_community_members mine WHERE mine.community_id=c.id AND mine.user_id=?) AS is_member FROM artist_communities c JOIN artists a ON a.id=c.artist_id WHERE c.id=? AND a.status='approved' AND a.suspended=0").bind(userId,communityId).first();
+  const community=await env.DB.prepare("SELECT c.id,c.artist_id,c.title,c.description,c.created_at,a.artist_name,a.user_id AS owner_user_id,(SELECT COUNT(*) FROM artist_community_members m WHERE m.community_id=c.id) AS member_count,EXISTS(SELECT 1 FROM artist_community_members mine WHERE mine.community_id=c.id AND mine.user_id=?) AS is_member,EXISTS(SELECT 1 FROM artist_community_follows f WHERE f.artist_id=a.id AND f.user_id=?) AS is_following,(SELECT COUNT(*) FROM artist_community_follows f WHERE f.artist_id=a.id) AS follower_count FROM artist_communities c JOIN artists a ON a.id=c.artist_id WHERE c.id=? AND a.status='approved' AND a.suspended=0").bind(userId,userId,communityId).first();
   community.is_owner=community.owner_user_id===userId;delete community.owner_user_id;
   if(!community)return json({error:"Artist community not found."},404,cors);
   const [posts,polls]=await Promise.all([
@@ -827,6 +827,8 @@ async function artistCommunityRoute(request,env,userId,url){
  const community=await env.DB.prepare("SELECT c.id,c.artist_id,a.user_id AS owner_user_id,a.artist_name FROM artist_communities c JOIN artists a ON a.id=c.artist_id WHERE c.id=? AND a.status='approved' AND a.suspended=0").bind(communityId).first();
  if(!community)return json({error:"Artist community not found."},404,cors);
  const isOwner=community.owner_user_id===userId;
+ if(action==="follow"){await env.DB.prepare("INSERT OR IGNORE INTO artist_community_follows(artist_id,user_id,created_at) VALUES(?,?,?)").bind(community.artist_id,userId,now).run();return json({ok:true},200,cors)}
+ if(action==="unfollow"){await env.DB.prepare("DELETE FROM artist_community_follows WHERE artist_id=? AND user_id=?").bind(community.artist_id,userId).run();return json({ok:true},200,cors)}
  if(action==="join"){
   await env.DB.prepare("INSERT OR IGNORE INTO artist_community_members(community_id,user_id,role,created_at) VALUES(?,?,?,?)").bind(communityId,userId,isOwner?"artist":"member",now).run();
   return json({ok:true},200,cors);

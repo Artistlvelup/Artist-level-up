@@ -8714,10 +8714,10 @@ async function startLive(){
  var g=gate(),title=(el('artistLiveTitle').value||'').trim();if(!title){status('Enter a title for your live room first.');return}
  var button=el('artistLiveStartBtn');button.disabled=true;status('Preparing your live room…');
  try{var data=await g.request('/api/me/live/start','POST',{title:title});await connectRoom(data,'host')}
- catch(e){status(e.message||'Could not start your live broadcast.');setPill('NOT LIVE')}
+ catch(e){if(liveId&&liveRole==='host')await leaveLive();status(e.message||'Could not start your live broadcast.');setPill('NOT LIVE')}
  finally{button.disabled=false}
 }
-async function joinLive(id){try{status('Joining live room…');var data=await gate().request('/api/live/'+id+'/join','POST',{});await connectRoom(data,data.role||'viewer')}catch(e){status(e.message||'Could not join this live room.')}}
+async function joinLive(id){try{status('Joining live room…');var data=await gate().request('/api/live/'+id+'/join','POST',{});await connectRoom(data,data.role||'viewer')}catch(e){if(liveId&&liveRole==='viewer')await leaveLive();status(e.message||'Could not join this live room.')}}
 async function leaveLive(){
  var oldId=liveId,wasHost=liveRole==='host';stopPolling();
  try{if(room){await room.disconnect();room=null}}catch(e){}

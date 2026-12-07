@@ -1376,8 +1376,12 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
  #creatorLivePanel #artistLiveChatList{max-height:190px;overflow:auto;display:flex;flex-direction:column;gap:7px;mask-image:linear-gradient(transparent 0%,#000 16%)}
  #creatorLivePanel #artistLiveChatList>div{background:#0d0d15a8!important;border:1px solid #ffffff14!important;border-radius:14px!important;padding:8px 11px!important;font-size:12px!important;max-width:100%;width:max-content;backdrop-filter:blur(8px);text-shadow:0 1px 4px #000}
  #creatorLivePanel .live-chat-compose{display:flex;gap:7px;margin-top:9px;pointer-events:auto}
- #creatorLivePanel .live-chat-compose input{min-width:0;margin:0;background:#10111bc9;border:1px solid #ffffff38;color:#fff;border-radius:999px;padding:12px 15px;backdrop-filter:blur(10px)}
- #creatorLivePanel .live-chat-compose input::placeholder{color:#d1ccda}
+ #creatorLivePanel .live-chat-compose textarea{min-width:0;flex:1;resize:none;min-height:58px;max-height:120px;margin:0;background:#10111be8;border:1px solid #ffffff45;color:#fff;border-radius:18px;padding:14px 16px;backdrop-filter:blur(12px);font:inherit;font-size:14px;line-height:1.45;box-shadow:0 8px 28px #0005}
+ #creatorLivePanel .live-chat-compose textarea::placeholder{color:#d1ccda}
+ #creatorLivePanel .live-chat-compose button{min-height:54px;min-width:54px;border-radius:16px}
+ #creatorLivePanel #artistLiveLikeBtn{transition:transform .16s ease,color .16s ease}
+ #creatorLivePanel #artistLiveLikeBtn.like-pop{transform:scale(1.28);color:#ff5c88;filter:drop-shadow(0 0 9px #ff397d)}
+ #creatorLivePanel .live-like-total{display:inline-flex;align-items:center;gap:5px;padding:7px 11px;border:1px solid #ffffff35;border-radius:999px;background:#17131fc9;color:#fff;font-size:12px;font-weight:850;backdrop-filter:blur(12px)}
  #creatorLivePanel .live-chat-compose button{flex:none;margin:0;border-radius:999px;min-width:52px}
  #creatorLivePanel .live-side-column{display:flex;flex-direction:column;gap:13px;min-width:0}
  #creatorLivePanel .live-section{background:linear-gradient(145deg,#171522,#101119);border:1px solid var(--lv-line);border-radius:20px;padding:17px;margin:0}
@@ -1451,9 +1455,9 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
     <div class="live-stage-frame">
      <div id="artistLiveStage"><div id="artistLiveStagePlaceholder" class="live-empty-stage"><div class="live-play-mark">▶</div><b>Your stage is getting ready</b><small>Your live video will appear here when the room connects.</small></div></div>
      <div class="live-stage-shade"></div>
-     <div class="live-stage-head"><span class="live-live-badge">● LIVE</span><button class="live-community-button" id="artistLiveCommunityBtn" type="button" onclick="return openArtistCommunities(event)">👥 COMMUNITY</button><span class="live-viewers" id="artistLiveViewerBadge">0 watching</span><button class="live-camera-flip" id="artistLiveCameraFlipBtn" type="button" hidden>↻ Flip camera</button></div>
-     <div class="live-comments"><div class="live-comments-head"><button class="btn" id="artistLiveRefreshChatBtn" type="button" aria-label="Refresh comments" hidden>Refresh</button></div><div id="artistLiveChatList"></div><div class="live-chat-compose"><input id="artistLiveChatInput" maxlength="500" placeholder="Add a comment…"/><button class="btn primary" id="artistLiveChatSendBtn" type="button" aria-label="Send comment">➤</button></div></div>
-     <div class="live-stage-artist"><div class="live-artist-copy"><strong>Artist Level Up LIVE</strong><small id="artistLiveRoomMeta">Your audience is joining…</small></div><div class="live-stage-actions"><button class="live-round-action" id="artistLiveLikeBtn" type="button" aria-label="Send a like">♥</button><span class="tiny" style="color:#fff;text-shadow:0 1px 5px #000" id="artistLiveLikeCount">0 likes</span></div></div>
+     <div class="live-stage-head"><span class="live-live-badge">● LIVE</span><button class="live-community-button" id="artistLiveCommunityBtn" type="button" onclick="return openArtistCommunities(event)">👥 COMMUNITY</button><span class="live-viewers" id="artistLiveViewerBadge">0 watching</span><span class="live-like-total">♥ <b id="artistLiveLikeCount">0</b> likes</span><button class="live-camera-flip" id="artistLiveCameraFlipBtn" type="button" hidden>↻ Flip camera</button></div>
+     <div class="live-comments"><div class="live-comments-head"><button class="btn" id="artistLiveRefreshChatBtn" type="button" aria-label="Refresh comments" hidden>Refresh</button></div><div id="artistLiveChatList"></div><div class="live-chat-compose"><textarea id="artistLiveChatInput" maxlength="500" rows="2" placeholder="Write a message…"></textarea><button class="btn primary" id="artistLiveChatSendBtn" type="button" aria-label="Send message">➤</button></div></div>
+     <div class="live-stage-artist"><div class="live-artist-copy"><strong>Artist Level Up LIVE</strong><small id="artistLiveRoomMeta">Your audience is joining…</small></div><div class="live-stage-actions"><button class="live-round-action" id="artistLiveLikeBtn" type="button" aria-label="Send a like">♥</button></div></div>
     </div>
     <p class="live-stage-note">Keep your stream respectful and safe. Your audience can comment and react while you perform.</p>
    </div>
@@ -8867,11 +8871,11 @@ async function connectRoom(data,role){
  el('artistLiveSetup').style.display='none';el('artistLiveStageWrap').style.display='block';
  syncAudioPlayback();
  setPill('LIVE');status('You are connected to Artist Level Up LIVE.');
- if(el('artistLiveRoomMeta'))el('artistLiveRoomMeta').textContent='LIVE · '+(role==='host'?'You are hosting':'Watching '+(data.live.artist_name||'artist'));if(el('artistLiveViewerBadge'))el('artistLiveViewerBadge').textContent=role==='host'?'YOU ARE HOSTING':'JOINED LIVE';
+ if(el('artistLiveRoomMeta'))el('artistLiveRoomMeta').textContent='LIVE · '+(role==='host'?'You are hosting':'Watching '+(data.live.artist_name||'artist'));if(el('artistLiveViewerBadge'))el('artistLiveViewerBadge').textContent=role==='host'?'YOU ARE HOSTING':'JOINED LIVE';if(el('artistLiveLikeCount'))el('artistLiveLikeCount').textContent=String(data.live.like_count||0);
  if(el('artistLiveEndBtn'))el('artistLiveEndBtn').textContent=role==='host'?'End LIVE':'Leave LIVE';
  startRoomPolling();await refreshChat();
 }
-function startRoomPolling(){stopPolling();heartbeatTimer=setInterval(async function(){if(!liveId)return;try{var r=await gate().request('/api/live/'+liveId+'/heartbeat','POST',{});if(el('artistLiveRoomMeta'))el('artistLiveRoomMeta').textContent='LIVE · '+r.viewer_count+' viewers'}catch(e){}},15000);chatTimer=setInterval(refreshChat,2500)}
+function startRoomPolling(){stopPolling();var pulse=async function(){if(!liveId)return;try{var r=await gate().request('/api/live/'+liveId+'/heartbeat','POST',{});if(el('artistLiveRoomMeta'))el('artistLiveRoomMeta').textContent='LIVE · '+r.viewer_count+' viewers';if(el('artistLiveLikeCount'))el('artistLiveLikeCount').textContent=String(r.likes||0)}catch(e){}};pulse();heartbeatTimer=setInterval(pulse,15000);chatTimer=setInterval(refreshChat,2500)}
 function stopPolling(){if(chatTimer)clearInterval(chatTimer);if(heartbeatTimer)clearInterval(heartbeatTimer);chatTimer=heartbeatTimer=null}
 async function refreshChat(){
  if(!liveId)return;
@@ -8909,7 +8913,7 @@ async function sendChat(){
  var input=el('artistLiveChatInput'),message=(input.value||'').trim();if(!message||!liveId)return;input.disabled=true;
  try{await gate().request('/api/live/'+liveId+'/chat','POST',{message:message});input.value='';await refreshChat()}catch(e){status(e.message||'Could not send your comment.')}finally{input.disabled=false;input.focus()}
 }
-async function likeLive(){if(!liveId)return;try{var r=await gate().request('/api/live/'+liveId+'/like','POST',{});if(el('artistLiveLikeCount'))el('artistLiveLikeCount').textContent=String(r.likes||0)}catch(e){status(e.message||'Could not send your like.')}}
+async function likeLive(){if(!liveId)return;var button=el('artistLiveLikeBtn');if(button){button.classList.remove('like-pop');void button.offsetWidth;button.classList.add('like-pop');setTimeout(function(){button.classList.remove('like-pop')},220)}try{var r=await gate().request('/api/live/'+liveId+'/like','POST',{});if(el('artistLiveLikeCount'))el('artistLiveLikeCount').textContent=String(r.likes||0)}catch(e){status(e.message||'Could not send your like.')}}
 var liveCameraFacing='user';
 async function flipLiveCamera(){
  if(!room||liveRole!=='host')return;
@@ -8925,7 +8929,7 @@ function bind(){
  var start=el('artistLiveStartBtn');if(start)start.addEventListener('click',startLive);
  var end=el('artistLiveEndBtn');if(end)end.addEventListener('click',leaveLive);
  var send=el('artistLiveChatSendBtn');if(send)send.addEventListener('click',sendChat);
- var input=el('artistLiveChatInput');if(input)input.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();sendChat()}});
+ var input=el('artistLiveChatInput');if(input)input.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat()}});
  var like=el('artistLiveLikeBtn');if(like)like.addEventListener('click',likeLive);
  var flip=el('artistLiveCameraFlipBtn');if(flip)flip.addEventListener('click',flipLiveCamera);
  var refresh=el('artistLiveDiscoverRefresh');if(refresh)refresh.addEventListener('click',refreshDiscover);

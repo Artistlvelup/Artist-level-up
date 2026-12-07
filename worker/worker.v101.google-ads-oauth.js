@@ -802,6 +802,64 @@ async function memberStreamingRoyaltiesRoute(request, env, userId) {
   return json({ royalties: rows.results || [] }, 200, cors);
 }
 __name(memberStreamingRoyaltiesRoute, "memberStreamingRoyaltiesRoute");
+async function artistCommunityRoute(request,env,userId,url){
+ const cors=corsHeaders(request,env);
+ const now=new Date().toISOString();
+ const ensure=async()=>env.DB.prepare("INSERT OR IGNORE INTO artist_communities(id,artist_id,title,description,created_at) SELECT id,id,artist_name,'Official artist community',? FROM artists WHERE status='approved' AND suspended=0").bind(now).run();
+ if(request.method==="GET"){
+  await ensure();
+  const communityId=cleanText(url.searchParams.get("community_id"),64);
+  if(!communityId){
+   const rows=await env.DB.prepare("SELECT c.id,c.artist_id,c.title,c.description,c.created_at,a.artist_name,(SELECT COUNT(*) FROM artist_community_members m WHERE m.community_id=c.id) AS member_count,EXISTS(SELECT 1 FROM artist_community_members mine WHERE mine.community_id=c.id AND mine.user_id=?) AS is_member FROM artist_communities c JOIN artists a ON a.id=c.artist_id WHERE a.status='approved' AND a.suspended=0 ORDER BY member_count DESC,c.created_at DESC LIMIT 60").bind(userId).all();
+   return json({communities:rows.results||[]},200,cors);
+  }
+  const community=await env.DB.prepare("SELECT c.id,c.artist_id,c.title,c.description,c.created_at,a.artist_name,(SELECT COUNT(*) FROM artist_community_members m WHERE m.community_id=c.id) AS member_count,EXISTS(SELECT 1 FROM artist_community_members mine WHERE mine.community_id=c.id AND mine.user_id=?) AS is_member FROM artist_communities c JOIN artists a ON a.id=c.artist_id WHERE c.id=? AND a.status='approved' AND a.suspended=0").bind(userId,communityId).first();
+  if(!community)return json({error:"Artist community not found."},404,cors);
+  const [posts,polls]=await Promise.all([
+   env.DB.prepare("SELECT p.id,p.user_id,p.body,p.media_url,p.media_type,p.created_at,CASE WHEN p.user_id=a.user_id THEN a.artist_name ELSE 'Community member' END AS author_name FROM artist_community_posts p JOIN artist_communities c ON c.id=p.community_id JOIN artists a ON a.id=c.artist_id WHERE p.community_id=? ORDER BY p.created_at DESC LIMIT 40").bind(communityId).all(),
+   env.DB.prepare("SELECT p.id,p.question,p.options_json,p.ends_at,p.created_at,(SELECT COUNT(*) FROM artist_community_votes v WHERE v.poll_id=p.id) AS vote_count,(SELECT option_index FROM artist_community_votes mine WHERE mine.poll_id=p.id AND mine.user_id=?) AS my_vote FROM artist_community_polls p WHERE p.community_id=? ORDER BY p.created_at DESC LIMIT 20").bind(userId,communityId).all()
+  ]);
+  return json({community,posts:posts.results||[],polls:(polls.results||[]).map(p=>({...p,options:JSON.parse(p.options_json||"[]")}))},200,cors);
+ }
+ if(request.method!=="POST")return json({error:"Method not allowed"},405,cors);
+ const b=await readJson(request),action=cleanText(b.action,24,true),communityId=cleanText(b.community_id,64,true);
+ const community=await env.DB.prepare("SELECT c.id,c.artist_id,a.user_id AS owner_user_id,a.artist_name FROM artist_communities c JOIN artists a ON a.id=c.artist_id WHERE c.id=? AND a.status='approved' AND a.suspended=0").bind(communityId).first();
+ if(!community)return json({error:"Artist community not found."},404,cors);
+ const isOwner=community.owner_user_id===userId;
+ if(action==="join"){
+  await env.DB.prepare("INSERT OR IGNORE INTO artist_community_members(community_id,user_id,role,created_at) VALUES(?,?,?,?)").bind(communityId,userId,isOwner?"artist":"member",now).run();
+  return json({ok:true},200,cors);
+ }
+ if(action==="leave"){
+  if(isOwner)return json({error:"The artist owner cannot leave their own community."},400,cors);
+  await env.DB.prepare("DELETE FROM artist_community_members WHERE community_id=? AND user_id=?").bind(communityId,userId).run();
+  return json({ok:true},200,cors);
+ }
+ const member=await env.DB.prepare("SELECT 1 AS ok FROM artist_community_members WHERE community_id=? AND user_id=?").bind(communityId,userId).first();
+ if(!member)return json({error:"Join this artist community first."},403,cors);
+ if(action==="post"){
+  const body=cleanText(b.body,1000,true);if(!body)return json({error:"Write a community message first."},400,cors);
+  const id=crypto.randomUUID();await env.DB.prepare("INSERT INTO artist_community_posts(id,community_id,user_id,body,created_at) VALUES(?,?,?,?,?)").bind(id,communityId,userId,body,now).run();
+  return json({ok:true,id},201,cors);
+ }
+ if(action==="create_poll"){
+  if(!isOwner)return json({error:"Only the artist can create community polls."},403,cors);
+  const question=cleanText(b.question,240,true),options=Array.isArray(b.options)?b.options.map(x=>cleanText(x,80,true)).filter(Boolean):[];
+  if(!question||options.length<2||options.length>5)return json({error:"Add a question and between 2 and 5 options."},400,cors);
+  const id=crypto.randomUUID();await env.DB.prepare("INSERT INTO artist_community_polls(id,community_id,user_id,question,options_json,ends_at,created_at) VALUES(?,?,?,?,?,?,?)").bind(id,communityId,userId,question,JSON.stringify(options),null,now).run();
+  return json({ok:true,id},201,cors);
+ }
+ if(action==="vote"){
+  const pollId=cleanText(b.poll_id,64,true),index=Number(b.option_index);
+  if(!Number.isInteger(index)||index<0)return json({error:"Choose a valid poll option."},400,cors);
+  const poll=await env.DB.prepare("SELECT options_json FROM artist_community_polls WHERE id=? AND community_id=?").bind(pollId,communityId).first();
+  if(!poll||index>=JSON.parse(poll.options_json||"[]").length)return json({error:"Poll option not found."},404,cors);
+  try{await env.DB.prepare("INSERT INTO artist_community_votes(poll_id,user_id,option_index,created_at) VALUES(?,?,?,?)").bind(pollId,userId,index,now).run()}catch(e){return json({error:"You have already voted in this poll."},409,cors)}
+  return json({ok:true},200,cors);
+ }
+ return json({error:"Unknown community action."},400,cors);
+}
+__name(artistCommunityRoute,"artistCommunityRoute");
 async function communityPostsRoute(request,env,userId){const cors=corsHeaders(request,env);if(request.method==="GET"){const rows=await env.DB.prepare("SELECT id,user_id,media_type,media_url,caption,created_at FROM community_posts WHERE status='published' ORDER BY created_at DESC LIMIT 50").all();return json({posts:rows.results||[]},200,cors)}if(request.method==="POST"){const b=await readJson(request),t=cleanText(b.media_type,12,true),u=cleanText(b.media_url,2048,true),c=cleanText(b.caption,500),ct=cleanText(b.content_type,100,true).toLowerCase();if(!["picture","video"].includes(t))return json({error:"Choose picture or video."},400,cors);const prefix=String(env.R2_PUBLIC_BASE_URL||"").replace(/\/$/,"")+"/community/"+userId+"/";let p;try{p=new URL(u)}catch{return json({error:"Invalid uploaded media URL."},400,cors)}if(!prefix.startsWith("https://")||!u.startsWith(prefix)||p.origin!==new URL(prefix).origin||p.search||p.hash)return json({error:"Upload must belong to your signed-in account."},400,cors);const objectKey=decodeURIComponent(p.pathname.replace(/^\//,""));if(!objectKey.startsWith("community/"+userId+"/"))return json({error:"Invalid community storage path."},400,cors);const stored=await env.MEDIA_BUCKET.head(objectKey);if(!stored||String(stored.httpMetadata?.contentType||"").toLowerCase()!==ct)return json({error:"Uploaded media could not be verified in storage."},400,cors);if(!(t==="video"?VIDEO_TYPES:IMAGE_TYPES).has(ct))return json({error:"Unsupported media type."},415,cors);const id=crypto.randomUUID(),now=new Date().toISOString();await env.DB.prepare("INSERT INTO community_posts(id,user_id,media_type,media_url,content_type,caption,status,created_at) VALUES(?,?,?,?,?,?,'published',?)").bind(id,userId,t,u,ct,c,now).run();return json({ok:true,post:{id,media_type:t,media_url:u,caption:c,created_at:now}},201,cors)}if(request.method==="DELETE"){const b=await readJson(request),id=cleanText(b.id,64,true);if(!/^[0-9a-f-]{36}$/i.test(id))return json({error:"Invalid post."},400,cors);const r=await env.DB.prepare("DELETE FROM community_posts WHERE id=? AND user_id=?").bind(id,userId).run();if(!r.meta?.changes)return json({error:"Post not found or not yours."},404,cors);return json({ok:true},200,cors)}return json({error:"Method not allowed"},405,cors)}
 __name(communityPostsRoute,"communityPostsRoute");
 async function publicVideosRoute(request, env, url) {
@@ -4028,6 +4086,7 @@ var worker_default = {
           return result;
         return json({ error: "Method not allowed" }, 405, cors);
       }
+      if (url.pathname === "/api/artist-communities") { const session=await validateSession(request,env); if(!session)return json({error:"Invalid or expired session"},401,cors); return await artistCommunityRoute(request,env,session.user_id,url); }
       if (url.pathname === "/api/community/posts") { const session=await validateSession(request,env); if(!session)return json({error:"Invalid or expired session"},401,cors); return await communityPostsRoute(request,env,session.user_id); }
       if (url.pathname === "/api/me/media/upload") {
         const session = await validateSession(request, env);

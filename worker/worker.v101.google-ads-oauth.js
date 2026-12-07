@@ -3508,6 +3508,198 @@ async function pushRoute(request,env,session,url){
  return null;
 }
 
+
+function liveB64(value) {
+  return base64url(new TextEncoder().encode(JSON.stringify(value)));
+}
+async function createLiveKitAccessToken(env, userId, roomName, canPublish) {
+  const apiKey = String(env.LIVEKIT_API_KEY || "");
+  const apiSecret = String(env.LIVEKIT_API_SECRET || "");
+  const serverUrl = String(env.LIVEKIT_URL || "");
+  if (!apiKey || apiSecret.length < 24 || !/^wss:\/\//i.test(serverUrl)) {
+    throw new Error("LIVEKIT_NOT_CONFIGURED");
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const header = liveB64({ alg: "HS256", typ: "JWT" });
+  const payload = liveB64({
+    iss: apiKey,
+    sub: userId,
+    nbf: now - 5,
+    exp: now + 3600,
+    video: {
+      roomJoin: true,
+      room: roomName,
+      canPublish: !!canPublish,
+      canSubscribe: true,
+      canPublishData: false
+    }
+  });
+  const unsigned = header + "." + payload;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(apiSecret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const signature = new Uint8Array(await crypto.subtle.sign(
+    "HMAC", key, new TextEncoder().encode(unsigned)
+  ));
+  return { token: unsigned + "." + base64url(signature), serverUrl };
+}
+async function artistLiveRoute(request, env, session, url) {
+  const cors = corsHeaders(request, env);
+  const path = url.pathname;
+  const now = new Date().toISOString();
+  const meStatus = path === "/api/me/live/status";
+  if (path === "/api/live/discover" && request.method === "GET") {
+    const staleCutoff = new Date(Date.now() - 60000).toISOString();
+    await env.DB.prepare(
+      "UPDATE live_sessions SET status='ended',ended_at=?,updated_at=? WHERE status='live' AND id IN (" +
+      "SELECT l.id FROM live_sessions l JOIN artists a ON a.id=l.artist_id LEFT JOIN live_participants p ON p.live_session_id=l.id AND p.role='host' " +
+      "WHERE a.suspended<>0 OR p.id IS NULL OR p.left_at IS NOT NULL OR p.last_seen_at<?)"
+    ).bind(now, now, staleCutoff).run();
+    await env.DB.prepare(
+      "UPDATE live_participants SET left_at=?,last_seen_at=? WHERE left_at IS NULL AND live_session_id IN " +
+      "(SELECT id FROM live_sessions WHERE status='ended' AND ended_at=?)"
+    ).bind(now, now, now).run();
+    const cutoff = new Date(Date.now() - 45000).toISOString();
+    const rows = await env.DB.prepare(
+      "SELECT l.id,l.title,l.cover_url,l.room_name,l.started_at,a.id AS artist_id,a.artist_name," +
+      "(SELECT COUNT(*) FROM live_participants p WHERE p.live_session_id=l.id AND p.role='viewer' AND p.left_at IS NULL AND p.last_seen_at>=?) AS viewer_count " +
+      "FROM live_sessions l JOIN artists a ON a.id=l.artist_id WHERE l.status='live' AND a.suspended=0 " +
+      "ORDER BY l.started_at DESC LIMIT 50"
+    ).bind(cutoff).all();
+    return json({ lives: rows.results || [] }, 200, cors);
+  }
+  if (meStatus && request.method === "GET") {
+    const row = await env.DB.prepare(
+      "SELECT l.id,l.title,l.cover_url,l.room_name,l.status,l.started_at,l.ended_at,a.artist_name " +
+      "FROM live_sessions l JOIN artists a ON a.id=l.artist_id WHERE l.host_user_id=? AND l.status='live' ORDER BY l.started_at DESC LIMIT 1"
+    ).bind(session.user_id).first();
+    return json({ live: row || null }, 200, cors);
+  }
+  if (path === "/api/me/live/start" && request.method === "POST") {
+    const body = await readJson(request);
+    const title = cleanText(body?.title, 120, true);
+    const artist = await env.DB.prepare(
+      "SELECT id,artist_name,status,suspended FROM artists WHERE user_id=? LIMIT 1"
+    ).bind(session.user_id).first();
+    if (!artist || artist.status !== "approved" || artist.suspended) {
+      return json({ error: "An approved, active artist account is required to go LIVE." }, 403, cors);
+    }
+    const existing = await env.DB.prepare(
+      "SELECT id FROM live_sessions WHERE host_user_id=? AND status='live' LIMIT 1"
+    ).bind(session.user_id).first();
+    if (existing) return json({ error: "You already have a live broadcast running." }, 409, cors);
+    const id = crypto.randomUUID();
+    const roomName = "alu-live-" + id;
+    let access;
+    try { access = await createLiveKitAccessToken(env, session.user_id, roomName, true); }
+    catch (error) {
+      if (error?.message === "LIVEKIT_NOT_CONFIGURED") return json({ error: "LIVE_STREAM_PROVIDER_NOT_CONFIGURED" }, 503, cors);
+      throw error;
+    }
+    await env.DB.prepare(
+      "INSERT INTO live_sessions (id,artist_id,host_user_id,room_name,title,status,started_at,created_at,updated_at) VALUES (?,?,?,?,?,'live',?,?,?)"
+    ).bind(id, artist.id, session.user_id, roomName, title, now, now, now).run();
+    await env.DB.prepare(
+      "INSERT INTO live_participants (id,live_session_id,user_id,role,joined_at,last_seen_at,left_at) VALUES (?,?,?,'host',?,?,NULL) " +
+      "ON CONFLICT(live_session_id,user_id) DO UPDATE SET role='host',joined_at=excluded.joined_at,last_seen_at=excluded.last_seen_at,left_at=NULL"
+    ).bind(crypto.randomUUID(), id, session.user_id, now, now).run();
+    return json({ live: { id, title, room_name: roomName, artist_name: artist.artist_name, started_at: now }, token: access.token, server_url: access.serverUrl }, 201, cors);
+  }
+  if (path === "/api/me/live/end" && request.method === "POST") {
+    const body = await readJson(request);
+    const liveId = cleanText(body?.live_id, 80, true);
+    const row = await env.DB.prepare(
+      "SELECT id FROM live_sessions WHERE id=? AND host_user_id=? AND status='live' LIMIT 1"
+    ).bind(liveId, session.user_id).first();
+    if (!row) return json({ error: "Your active live session was not found." }, 404, cors);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE live_sessions SET status='ended',ended_at=?,updated_at=? WHERE id=? AND host_user_id=? AND status='live'").bind(now, now, liveId, session.user_id),
+      env.DB.prepare("UPDATE live_participants SET left_at=?,last_seen_at=? WHERE live_session_id=? AND left_at IS NULL").bind(now, now, liveId)
+    ]);
+    return json({ ok: true, ended_at: now }, 200, cors);
+  }
+  const match = /^\/api\/live\/([0-9a-f-]{36})(?:\/(join|leave|heartbeat|chat|like))?$/.exec(path);
+  if (!match) return null;
+  const liveId = match[1], action = match[2] || "";
+  const live = await env.DB.prepare(
+    "SELECT l.id,l.artist_id,l.host_user_id,l.room_name,l.title,l.status,l.started_at,a.artist_name,a.suspended " +
+    "FROM live_sessions l JOIN artists a ON a.id=l.artist_id WHERE l.id=? LIMIT 1"
+  ).bind(liveId).first();
+  if (!live) return json({ error: "LIVE_ROOM_NOT_FOUND" }, 404, cors);
+  if (live.suspended) return json({ error: "This artist's LIVE access is unavailable." }, 410, cors);
+  if (action === "join" && request.method === "POST") {
+    if (live.status !== "live") return json({ error: "This live broadcast has ended." }, 410, cors);
+    const host = live.host_user_id === session.user_id;
+    let access;
+    try { access = await createLiveKitAccessToken(env, session.user_id, live.room_name, host); }
+    catch (error) { if (error?.message === "LIVEKIT_NOT_CONFIGURED") return json({ error: "LIVE_STREAM_PROVIDER_NOT_CONFIGURED" }, 503, cors); throw error; }
+    await env.DB.prepare(
+      "INSERT INTO live_participants (id,live_session_id,user_id,role,joined_at,last_seen_at,left_at) VALUES (?,?,?,?,?,?,NULL) " +
+      "ON CONFLICT(live_session_id,user_id) DO UPDATE SET role=excluded.role,last_seen_at=excluded.last_seen_at,left_at=NULL"
+    ).bind(crypto.randomUUID(), liveId, session.user_id, host ? "host" : "viewer", now, now).run();
+    return json({ live, role: host ? "host" : "viewer", token: access.token, server_url: access.serverUrl }, 200, cors);
+  }
+  if (action === "leave" && request.method === "POST") {
+    await env.DB.prepare("UPDATE live_participants SET left_at=?,last_seen_at=? WHERE live_session_id=? AND user_id=?").bind(now, now, liveId, session.user_id).run();
+    return json({ ok: true }, 200, cors);
+  }
+  if (action === "heartbeat" && request.method === "POST") {
+    const updated = await env.DB.prepare(
+      "UPDATE live_participants SET last_seen_at=? WHERE live_session_id=? AND user_id=? AND left_at IS NULL"
+    ).bind(now, liveId, session.user_id).run();
+    if (!updated.meta?.changes) return json({ error: "Join this live room first." }, 403, cors);
+    const cutoff = new Date(Date.now() - 45000).toISOString();
+    const count = await env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM live_participants WHERE live_session_id=? AND role='viewer' AND left_at IS NULL AND last_seen_at>=?"
+    ).bind(liveId, cutoff).first();
+    return json({ ok: true, viewer_count: Number(count?.total || 0) }, 200, cors);
+  }
+  if (action === "chat" && (request.method === "GET" || request.method === "POST")) {
+    const participant = await env.DB.prepare(
+      "SELECT id FROM live_participants WHERE live_session_id=? AND user_id=? AND left_at IS NULL LIMIT 1"
+    ).bind(liveId, session.user_id).first();
+    if (!participant) return json({ error: "Join this live room before using chat." }, 403, cors);
+    if (request.method === "GET") {
+      const rows = await env.DB.prepare(
+        "SELECT id,user_id,display_name,message,created_at FROM live_chat_messages WHERE live_session_id=? AND moderation_status='visible' ORDER BY created_at DESC LIMIT 50"
+      ).bind(liveId).all();
+      return json({ messages: (rows.results || []).reverse() }, 200, cors);
+    }
+    const body = await readJson(request);
+    const message = typeof body?.message === "string" ? body.message.trim().replace(/[\u0000-\u001f\u007f]/g, "").slice(0,500) : "";
+    if (!message) return json({ error: "Enter a message first." }, 400, cors);
+    const recent = await env.DB.prepare(
+      "SELECT id FROM live_chat_messages WHERE user_id=? AND created_at>=? ORDER BY created_at DESC LIMIT 1"
+    ).bind(session.user_id, new Date(Date.now()-1200).toISOString()).first();
+    if (recent) return json({ error: "Please wait a moment before sending another comment." }, 429, cors);
+    const profile = await env.DB.prepare(
+      "SELECT COALESCE(NULLIF(a.artist_name,''),NULLIF(p.display_name,''),'Member') AS display_name " +
+      "FROM app_users u LEFT JOIN artists a ON a.user_id=u.user_id LEFT JOIN profiles p ON p.id=u.user_id WHERE u.user_id=? LIMIT 1"
+    ).bind(session.user_id).first();
+    const id = crypto.randomUUID();
+    await env.DB.prepare(
+      "INSERT INTO live_chat_messages (id,live_session_id,user_id,display_name,message,moderation_status,created_at) VALUES (?,?,?,?,?,'visible',?)"
+    ).bind(id, liveId, session.user_id, profile?.display_name || "Member", message, now).run();
+    return json({ message: { id, user_id: session.user_id, display_name: profile?.display_name || "Member", message, created_at: now } }, 201, cors);
+  }
+  if (action === "like" && request.method === "POST") {
+    const participant = await env.DB.prepare(
+      "SELECT id FROM live_participants WHERE live_session_id=? AND user_id=? AND left_at IS NULL LIMIT 1"
+    ).bind(liveId, session.user_id).first();
+    if (!participant) return json({ error: "Join this live room before liking." }, 403, cors);
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO live_likes (id,live_session_id,user_id,created_at) VALUES (?,?,?,?)"
+    ).bind(crypto.randomUUID(), liveId, session.user_id, now).run();
+    const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM live_likes WHERE live_session_id=?").bind(liveId).first();
+    return json({ ok: true, likes: Number(count?.total || 0) }, 200, cors);
+  }
+  return json({ error: "Method not allowed" }, 405, cors);
+}
+
 var worker_default = {
   async fetch(request, env) {
     const cors = corsHeaders(request, env);
@@ -3539,6 +3731,17 @@ var worker_default = {
       return json({ error: "Authentication service is not configured" }, 503, cors);
     }
     try {
+      if (url.pathname === "/api/live/discover" || url.pathname.startsWith("/api/me/live/") || url.pathname.startsWith("/api/live/")) {
+        if (url.pathname === "/api/live/discover" && request.method === "GET") {
+          const result = await artistLiveRoute(request, env, null, url);
+          if (result) return result;
+        } else {
+          const session = await validateSession(request, env);
+          if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+          const result = await artistLiveRoute(request, env, session, url);
+          if (result) return result;
+        }
+      }
       if (url.pathname === "/auth/google/start" || url.pathname === "/api/auth/google/callback") {
         const result = await googleLoginRoute(request, env, url, cors);
         if (result) return result;

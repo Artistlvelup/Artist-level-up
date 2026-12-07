@@ -3702,7 +3702,8 @@ async function artistLiveRoute(request, env, session, url) {
       "INSERT INTO live_participants (id,live_session_id,user_id,role,joined_at,last_seen_at,left_at) VALUES (?,?,?,?,?,?,NULL) " +
       "ON CONFLICT(live_session_id,user_id) DO UPDATE SET role=excluded.role,last_seen_at=excluded.last_seen_at,left_at=NULL"
     ).bind(crypto.randomUUID(), liveId, session.user_id, host ? "host" : "viewer", now, now).run();
-    return json({ live, role: host ? "host" : "viewer", token: access.token, server_url: access.serverUrl }, 200, cors);
+    const likeCount = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM live_likes WHERE live_session_id=?) + (SELECT COUNT(*) FROM live_like_events WHERE live_session_id=?) AS total").bind(liveId, liveId).first();
+    return json({ live: { ...live, like_count: Number(likeCount?.total || 0) }, role: host ? "host" : "viewer", token: access.token, server_url: access.serverUrl }, 200, cors);
   }
   if (action === "leave" && request.method === "POST") {
     await env.DB.prepare("UPDATE live_participants SET left_at=?,last_seen_at=? WHERE live_session_id=? AND user_id=?").bind(now, now, liveId, session.user_id).run();
@@ -3717,7 +3718,8 @@ async function artistLiveRoute(request, env, session, url) {
     const count = await env.DB.prepare(
       "SELECT COUNT(*) AS total FROM live_participants WHERE live_session_id=? AND role='viewer' AND left_at IS NULL AND last_seen_at>=?"
     ).bind(liveId, cutoff).first();
-    return json({ ok: true, viewer_count: Number(count?.total || 0) }, 200, cors);
+    const likes = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM live_likes WHERE live_session_id=?) + (SELECT COUNT(*) FROM live_like_events WHERE live_session_id=?) AS total").bind(liveId, liveId).first();
+    return json({ ok: true, viewer_count: Number(count?.total || 0), likes: Number(likes?.total || 0) }, 200, cors);
   }
   if (action === "chat" && (request.method === "GET" || request.method === "POST")) {
     const participant = await env.DB.prepare(
@@ -3753,9 +3755,9 @@ async function artistLiveRoute(request, env, session, url) {
     ).bind(liveId, session.user_id).first();
     if (!participant) return json({ error: "Join this live room before liking." }, 403, cors);
     await env.DB.prepare(
-      "INSERT OR IGNORE INTO live_likes (id,live_session_id,user_id,created_at) VALUES (?,?,?,?)"
+      "INSERT INTO live_like_events (id,live_session_id,user_id,created_at) VALUES (?,?,?,?)"
     ).bind(crypto.randomUUID(), liveId, session.user_id, now).run();
-    const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM live_likes WHERE live_session_id=?").bind(liveId).first();
+    const count = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM live_likes WHERE live_session_id=?) + (SELECT COUNT(*) FROM live_like_events WHERE live_session_id=?) AS total").bind(liveId, liveId).first();
     return json({ ok: true, likes: Number(count?.total || 0) }, 200, cors);
   }
   return json({ error: "Method not allowed" }, 405, cors);

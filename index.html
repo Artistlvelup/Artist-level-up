@@ -5745,7 +5745,7 @@ function openCreatorTool(tool,e){
   var choice=document.getElementById('creatorRoomChoice');
   if(choice) choice.style.display='none';
   document.querySelectorAll('#create .creator-tool-panel').forEach(function(el){el.style.display='none';});
-  var ids={music:'creatorMusicPanel',distribution:'creatorDistributionPanel',video:'creatorVideoPanel',picture:'creatorPicturePanel'};
+  var ids={music:'creatorMusicPanel',distribution:'creatorDistributionPanel',video:'creatorVideoPanel',picture:'creatorPicturePanel',live:'creatorLivePanel'};
   var id=ids[tool]||'creatorMusicPanel';
   var panel=document.getElementById(id);
   if(panel) panel.style.display='block';

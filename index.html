@@ -1407,6 +1407,8 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
  body.alu-live-hosting .nav{display:none!important}
  body.alu-live-hosting .app{padding-bottom:env(safe-area-inset-bottom)!important}
  body.alu-live-hosting #creatorLivePanel .live-heading{display:none!important}
+ body.alu-live-hosting #creatorLivePanel .live-comments-head{display:none!important}
+ body.alu-live-hosting #creatorLivePanel .live-stage-note{display:none!important}
  body.alu-live-hosting #creatorLivePanel .live-side-column{display:contents!important}
  body.alu-live-hosting #creatorLivePanel .live-side-column>.live-section{display:none!important}
  body.alu-live-hosting #creatorLivePanel #artistLiveEndBtn{position:fixed!important;z-index:10000;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom));width:calc(100% - 32px);max-width:488px;margin:0 auto!important;box-shadow:0 8px 28px #0009}
@@ -1430,7 +1432,7 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
      <div id="artistLiveStage"><div id="artistLiveStagePlaceholder" class="live-empty-stage"><div class="live-play-mark">▶</div><b>Your stage is getting ready</b><small>Your live video will appear here when the room connects.</small></div></div>
      <div class="live-stage-shade"></div>
      <div class="live-stage-head"><span class="live-live-badge">● LIVE</span><span class="live-viewers" id="artistLiveViewerBadge">0 watching</span><button class="live-camera-flip" id="artistLiveCameraFlipBtn" type="button" hidden>↻ Flip camera</button></div>
-     <div class="live-comments"><div class="live-comments-head"><b>LIVE CHAT</b><button class="btn" id="artistLiveRefreshChatBtn" type="button">Refresh</button></div><div id="artistLiveChatList"><p class="tiny muted">Say hello to your audience…</p></div><div class="live-chat-compose"><input id="artistLiveChatInput" maxlength="500" placeholder="Add a comment…"/><button class="btn primary" id="artistLiveChatSendBtn" type="button" aria-label="Send comment">➤</button></div></div>
+     <div class="live-comments"><div class="live-comments-head"><button class="btn" id="artistLiveRefreshChatBtn" type="button" aria-label="Refresh comments" hidden>Refresh</button></div><div id="artistLiveChatList"></div><div class="live-chat-compose"><input id="artistLiveChatInput" maxlength="500" placeholder="Add a comment…"/><button class="btn primary" id="artistLiveChatSendBtn" type="button" aria-label="Send comment">➤</button></div></div>
      <div class="live-stage-artist"><div class="live-artist-copy"><strong>Artist Level Up LIVE</strong><small id="artistLiveRoomMeta">Your audience is joining…</small></div><div class="live-stage-actions"><button class="live-round-action" id="artistLiveLikeBtn" type="button" aria-label="Send a like">♥</button><span class="tiny" style="color:#fff;text-shadow:0 1px 5px #000" id="artistLiveLikeCount">0 likes</span></div></div>
     </div>
     <p class="live-stage-note">Keep your stream respectful and safe. Your audience can comment and react while you perform.</p>
@@ -8816,7 +8818,7 @@ async function refreshChat(){
  try{
   var r=await gate().request('/api/live/'+liveId+'/chat','GET'),list=el('artistLiveChatList');if(!list)return;
   var messages=r.messages||[];list.replaceChildren();
-  if(!messages.length){var empty=document.createElement('p');empty.className='tiny muted';empty.textContent='No comments yet. Say hello!';list.appendChild(empty);return}
+  if(!messages.length){list.replaceChildren();return}
   messages.forEach(function(m){var line=document.createElement('div');line.style.cssText='font-size:12px;line-height:1.4;padding:6px 8px;border-radius:9px;background:#1c1d24';var name=document.createElement('b');name.style.color='#ffd21c';name.textContent=(m.display_name||'Member')+': ';var body=document.createElement('span');body.textContent=m.message||'';line.append(name,body);list.appendChild(line)});
   list.scrollTop=list.scrollHeight;
  }catch(e){}

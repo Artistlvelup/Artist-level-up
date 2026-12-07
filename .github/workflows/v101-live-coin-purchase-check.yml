@@ -29,6 +29,11 @@ jobs:
           node-version: "22"
       - name: Check Worker JavaScript syntax
         run: node --check worker/worker.v101.google-ads-oauth.js
+      - name: Ensure LIVE coin sandbox uses test credentials only
+        run: |
+          grep -Fq 'if (env.PAYSTACK_MODE === "test") return env.PAYSTACK_TEST_SECRET_KEY || "";' worker/worker.v101.google-ads-oauth.js
+          grep -Fq 'verifyPaystackSignature(raw, signature, paystackSecret)' worker/worker.v101.google-ads-oauth.js
+          grep -Fq 'Authorization: "Bearer " + paystackSecret' worker/worker.v101.google-ads-oauth.js
       - name: Validate LIVE wallet, coin purchase and replay safety
         run: |
           python3 - <<'PY'

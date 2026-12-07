@@ -8848,12 +8848,14 @@ async function sendChat(){
  try{await gate().request('/api/live/'+liveId+'/chat','POST',{message:message});input.value='';await refreshChat()}catch(e){status(e.message||'Could not send your comment.')}finally{input.disabled=false;input.focus()}
 }
 async function likeLive(){if(!liveId)return;try{var r=await gate().request('/api/live/'+liveId+'/like','POST',{});if(el('artistLiveLikeCount'))el('artistLiveLikeCount').textContent=String(r.likes||0)}catch(e){status(e.message||'Could not send your like.')}}
+var liveCameraFacing='user';
 async function flipLiveCamera(){
  if(!room||liveRole!=='host')return;
  var publication=room.localParticipant.getTrackPublication(window.LivekitClient.Track.Source.Camera);
  if(!publication||!publication.track){status('Camera is not ready yet. Please try again.');return}
  var button=el('artistLiveCameraFlipBtn');if(button)button.disabled=true;
- try{await publication.track.switchCamera();status('Camera view switched.')}
+ var nextFacing=liveCameraFacing==='user'?'environment':'user';
+ try{await publication.track.restartTrack({facingMode:nextFacing});liveCameraFacing=nextFacing;status(nextFacing==='user'?'Front camera selected.':'Back camera selected.')}
  catch(e){status('Could not switch camera on this device. Check camera permissions.')}
  finally{if(button)button.disabled=false}
 }

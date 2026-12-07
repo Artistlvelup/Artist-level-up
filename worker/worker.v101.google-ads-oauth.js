@@ -3623,7 +3623,9 @@ async function artistLiveRoute(request, env, session, url) {
   if (action === "join" && request.method === "POST") {
     if (live.status !== "live") return json({ error: "This live broadcast has ended." }, 410, cors);
     const host = live.host_user_id === session.user_id;
-    let access;\n    try { access = await createLiveKitAccessToken(env, session.user_id, live.room_name, host); }\n    catch (error) { if (error?.message === "LIVEKIT_NOT_CONFIGURED") return json({ error: "LIVE_STREAM_PROVIDER_NOT_CONFIGURED" }, 503, cors); throw error; }
+    let access;
+    try { access = await createLiveKitAccessToken(env, session.user_id, live.room_name, host); }
+    catch (error) { if (error?.message === "LIVEKIT_NOT_CONFIGURED") return json({ error: "LIVE_STREAM_PROVIDER_NOT_CONFIGURED" }, 503, cors); throw error; }
     await env.DB.prepare(
       "INSERT INTO live_participants (id,live_session_id,user_id,role,joined_at,last_seen_at,left_at) VALUES (?,?,?,?,?,?,NULL) " +
       "ON CONFLICT(live_session_id,user_id) DO UPDATE SET role=excluded.role,last_seen_at=excluded.last_seen_at,left_at=NULL"

@@ -1415,14 +1415,22 @@ async function verifyPaystackSignature(rawBody, signature, secret) {
   return paystackHex(digest) === String(signature).toLowerCase();
 }
 __name(verifyPaystackSignature, "verifyPaystackSignature");
-async function initializePaystack(env, { email, amountNgn, reference, metadata, returnUrl, subaccount, bearer }) {
-  if (!env.PAYSTACK_SECRET_KEY)
-    throw new Error("PAYSTACK_SECRET_KEY is not configured in the Cloudflare Worker.");
+async function getPaystackSecret(env) {
+  // Test mode is opt-in and fail-closed: it never falls back to the live secret.
+  if (env.PAYSTACK_MODE === "test") return env.PAYSTACK_TEST_SECRET_KEY || "";
+  return env.PAYSTACK_SECRET_KEY || "";
+}
+__name(getPaystackSecret, "getPaystackSecret");
+
+function initializePaystack(env, { email, amountNgn, reference, metadata, returnUrl, subaccount, bearer }) {
+  const paystackSecret = getPaystackSecret(env);
+  if (!paystackSecret)
+    throw new Error(env.PAYSTACK_MODE === "test" ? "PAYSTACK_TEST_SECRET_KEY is not configured." : "PAYSTACK_SECRET_KEY is not configured in the Cloudflare Worker.");
   const callback = String(returnUrl || env.APP_PUBLIC_URL || "https://artistlevelup.com.ng");
   const safeCallback = /^https:\/\/(artistlevelup\.com\.ng|www\.artistlevelup\.com\.ng)(\/|$)/i.test(callback) ? callback : "https://artistlevelup.com.ng";
   const response2 = await fetch("https://api.paystack.co/transaction/initialize", {
     method: "POST",
-    headers: { Authorization: "Bearer " + env.PAYSTACK_SECRET_KEY, "Content-Type": "application/json" },
+    headers: { Authorization: "Bearer " + paystackSecret, "Content-Type": "application/json" },
     body: JSON.stringify({
       email,
       amount: Math.round(Number(amountNgn) * 100),
@@ -1467,7 +1475,7 @@ async function liveCoinCheckoutRoute(request, env, userId) {
   if(!Number.isSafeInteger(coins)||![50,100,200,500,1000,2000,5000].includes(coins)) return json({error:"Choose one of the available LIVE coin packages."},400,cors);
   const credentials=await env.DB.prepare("SELECT email_normalized,email_verified_at FROM app_credentials WHERE user_id=? LIMIT 1").bind(userId).first();
   if(!credentials?.email_normalized||!credentials.email_verified_at) return json({error:"Verify your member email before buying LIVE coins."},403,cors);
-  if(!env.PAYSTACK_SECRET_KEY) return json({error:"Paystack is not configured."},503,cors);
+  if(!getPaystackSecret(env)) return json({error:"Paystack is not configured for this environment."},503,cors);
   const amount=coins*15, reference="ALU-COIN-"+crypto.randomUUID(), now=new Date().toISOString();
   await env.DB.batch([
     env.DB.prepare("INSERT OR IGNORE INTO live_gift_wallets (account_key,account_type,owner_user_id,balance_coins,created_at,updated_at) VALUES (?,'user',?,0,?,?)").bind("user:"+userId,userId,now,now),
@@ -1849,11 +1857,12 @@ async function adminAdCampaignsRoute(request,env,session,url) {
 async function paystackWebhookRoute(request, env) {
   if (request.method !== "POST")
     return json({ error: "Method not allowed" }, 405);
-  if (!env.PAYSTACK_SECRET_KEY)
-    return json({ error: "Payment provider is not configured" }, 503);
+  const paystackSecret = getPaystackSecret(env);
+  if (!paystackSecret)
+    return json({ error: "Payment provider is not configured for this environment" }, 503);
   const raw = await request.text();
   const signature = request.headers.get("x-paystack-signature") || "";
-  if (!await verifyPaystackSignature(raw, signature, env.PAYSTACK_SECRET_KEY)) {
+  if (!await verifyPaystackSignature(raw, signature, paystackSecret)) {
     return json({ error: "Invalid Paystack signature" }, 401);
   }
   let event;
@@ -1869,10 +1878,10 @@ async function paystackWebhookRoute(request, env) {
     return json({ error: "Missing payment reference" }, 400);
   const coinOrder=await env.DB.prepare("SELECT id,user_id,amount_ngn,currency,coin_amount,status FROM live_coin_purchase_orders WHERE reference=? LIMIT 1").bind(reference).first();
   if(coinOrder) {
-    if(!env.PAYSTACK_SECRET_KEY) return json({error:"Payment verification is temporarily unavailable."},503);
+    if(!paystackSecret) return json({error:"Payment verification is temporarily unavailable."},503);
     let verifiedPayment;
     try {
-      const verifyResponse=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(reference),{headers:{Authorization:"Bearer "+env.PAYSTACK_SECRET_KEY,"Accept":"application/json"}});
+      const verifyResponse=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(reference),{headers:{Authorization:"Bearer "+paystackSecret,"Accept":"application/json"}});
       const verifyResult=await verifyResponse.json().catch(()=>({}));
       verifiedPayment=verifyResult?.data;
       if(!verifyResponse.ok||verifyResult?.status!==true||verifiedPayment?.status!=="success"||String(verifiedPayment?.reference||"")!==reference) return json({error:"Paystack could not independently verify this LIVE coin payment."},503);

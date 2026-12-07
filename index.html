@@ -7196,7 +7196,21 @@ async function handleCloudflareCallback(){
   catch(e){url.searchParams.delete('auth_login');history.replaceState({},'',url.toString());open('login');var box=document.getElementById('aluMemberLoginError');if(box)box.textContent=e.message||'This login link is invalid or expired. Request a new one.'}
  }
 }
-async function boot(){await handleCloudflareCallback();if(await resumeCloudMember()){memberRestoreDone=true;close();return}/* A saved token that remains after restore means the server did not explicitly reject the session. Keep the login gate hidden during temporary network/API failures; resumeCloudMember clears the token when it detects an invalid or expired session. */if(token()){var gate=document.getElementById('aluMemberGateV101');if(gate)gate.classList.remove('show');document.body.classList.remove('alu-member-locked-v101');return}open()}
+async function boot(){
+ /* Show the member gate before waiting for network-based session restoration. A stale token or slow Worker must never leave the user without a visible way to log in. */
+ open(token()?'login':undefined);
+ try{
+  await handleCloudflareCallback();
+  if(await resumeCloudMember()){memberRestoreDone=true;close();return}
+ }catch(error){window.__ALU_MEMBER_RESTORE_ERROR=error?.message||'Could not restore your saved session.'}
+ if(token()){
+  open('login');
+  var loginError=document.getElementById('aluMemberLoginError');
+  if(loginError)loginError.textContent='Your saved session could not be restored. Please log in again.';
+  return;
+ }
+ open();
+}
 function startMemberRestore(){window.ALU_MEMBER_RESTORE_PROMISE=boot();return window.ALU_MEMBER_RESTORE_PROMISE}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',startMemberRestore,{once:true});else setTimeout(startMemberRestore,0);
 })();

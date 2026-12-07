@@ -1869,8 +1869,19 @@ async function paystackWebhookRoute(request, env) {
     return json({ error: "Missing payment reference" }, 400);
   const coinOrder=await env.DB.prepare("SELECT id,user_id,amount_ngn,currency,coin_amount,status FROM live_coin_purchase_orders WHERE reference=? LIMIT 1").bind(reference).first();
   if(coinOrder) {
+    if(!env.PAYSTACK_SECRET_KEY) return json({error:"Payment verification is temporarily unavailable."},503);
+    let verifiedPayment;
+    try {
+      const verifyResponse=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(reference),{headers:{Authorization:"Bearer "+env.PAYSTACK_SECRET_KEY,"Accept":"application/json"}});
+      const verifyResult=await verifyResponse.json().catch(()=>({}));
+      verifiedPayment=verifyResult?.data;
+      if(!verifyResponse.ok||verifyResult?.status!==true||verifiedPayment?.status!=="success"||String(verifiedPayment?.reference||"")!==reference) return json({error:"Paystack could not independently verify this LIVE coin payment."},503);
+    } catch {
+      return json({error:"Paystack verification is temporarily unavailable; the webhook can be retried."},503);
+    }
     const expectedAmount=Math.round(Number(coinOrder.amount_ngn)*100);
-    if(String(event?.data?.status||"")!=="success"||Number(event?.data?.amount||0)!==expectedAmount||String(event?.data?.currency||"")!=="NGN"||coinOrder.currency!=="NGN"||Number(coinOrder.coin_amount)*15!==Number(coinOrder.amount_ngn)) return json({error:"LIVE coin payment amount, currency or status does not match the purchase order."},400);
+    const providerTransactionId=Number(verifiedPayment?.id);
+    if(!Number.isSafeInteger(providerTransactionId)||providerTransactionId<=0||Number(verifiedPayment?.amount)!==expectedAmount||String(verifiedPayment?.currency||"")!=="NGN"||String(event?.data?.status||"")!=="success"||Number(event?.data?.amount||0)!==expectedAmount||String(event?.data?.currency||"")!=="NGN"||coinOrder.currency!=="NGN"||Number(coinOrder.coin_amount)*15!==Number(coinOrder.amount_ngn)) return json({error:"LIVE coin payment amount, currency or status does not match the purchase order."},400);
     if(coinOrder.status==="paid") return json({received:true,duplicate:true,live_coins_credited:true},200);
     if(coinOrder.status!=="pending") return json({error:"This LIVE coin purchase is not pending."},409);
     const now=new Date().toISOString(), transactionId=crypto.randomUUID(), accountKey="user:"+coinOrder.user_id;
@@ -1879,7 +1890,7 @@ async function paystackWebhookRoute(request, env) {
       env.DB.prepare("INSERT INTO live_gift_transactions (id,reference,transaction_type,sender_user_id,coin_amount,created_at) SELECT ?,?,'coin_purchase',?,?,? WHERE EXISTS (SELECT 1 FROM live_coin_purchase_orders WHERE reference=? AND status='pending')").bind(transactionId,"livecoin:"+reference,coinOrder.user_id,coinOrder.coin_amount,now,reference),
       env.DB.prepare("UPDATE live_gift_wallets SET balance_coins=balance_coins+?,updated_at=? WHERE account_key=? AND EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(coinOrder.coin_amount,now,accountKey,transactionId),
       env.DB.prepare("INSERT INTO live_gift_ledger (id,transaction_id,account_key,amount_coins,created_at) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(crypto.randomUUID(),transactionId,accountKey,coinOrder.coin_amount,now,transactionId),
-      env.DB.prepare("UPDATE live_coin_purchase_orders SET status='paid',provider_transaction_id=?,paid_at=? WHERE reference=? AND status='pending' AND EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(String(event?.data?.id||""),now,reference,transactionId)
+      env.DB.prepare("UPDATE live_coin_purchase_orders SET status='paid',provider_transaction_id=?,paid_at=? WHERE reference=? AND status='pending' AND EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(String(providerTransactionId),now,reference,transactionId)
     ]);
     const credited=await env.DB.prepare("SELECT status FROM live_coin_purchase_orders WHERE reference=? LIMIT 1").bind(reference).first();
     if(credited?.status!=="paid") return json({error:"LIVE coin credit could not be confirmed; Paystack will retry this webhook."},503);

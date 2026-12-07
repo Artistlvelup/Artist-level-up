@@ -1881,7 +1881,12 @@ async function paystackWebhookRoute(request, env) {
     }
     const expectedAmount=Math.round(Number(coinOrder.amount_ngn)*100);
     const providerTransactionId=Number(verifiedPayment?.id);
-    if(!Number.isSafeInteger(providerTransactionId)||providerTransactionId<=0||Number(verifiedPayment?.amount)!==expectedAmount||String(verifiedPayment?.currency||"")!=="NGN"||String(event?.data?.status||"")!=="success"||Number(event?.data?.amount||0)!==expectedAmount||String(event?.data?.currency||"")!=="NGN"||coinOrder.currency!=="NGN"||Number(coinOrder.coin_amount)*15!==Number(coinOrder.amount_ngn)) return json({error:"LIVE coin payment amount, currency or status does not match the purchase order."},400);
+    let verifiedMetadata=verifiedPayment?.metadata;
+    if(typeof verifiedMetadata==="string") {
+      try { verifiedMetadata=JSON.parse(verifiedMetadata); } catch { verifiedMetadata=null; }
+    }
+    const eventTransactionId=Number(event?.data?.id);
+    if(!Number.isSafeInteger(providerTransactionId)||providerTransactionId<=0||eventTransactionId!==providerTransactionId||Number(verifiedPayment?.amount)!==expectedAmount||String(verifiedPayment?.currency||"")!=="NGN"||String(event?.data?.status||"")!=="success"||Number(event?.data?.amount||0)!==expectedAmount||String(event?.data?.currency||"")!=="NGN"||coinOrder.currency!=="NGN"||Number(coinOrder.coin_amount)*15!==Number(coinOrder.amount_ngn)||!verifiedMetadata||verifiedMetadata.purpose!=="live_coin_purchase"||String(verifiedMetadata.user_id||"")!==String(coinOrder.user_id)||Number(verifiedMetadata.coin_amount)!==Number(coinOrder.coin_amount)) return json({error:"LIVE coin payment amount, currency, transaction ID or metadata does not match the purchase order."},400);
     if(coinOrder.status==="paid") return json({received:true,duplicate:true,live_coins_credited:true},200);
     if(coinOrder.status!=="pending") return json({error:"This LIVE coin purchase is not pending."},409);
     const now=new Date().toISOString(), transactionId=crypto.randomUUID(), accountKey="user:"+coinOrder.user_id;

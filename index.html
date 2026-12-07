@@ -8678,11 +8678,22 @@ function clearStage(){
  var stage=el('artistLiveStage');if(!stage)return;stage.replaceChildren();
  var p=document.createElement('div');p.id='artistLiveStagePlaceholder';p.style.cssText='padding:30px;text-align:center;color:#aaa';p.textContent='Your live video will appear here.';stage.appendChild(p);
 }
+function syncAudioPlayback(){
+ var stage=el('artistLiveStage');if(!stage||!room)return;
+ var existing=el('artistLiveEnableAudioBtn');
+ if(room.canPlaybackAudio){if(existing)existing.remove();return}
+ if(!existing){
+  var button=document.createElement('button');button.id='artistLiveEnableAudioBtn';button.className='btn primary';button.type='button';button.textContent='🔊 Tap to enable sound';button.style.cssText='position:absolute;z-index:5;left:50%;bottom:14px;transform:translateX(-50%);white-space:nowrap';
+  button.addEventListener('click',async function(){try{await room.startAudio();button.remove()}catch(e){status('Tap again to enable LIVE audio.')}});
+  stage.appendChild(button);
+ }
+}
 async function connectRoom(data,role){
  var sdk=await loadSdk();
  room=new sdk.Room({adaptiveStream:true,dynacast:true});
  room.on(sdk.RoomEvent.TrackSubscribed,function(track){attachTrack(track,false)});
  room.on(sdk.RoomEvent.TrackUnsubscribed,function(track){track.detach().forEach(function(node){node.remove()})});
+ room.on(sdk.RoomEvent.AudioPlaybackStatusChanged,syncAudioPlayback);
  room.on(sdk.RoomEvent.Disconnected,function(){setPill('DISCONNECTED')});
  await room.connect(data.server_url,data.token);
  if(role==='host'){
@@ -8691,6 +8702,7 @@ async function connectRoom(data,role){
  }
  liveId=data.live.id;liveRole=role;
  el('artistLiveSetup').style.display='none';el('artistLiveStageWrap').style.display='block';
+ syncAudioPlayback();
  setPill('LIVE');status('You are connected to Artist Level Up LIVE.');
  if(el('artistLiveRoomMeta'))el('artistLiveRoomMeta').textContent='LIVE · '+(role==='host'?'You are hosting':'Watching '+(data.live.artist_name||'artist'));
  if(el('artistLiveEndBtn'))el('artistLiveEndBtn').textContent=role==='host'?'End LIVE':'Leave LIVE';

@@ -814,8 +814,8 @@ async function artistCommunityRoute(request,env,userId,url){
    return json({communities:rows.results||[]},200,cors);
   }
   const community=await env.DB.prepare("SELECT c.id,c.artist_id,c.title,c.description,c.created_at,a.artist_name,a.user_id AS owner_user_id,(SELECT COUNT(*) FROM artist_community_members m WHERE m.community_id=c.id) AS member_count,EXISTS(SELECT 1 FROM artist_community_members mine WHERE mine.community_id=c.id AND mine.user_id=?) AS is_member,EXISTS(SELECT 1 FROM artist_community_follows f WHERE f.artist_id=a.id AND f.user_id=?) AS is_following,(SELECT COUNT(*) FROM artist_community_follows f WHERE f.artist_id=a.id) AS follower_count FROM artist_communities c JOIN artists a ON a.id=c.artist_id WHERE c.id=? AND a.status='approved' AND a.suspended=0").bind(userId,userId,communityId).first();
-  community.is_owner=community.owner_user_id===userId;delete community.owner_user_id;
   if(!community)return json({error:"Artist community not found."},404,cors);
+  community.is_owner=community.owner_user_id===userId;delete community.owner_user_id;
   const [posts,polls]=await Promise.all([
    env.DB.prepare("SELECT p.id,p.user_id,p.body,p.media_url,p.media_type,p.created_at,CASE WHEN p.user_id=a.user_id THEN a.artist_name ELSE 'Community member' END AS author_name FROM artist_community_posts p JOIN artist_communities c ON c.id=p.community_id JOIN artists a ON a.id=c.artist_id WHERE p.community_id=? ORDER BY p.created_at DESC LIMIT 40").bind(communityId).all(),
    env.DB.prepare("SELECT p.id,p.question,p.options_json,p.ends_at,p.created_at,(SELECT COUNT(*) FROM artist_community_votes v WHERE v.poll_id=p.id) AS vote_count,(SELECT option_index FROM artist_community_votes mine WHERE mine.poll_id=p.id AND mine.user_id=?) AS my_vote FROM artist_community_polls p WHERE p.community_id=? ORDER BY p.created_at DESC LIMIT 20").bind(userId,communityId).all()

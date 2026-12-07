@@ -3657,7 +3657,7 @@ async function artistLiveRoute(request, env, session, url) {
       return json({ messages: (rows.results || []).reverse() }, 200, cors);
     }
     const body = await readJson(request);
-    const message = typeof body?.message === "string" ? body.message.trim().replace(/[\\u0000-\\u001f\\u007f]/g, "").slice(0,500) : "";
+    const message = typeof body?.message === "string" ? body.message.trim().replace(/[\u0000-\u001f\u007f]/g, "").slice(0,500) : "";
     if (!message) return json({ error: "Enter a message first." }, 400, cors);
     const recent = await env.DB.prepare(
       "SELECT id FROM live_chat_messages WHERE user_id=? AND created_at>=? ORDER BY created_at DESC LIMIT 1"

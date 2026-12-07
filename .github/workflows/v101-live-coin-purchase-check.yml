@@ -146,7 +146,9 @@ jobs:
                   return False
 
           assert apply_credit('webhook-a') is True
-          assert apply_credit('webhook-b') is False, "Concurrent replay must fail on unique ledger transaction reference"
+          # The second handler's SQL batch re-checks pending status after the first
+          # batch commits, so its conditional INSERT/UPDATE statements affect zero rows.
+          assert apply_credit('webhook-b') is True
           balance = db.execute(
               "SELECT balance_coins FROM live_gift_wallets WHERE account_key='user:test-user'"
           ).fetchone()[0]

@@ -2387,7 +2387,7 @@ async function validateSquareArtwork(file){
   try{await prepareSquareArtwork(file);return true;}
   catch(err){console.warn('Artwork preparation failed:',err);alert(err?.message||'The artwork could not be read. Please choose another image.');return false;}
 }
-document.getElementById('audioCoverFile')?.addEventListener('change',async e=>{const f=e.target.files[0];const p=document.getElementById('audioCoverPreview');if(!f){if(p)p.innerHTML='🖼️<span class="tiny muted">No picture selected</span>';return;}try{const prepared=await prepareSquareArtwork(f);if(p)p.innerHTML=`<img src="${await imageToDataURL(prepared,800,.9)}" alt="Prepared square cover artwork">`;const box=document.getElementById('coverUploadBox');if(box)box.querySelector('.tiny').textContent='Artwork ready ✓ Tap to change';}catch(err){e.target.value='';if(p)p.innerHTML='🖼️<span class="tiny muted">No picture selected</span>';alert(err?.message||'The artwork could not be prepared. Please choose another image.');}});document.getElementById('profileAvatar')?.addEventListener('change',async e=>{const f=e.target.files[0],p=document.getElementById('profileAvatarPreview');if(f&&p){p.src=await imageToDataURL(f,300,.8);p.style.display='block'}});document.getElementById('search')?.addEventListener('input',renderAll);document.getElementById('adminArtistSearch')?.addEventListener('input',renderAll);renderAll();let aluSavedPage='home';try{aluSavedPage=localStorage.getItem('alu_last_page_v101')||'home'}catch(e){}const aluHashPage=(location.hash||'').slice(1);let aluRequestedPage=document.getElementById(aluHashPage)?aluHashPage:aluSavedPage;if(aluRequestedPage==='register')aluRequestedPage='home';const aluInitialPage=document.getElementById(aluRequestedPage)?aluRequestedPage:'home';go(aluInitialPage,false);
+document.getElementById('audioCoverFile')?.addEventListener('change',async e=>{const f=e.target.files[0];const p=document.getElementById('audioCoverPreview');if(!f){if(p)p.innerHTML='🖼️<span class="tiny muted">No picture selected</span>';return;}try{const prepared=await prepareSquareArtwork(f);if(p)p.innerHTML=`<img src="${await imageToDataURL(prepared,800,.9)}" alt="Prepared square cover artwork">`;const box=document.getElementById('coverUploadBox');if(box)box.querySelector('.tiny').textContent='Artwork ready ✓ Tap to change';}catch(err){e.target.value='';if(p)p.innerHTML='🖼️<span class="tiny muted">No picture selected</span>';alert(err?.message||'The artwork could not be prepared. Please choose another image.');}});document.getElementById('profileAvatar')?.addEventListener('change',async e=>{const f=e.target.files[0],p=document.getElementById('profileAvatarPreview');if(f&&p){p.src=await imageToDataURL(f,300,.8);p.style.display='block'}});document.getElementById('search')?.addEventListener('input',renderAll);document.getElementById('adminArtistSearch')?.addEventListener('input',renderAll);renderAll();let aluSavedPage='discover';try{aluSavedPage=localStorage.getItem('alu_last_page_v101')||'discover'}catch(e){}const aluHashPage=(location.hash||'').slice(1);let aluRequestedPage=document.getElementById(aluHashPage)?aluHashPage:aluSavedPage;if(!aluHashPage&&aluRequestedPage==='home')aluRequestedPage='discover';if(aluRequestedPage==='register')aluRequestedPage='home';const aluInitialPage=document.getElementById(aluRequestedPage)?aluRequestedPage:'discover';go(aluInitialPage,false);
 
 async function completeArtistProPaymentReturn(){if(typeof window.ALU_COMPLETE_ARTIST_PRO_PAYMENT_RETURN==='function')return window.ALU_COMPLETE_ARTIST_PRO_PAYMENT_RETURN();}
 setTimeout(()=>completeArtistProPaymentReturn(),800);
@@ -7183,7 +7183,7 @@ var memberRestoreDone=false;
 async function handleCloudflareCallback(){
  var url=new URL(location.href),verify=url.searchParams.get('auth_verify'),login=url.searchParams.get('auth_login'),reset=url.searchParams.get('auth_reset'),googleError=url.searchParams.get('google_error');
  var googleHash=new URLSearchParams(String(location.hash||'').replace(/^#/,'')),googleSession=googleHash.get('google_session');
- if(googleSession){saveToken(googleSession);setPending({email:String(googleHash.get('google_email')||'').toLowerCase(),name:String(googleHash.get('google_name')||''),createdAt:new Date().toISOString()});history.replaceState({},'',url.pathname+url.search+'#home')}
+ if(googleSession){saveToken(googleSession);setPending({email:String(googleHash.get('google_email')||'').toLowerCase(),name:String(googleHash.get('google_name')||''),createdAt:new Date().toISOString()});history.replaceState({},'',url.pathname+url.search+'#discover')}
  if(googleError){url.searchParams.delete('google_error');history.replaceState({},'',url.toString());open('login');var ge=document.getElementById('aluMemberLoginError');if(ge)ge.textContent='Google sign-in could not be completed. Please try again.'}
 
  if(reset){open('login');var rf=document.getElementById('aluMemberResetForm');if(rf)rf.style.display='block';var rs=document.getElementById('aluMemberResetRequestStatus');if(rs)rs.textContent='Choose a new password to finish resetting your account.'}
@@ -8074,8 +8074,9 @@ else addProfileLogout();
       var hash=String(location.hash||'').replace(/^#/,'');
       if(hash.indexOf('discover-post=')===0)return;
       var saved='';try{saved=sessionStorage.getItem(SESSION_KEY)||localStorage.getItem(KEY)||''}catch(_){}
-      var target=pageById(hash)?hash:(pageById(saved)?saved:'home');
-      if((!hash||hash==='home')&&pageById(saved))target=saved;
+      var target=pageById(hash)?hash:(pageById(saved)?saved:'discover');
+      if(!hash&&pageById(saved))target=saved;
+      if(!hash&&target==='home')target='discover';
       if(target==='register')target=(window.state&&window.state.artistRegistered===true)?'profile':'home';
       if(pageById(target)&&typeof window.go==='function')window.go(target,false);
       ready=true;save(activeId()||target);

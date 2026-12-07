@@ -3556,8 +3556,8 @@ async function artistLiveRoute(request, env, session, url) {
     const staleCutoff = new Date(Date.now() - 60000).toISOString();
     await env.DB.prepare(
       "UPDATE live_sessions SET status='ended',ended_at=?,updated_at=? WHERE status='live' AND id IN (" +
-      "SELECT l.id FROM live_sessions l LEFT JOIN live_participants p ON p.live_session_id=l.id AND p.role='host' " +
-      "WHERE p.id IS NULL OR p.left_at IS NOT NULL OR p.last_seen_at<?)"
+      "SELECT l.id FROM live_sessions l JOIN artists a ON a.id=l.artist_id LEFT JOIN live_participants p ON p.live_session_id=l.id AND p.role='host' " +
+      "WHERE a.suspended<>0 OR p.id IS NULL OR p.left_at IS NOT NULL OR p.last_seen_at<?)"
     ).bind(now, now, staleCutoff).run();
     await env.DB.prepare(
       "UPDATE live_participants SET left_at=?,last_seen_at=? WHERE left_at IS NULL AND live_session_id IN " +
@@ -3626,10 +3626,11 @@ async function artistLiveRoute(request, env, session, url) {
   if (!match) return null;
   const liveId = match[1], action = match[2] || "";
   const live = await env.DB.prepare(
-    "SELECT l.id,l.artist_id,l.host_user_id,l.room_name,l.title,l.status,l.started_at,a.artist_name " +
+    "SELECT l.id,l.artist_id,l.host_user_id,l.room_name,l.title,l.status,l.started_at,a.artist_name,a.suspended " +
     "FROM live_sessions l JOIN artists a ON a.id=l.artist_id WHERE l.id=? LIMIT 1"
   ).bind(liveId).first();
   if (!live) return json({ error: "LIVE_ROOM_NOT_FOUND" }, 404, cors);
+  if (live.suspended) return json({ error: "This artist's LIVE access is unavailable." }, 410, cors);
   if (action === "join" && request.method === "POST") {
     if (live.status !== "live") return json({ error: "This live broadcast has ended." }, 410, cors);
     const host = live.host_user_id === session.user_id;

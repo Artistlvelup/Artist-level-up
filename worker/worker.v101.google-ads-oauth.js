@@ -3780,9 +3780,9 @@ async function artistLiveRoute(request, env, session, url) {
       env.DB.prepare("UPDATE live_gift_wallets SET balance_coins=balance_coins-?,updated_at=? WHERE account_key=? AND balance_coins>=? AND EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(gift.coin_cost,now,senderKey,gift.coin_cost,txId),
       env.DB.prepare("UPDATE live_gift_wallets SET balance_coins=balance_coins+?,updated_at=? WHERE account_key=? AND EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(artistShare,now,artistKey,txId),
       env.DB.prepare("UPDATE live_gift_wallets SET balance_coins=balance_coins+?,updated_at=? WHERE account_key=? AND EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(fee,now,platformKey,txId),
-      env.DB.prepare("INSERT INTO live_gift_ledger (id,transaction_id,account_key,amount_coins,created_at) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(crypto.randomUUID(),txId,senderKey,-Number(gift.coin_cost),now,txId),
-      env.DB.prepare("INSERT INTO live_gift_ledger (id,transaction_id,account_key,amount_coins,created_at) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(crypto.randomUUID(),txId,artistKey,artistShare,now,txId),
-      env.DB.prepare("INSERT INTO live_gift_ledger (id,transaction_id,account_key,amount_coins,created_at) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(crypto.randomUUID(),txId,platformKey,fee,now,txId)
+      env.DB.prepare("INSERT INTO live_gift_ledger (id,transaction_id,account_key,amount_coins,created_at) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?) AND ?<>0").bind(crypto.randomUUID(),txId,senderKey,-Number(gift.coin_cost),now,txId,-Number(gift.coin_cost)),
+      env.DB.prepare("INSERT INTO live_gift_ledger (id,transaction_id,account_key,amount_coins,created_at) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?) AND ?<>0").bind(crypto.randomUUID(),txId,artistKey,artistShare,now,txId,artistShare),
+      env.DB.prepare("INSERT INTO live_gift_ledger (id,transaction_id,account_key,amount_coins,created_at) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?) AND ?<>0").bind(crypto.randomUUID(),txId,platformKey,fee,now,txId,fee)
     ]);
     const result=await env.DB.prepare("SELECT id FROM live_gift_transactions WHERE id=?").bind(txId).first();
     if(!result)return json({error:"Not enough coins in your wallet."},409,cors);

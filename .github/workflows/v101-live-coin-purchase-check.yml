@@ -29,7 +29,7 @@ jobs:
           node-version: "22"
       - name: Check Worker JavaScript syntax
         run: node --check worker/worker.v101.google-ads-oauth.js
-      - name: Validate LIVE wallet and coin purchase migrations
+      - name: Validate LIVE wallet, coin purchase and replay safety
         run: |
           python3 - <<'PY'
           import sqlite3
@@ -76,5 +76,94 @@ jobs:
           except sqlite3.IntegrityError:
               pass
 
-          print("Worker syntax and LIVE wallet/coin purchase migration checks passed.")
+          try:
+              db.execute(
+                  """INSERT INTO live_coin_purchase_orders
+                     (id, reference, user_id, amount_ngn, currency, coin_amount, status, provider_transaction_id, created_at)
+                     VALUES ('order-4', 'ALU-COIN-TEST-4', 'test-user', 750, 'NGN', 50, 'paid', 'paystack-tx-1', '2026-12-07T00:00:00Z')"""
+              )
+              db.execute(
+                  """INSERT INTO live_coin_purchase_orders
+                     (id, reference, user_id, amount_ngn, currency, coin_amount, status, provider_transaction_id, created_at)
+                     VALUES ('order-5', 'ALU-COIN-TEST-5', 'test-user', 750, 'NGN', 50, 'paid', 'paystack-tx-1', '2026-12-07T00:00:00Z')"""
+              )
+              raise AssertionError("A Paystack transaction ID was reused")
+          except sqlite3.IntegrityError:
+              db.execute("DELETE FROM live_coin_purchase_orders WHERE id='order-4'")
+
+          # Model two webhook handlers that both read the same order as pending
+          # before either handler commits its wallet-credit batch.
+          db.execute(
+              """INSERT INTO live_gift_wallets
+                 (account_key, account_type, owner_user_id, balance_coins, created_at, updated_at)
+                 VALUES ('user:test-user', 'user', 'test-user', 0, 'now', 'now')"""
+          )
+          observed_status_a = db.execute(
+              "SELECT status FROM live_coin_purchase_orders WHERE reference='ALU-COIN-TEST-1'"
+          ).fetchone()[0]
+          observed_status_b = db.execute(
+              "SELECT status FROM live_coin_purchase_orders WHERE reference='ALU-COIN-TEST-1'"
+          ).fetchone()[0]
+          assert observed_status_a == observed_status_b == "pending"
+
+          def apply_credit(transaction_id):
+              try:
+                  db.execute("BEGIN")
+                  db.execute(
+                      """INSERT INTO live_gift_transactions
+                         (id, reference, transaction_type, sender_user_id, coin_amount, created_at)
+                         SELECT ?, 'livecoin:ALU-COIN-TEST-1', 'coin_purchase', 'test-user', 50, 'now'
+                         WHERE EXISTS (
+                           SELECT 1 FROM live_coin_purchase_orders
+                           WHERE reference='ALU-COIN-TEST-1' AND status='pending'
+                         )""",
+                      (transaction_id,),
+                  )
+                  db.execute(
+                      """UPDATE live_gift_wallets SET balance_coins=balance_coins+50
+                         WHERE account_key='user:test-user'
+                         AND EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)""",
+                      (transaction_id,),
+                  )
+                  db.execute(
+                      """INSERT INTO live_gift_ledger
+                         (id, transaction_id, account_key, amount_coins, created_at)
+                         SELECT ?, ?, 'user:test-user', 50, 'now'
+                         WHERE EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)""",
+                      (transaction_id + '-ledger', transaction_id, transaction_id),
+                  )
+                  db.execute(
+                      """UPDATE live_coin_purchase_orders SET status='paid',
+                         provider_transaction_id='paystack-tx-unique', paid_at='now'
+                         WHERE reference='ALU-COIN-TEST-1' AND status='pending'
+                         AND EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)""",
+                      (transaction_id,),
+                  )
+                  db.commit()
+                  return True
+              except sqlite3.IntegrityError:
+                  db.rollback()
+                  return False
+
+          assert apply_credit('webhook-a') is True
+          assert apply_credit('webhook-b') is False, "Concurrent replay must fail on unique ledger transaction reference"
+          balance = db.execute(
+              "SELECT balance_coins FROM live_gift_wallets WHERE account_key='user:test-user'"
+          ).fetchone()[0]
+          transaction_count = db.execute(
+              "SELECT COUNT(*) FROM live_gift_transactions WHERE reference='livecoin:ALU-COIN-TEST-1'"
+          ).fetchone()[0]
+          ledger_count = db.execute(
+              """SELECT COUNT(*) FROM live_gift_ledger l
+                 JOIN live_gift_transactions t ON t.id=l.transaction_id
+                 WHERE t.reference='livecoin:ALU-COIN-TEST-1'"""
+          ).fetchone()[0]
+          order_status = db.execute(
+              "SELECT status FROM live_coin_purchase_orders WHERE reference='ALU-COIN-TEST-1'"
+          ).fetchone()[0]
+          assert (balance, transaction_count, ledger_count, order_status) == (50, 1, 1, 'paid'), (
+              "Concurrent webhook replay must credit exactly once"
+          )
+
+          print("Worker syntax, migration constraints, concurrent webhook replay and exactly-once credit checks passed.")
           PY

@@ -3613,6 +3613,12 @@ async function artistLiveRoute(request, env, session, url) {
   const path = url.pathname;
   const now = new Date().toISOString();
   const meStatus = path === "/api/me/live/status";
+  if (path === "/api/me/wallet" && request.method === "GET") {
+    await env.DB.prepare("INSERT OR IGNORE INTO live_gift_wallets (account_key,account_type,owner_user_id,balance_coins,created_at,updated_at) VALUES (?,'user',?,0,?,?)").bind("user:"+session.user_id,session.user_id,now,now).run();
+    const wallet=await env.DB.prepare("SELECT balance_coins FROM live_gift_wallets WHERE account_key=?").bind("user:"+session.user_id).first();
+    const history=await env.DB.prepare("SELECT t.id,t.transaction_type,t.created_at,e.amount_coins,e.account_key FROM live_gift_ledger e JOIN live_gift_transactions t ON t.id=e.transaction_id WHERE e.account_key=? ORDER BY t.created_at DESC LIMIT 25").bind("user:"+session.user_id).all();
+    return json({balance_coins:Number(wallet?.balance_coins||0),transactions:history.results||[]},200,cors);
+  }
   if (path === "/api/live/discover" && request.method === "GET") {
     const staleCutoff = new Date(Date.now() - 60000).toISOString();
     await env.DB.prepare(
@@ -3683,7 +3689,7 @@ async function artistLiveRoute(request, env, session, url) {
     ]);
     return json({ ok: true, ended_at: now }, 200, cors);
   }
-  const match = /^\/api\/live\/([0-9a-f-]{36})(?:\/(join|leave|heartbeat|chat|like))?$/.exec(path);
+  const match = /^\/api\/live\/([0-9a-f-]{36})(?:\/(join|leave|heartbeat|chat|like|gifts))?$/.exec(path);
   if (!match) return null;
   const liveId = match[1], action = match[2] || "";
   const live = await env.DB.prepare(
@@ -3749,6 +3755,40 @@ async function artistLiveRoute(request, env, session, url) {
     ).bind(id, liveId, session.user_id, profile?.display_name || "Member", message, now).run();
     return json({ message: { id, user_id: session.user_id, display_name: profile?.display_name || "Member", message, created_at: now } }, 201, cors);
   }
+  if (action === "gifts" && request.method === "GET") {
+    const gifts=await env.DB.prepare("SELECT gift_key,name,coin_cost,animation_key,is_active,sort_order FROM live_gift_catalog ORDER BY sort_order ASC").all();
+    return json({gifts:gifts.results||[]},200,cors);
+  }
+  if (action === "gifts" && request.method === "POST") {
+    if(live.status!=="live")return json({error:"This LIVE has ended."},410,cors);
+    if(live.host_user_id===session.user_id)return json({error:"Hosts cannot send gifts to their own LIVE."},400,cors);
+    const participant=await env.DB.prepare("SELECT id FROM live_participants WHERE live_session_id=? AND user_id=? AND role='viewer' AND left_at IS NULL LIMIT 1").bind(liveId,session.user_id).first();
+    if(!participant)return json({error:"Join this LIVE before sending a gift."},403,cors);
+    const body=await readJson(request),giftKey=cleanText(body?.gift_key,40,true);
+    const gift=await env.DB.prepare("SELECT gift_key,name,coin_cost,animation_key FROM live_gift_catalog WHERE gift_key=? AND is_active=1 LIMIT 1").bind(giftKey).first();
+    if(!gift)return json({error:"This gift is not available yet."},404,cors);
+    const feeBps=Number(env.LIVE_GIFT_PLATFORM_FEE_BPS);
+    if(!Number.isInteger(feeBps)||feeBps<0||feeBps>10000)return json({error:"LIVE gifts are being prepared. Wallet purchases and gifting will open after platform pricing is configured."},503,cors);
+    const senderKey="user:"+session.user_id,artistKey="user:"+live.host_user_id,platformKey="platform:live-gifts";
+    const fee=Math.floor(Number(gift.coin_cost)*feeBps/10000),artistShare=Number(gift.coin_cost)-fee;
+    const txId=crypto.randomUUID(),reference="livegift:"+txId;
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO live_gift_wallets (account_key,account_type,owner_user_id,balance_coins,created_at,updated_at) VALUES (?,'user',?,0,?,?)").bind(senderKey,session.user_id,now,now),
+      env.DB.prepare("INSERT OR IGNORE INTO live_gift_wallets (account_key,account_type,owner_user_id,balance_coins,created_at,updated_at) VALUES (?,'user',?,0,?,?)").bind(artistKey,live.host_user_id,now,now),
+      env.DB.prepare("INSERT OR IGNORE INTO live_gift_wallets (account_key,account_type,owner_user_id,balance_coins,created_at,updated_at) VALUES (?,'platform',NULL,0,?,?)").bind(platformKey,now,now),
+      env.DB.prepare("INSERT INTO live_gift_transactions (id,reference,transaction_type,live_session_id,sender_user_id,recipient_user_id,gift_key,coin_amount,created_at) SELECT ?,?,'gift',?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_gift_wallets WHERE account_key=? AND balance_coins>=?) AND EXISTS (SELECT 1 FROM live_gift_catalog WHERE gift_key=? AND is_active=1)").bind(txId,reference,liveId,session.user_id,live.host_user_id,gift.gift_key,gift.coin_cost,now,senderKey,gift.coin_cost,gift.gift_key),
+      env.DB.prepare("UPDATE live_gift_wallets SET balance_coins=balance_coins-?,updated_at=? WHERE account_key=? AND balance_coins>=? AND EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(gift.coin_cost,now,senderKey,gift.coin_cost,txId),
+      env.DB.prepare("UPDATE live_gift_wallets SET balance_coins=balance_coins+?,updated_at=? WHERE account_key=? AND EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(artistShare,now,artistKey,txId),
+      env.DB.prepare("UPDATE live_gift_wallets SET balance_coins=balance_coins+?,updated_at=? WHERE account_key=? AND EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(fee,now,platformKey,txId),
+      env.DB.prepare("INSERT INTO live_gift_ledger (id,transaction_id,account_key,amount_coins,created_at) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?) AND ?<>0").bind(crypto.randomUUID(),txId,senderKey,-Number(gift.coin_cost),now,txId,-Number(gift.coin_cost)),
+      env.DB.prepare("INSERT INTO live_gift_ledger (id,transaction_id,account_key,amount_coins,created_at) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?) AND ?<>0").bind(crypto.randomUUID(),txId,artistKey,artistShare,now,txId,artistShare),
+      env.DB.prepare("INSERT INTO live_gift_ledger (id,transaction_id,account_key,amount_coins,created_at) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?) AND ?<>0").bind(crypto.randomUUID(),txId,platformKey,fee,now,txId,fee)
+    ]);
+    const result=await env.DB.prepare("SELECT id FROM live_gift_transactions WHERE id=?").bind(txId).first();
+    if(!result)return json({error:"Not enough coins in your wallet."},409,cors);
+    const balance=await env.DB.prepare("SELECT balance_coins FROM live_gift_wallets WHERE account_key=?").bind(senderKey).first();
+    return json({ok:true,gift:{gift_key:gift.gift_key,name:gift.name,coin_cost:gift.coin_cost,animation_key:gift.animation_key},balance_coins:Number(balance?.balance_coins||0),transaction_id:txId},201,cors);
+  }
   if (action === "like" && request.method === "POST") {
     const participant = await env.DB.prepare(
       "SELECT id FROM live_participants WHERE live_session_id=? AND user_id=? AND left_at IS NULL LIMIT 1"
@@ -3794,7 +3834,7 @@ var worker_default = {
       return json({ error: "Authentication service is not configured" }, 503, cors);
     }
     try {
-      if (url.pathname === "/api/live/discover" || url.pathname.startsWith("/api/me/live/") || url.pathname.startsWith("/api/live/")) {
+      if (url.pathname === "/api/live/discover" || url.pathname === "/api/me/wallet" || url.pathname.startsWith("/api/me/live/") || url.pathname.startsWith("/api/live/")) {
         if (url.pathname === "/api/live/discover" && request.method === "GET") {
           const result = await artistLiveRoute(request, env, null, url);
           if (result) return result;

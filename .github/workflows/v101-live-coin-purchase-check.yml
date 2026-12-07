@@ -35,7 +35,7 @@ jobs:
           import sqlite3
           from pathlib import Path
 
-          db = sqlite3.connect(":memory:")
+          db = sqlite3.connect(":memory:", isolation_level=None)
           db.execute("PRAGMA foreign_keys = ON")
           db.execute("CREATE TABLE app_users (user_id TEXT PRIMARY KEY)")
           db.execute("CREATE TABLE live_sessions (id TEXT PRIMARY KEY)")

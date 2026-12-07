@@ -8646,7 +8646,12 @@ function status(message){var x=el('artistLiveSetupStatus');if(x)x.textContent=me
 function setPill(message){var x=el('artistLiveStatusPill');if(x)x.textContent=message}
 function openPanel(){
  var g=gate();if(!g||!g.isRegistered||!g.isRegistered()){try{g&&g.openLogin()}catch(e){}return false}
- if(typeof state==='undefined'||!state.artistRegistered){try{toast('Complete Artist Registration to use Artist LIVE.')}catch(e){}return false}
+ var canHost=typeof state!=='undefined'&&!!state.artistRegistered;
+ var label=document.querySelector('label[for="artistLiveTitle"]'),titleInput=el('artistLiveTitle'),startButton=el('artistLiveStartBtn');
+ if(label)label.style.display=canHost?'':'none';
+ if(titleInput)titleInput.style.display=canHost?'':'none';
+ if(startButton)startButton.style.display=canHost?'':'none';
+ status(canHost?'Approved artists can start a broadcast.':'You can watch and join artists LIVE below. Only registered, approved artists can host.');
  return openCreatorTool('live');
 }
 window.openArtistLiveRoom=function(e){if(e){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation()}return openPanel()};
@@ -8664,8 +8669,9 @@ function loadSdk(){
 function attachTrack(track,local){
  var stage=el('artistLiveStage');if(!stage)return;
  var placeholder=el('artistLiveStagePlaceholder');if(placeholder)placeholder.remove();
- var node=track.attach();node.style.width='100%';node.style.height='100%';node.style.maxHeight='65vh';node.style.objectFit='contain';node.playsInline=true;
- if(node.tagName==='VIDEO')node.muted=!!local;
+ var node=track.attach();node.playsInline=true;
+ if(node.tagName==='AUDIO'){node.style.display='none';}
+ else{node.style.width='100%';node.style.height='100%';node.style.maxHeight='65vh';node.style.objectFit='contain';node.muted=!!local;}
  stage.appendChild(node);
 }
 function clearStage(){
@@ -8736,7 +8742,7 @@ function bind(){
  var input=el('artistLiveChatInput');if(input)input.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();sendChat()}});
  var like=el('artistLiveLikeBtn');if(like)like.addEventListener('click',likeLive);
  var refresh=el('artistLiveDiscoverRefresh');if(refresh)refresh.addEventListener('click',refreshDiscover);
- var refreshChat=el('artistLiveRefreshChatBtn');if(refreshChat)refreshChat.addEventListener('click',function(){refreshChat()});
+ var refreshChatBtn=el('artistLiveRefreshChatBtn');if(refreshChatBtn)refreshChatBtn.addEventListener('click',refreshChat);
  refreshDiscover();if(discoverTimer)clearInterval(discoverTimer);discoverTimer=setInterval(refreshDiscover,20000);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind);else bind();

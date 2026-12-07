@@ -1460,6 +1460,31 @@ async function activateArtistProSubscription(env, payment, reference, paidAt) {
 }
 __name(activateArtistProSubscription, "activateArtistProSubscription");
 
+async function liveCoinCheckoutRoute(request, env, userId) {
+  const cors=corsHeaders(request,env);
+  if(request.method!=="POST") return json({error:"Method not allowed"},405,cors);
+  const body=await readJson(request), coins=Number(body?.coins);
+  if(!Number.isSafeInteger(coins)||![50,100,200,500,1000,2000,5000].includes(coins)) return json({error:"Choose one of the available LIVE coin packages."},400,cors);
+  const credentials=await env.DB.prepare("SELECT email_normalized,email_verified_at FROM app_credentials WHERE user_id=? LIMIT 1").bind(userId).first();
+  if(!credentials?.email_normalized||!credentials.email_verified_at) return json({error:"Verify your member email before buying LIVE coins."},403,cors);
+  if(!env.PAYSTACK_SECRET_KEY) return json({error:"Paystack is not configured."},503,cors);
+  const amount=coins*15, reference="ALU-COIN-"+crypto.randomUUID(), now=new Date().toISOString();
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR IGNORE INTO live_gift_wallets (account_key,account_type,owner_user_id,balance_coins,created_at,updated_at) VALUES (?,'user',?,0,?,?)").bind("user:"+userId,userId,now,now),
+    env.DB.prepare("INSERT INTO live_coin_purchase_orders (id,reference,user_id,amount_ngn,currency,coin_amount,status,created_at) VALUES (?,?,?,?,'NGN',?,'pending',?)").bind(crypto.randomUUID(),reference,userId,amount,coins,now)
+  ]);
+  try {
+    const metadata={purpose:"live_coin_purchase",user_id:userId,coin_amount:coins};
+    const callback=String(env.APP_PUBLIC_URL||"https://artistlevelup.com.ng")+"/?alu_live_coin_payment=1";
+    const checkout=await initializePaystack(env,{email:credentials.email_normalized,amountNgn:amount,reference,metadata,returnUrl:callback});
+    return json({ok:true,authorization_url:checkout.authorization_url,reference,amount_ngn:amount,coin_amount:coins,coin_price_ngn:15},200,cors);
+  } catch(error) {
+    await env.DB.prepare("UPDATE live_coin_purchase_orders SET status='failed' WHERE reference=? AND status='pending'").bind(reference).run();
+    return json({error:String(error?.message||"LIVE coin checkout failed")},503,cors);
+  }
+}
+__name(liveCoinCheckoutRoute,"liveCoinCheckoutRoute");
+
 async function artistProCheckoutRoute(request,env,userId) {
   const cors=corsHeaders(request,env);
   if(request.method!=="POST") return json({error:"Method not allowed"},405,cors);
@@ -1842,6 +1867,25 @@ async function paystackWebhookRoute(request, env) {
   const reference = String(event?.data?.reference || "").trim();
   if (!reference)
     return json({ error: "Missing payment reference" }, 400);
+  const coinOrder=await env.DB.prepare("SELECT id,user_id,amount_ngn,currency,coin_amount,status FROM live_coin_purchase_orders WHERE reference=? LIMIT 1").bind(reference).first();
+  if(coinOrder) {
+    const expectedAmount=Math.round(Number(coinOrder.amount_ngn)*100);
+    if(String(event?.data?.status||"")!=="success"||Number(event?.data?.amount||0)!==expectedAmount||String(event?.data?.currency||"")!=="NGN"||coinOrder.currency!=="NGN"||Number(coinOrder.coin_amount)*15!==Number(coinOrder.amount_ngn)) return json({error:"LIVE coin payment amount, currency or status does not match the purchase order."},400);
+    if(coinOrder.status==="paid") return json({received:true,duplicate:true,live_coins_credited:true},200);
+    if(coinOrder.status!=="pending") return json({error:"This LIVE coin purchase is not pending."},409);
+    const now=new Date().toISOString(), transactionId=crypto.randomUUID(), accountKey="user:"+coinOrder.user_id;
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO live_gift_wallets (account_key,account_type,owner_user_id,balance_coins,created_at,updated_at) VALUES (?,'user',?,0,?,?)").bind(accountKey,coinOrder.user_id,now,now),
+      env.DB.prepare("INSERT INTO live_gift_transactions (id,reference,transaction_type,sender_user_id,coin_amount,created_at) SELECT ?,?,'coin_purchase',?,?,? WHERE EXISTS (SELECT 1 FROM live_coin_purchase_orders WHERE reference=? AND status='pending')").bind(transactionId,"livecoin:"+reference,coinOrder.user_id,coinOrder.coin_amount,now,reference),
+      env.DB.prepare("UPDATE live_gift_wallets SET balance_coins=balance_coins+?,updated_at=? WHERE account_key=? AND EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(coinOrder.coin_amount,now,accountKey,transactionId),
+      env.DB.prepare("INSERT INTO live_gift_ledger (id,transaction_id,account_key,amount_coins,created_at) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(crypto.randomUUID(),transactionId,accountKey,coinOrder.coin_amount,now,transactionId),
+      env.DB.prepare("UPDATE live_coin_purchase_orders SET status='paid',provider_transaction_id=?,paid_at=? WHERE reference=? AND status='pending' AND EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(String(event?.data?.id||""),now,reference,transactionId)
+    ]);
+    const credited=await env.DB.prepare("SELECT status FROM live_coin_purchase_orders WHERE reference=? LIMIT 1").bind(reference).first();
+    if(credited?.status!=="paid") return json({error:"LIVE coin credit could not be confirmed; Paystack will retry this webhook."},503);
+    await sendPushToUser(env,coinOrder.user_id,{title:"LIVE coins added",body:Number(coinOrder.coin_amount)+" LIVE coins have been added to your wallet.",url:"/#live"});
+    return json({received:true,live_coins_credited:true,coin_amount:Number(coinOrder.coin_amount)},200);
+  }
   const advertisingPayment = await env.DB.prepare("SELECT id,campaign_id,user_id,amount_ngn,currency,status FROM ad_campaign_payments WHERE reference=? LIMIT 1").bind(reference).first();
   if (advertisingPayment) {
     if (Number(event?.data?.amount || 0) !== Number(advertisingPayment.amount_ngn) * 100 || String(event?.data?.currency || "") !== "NGN" || advertisingPayment.currency !== "NGN") return json({ error: "Advertising payment amount or currency does not match" }, 400);
@@ -3617,7 +3661,8 @@ async function artistLiveRoute(request, env, session, url) {
     await env.DB.prepare("INSERT OR IGNORE INTO live_gift_wallets (account_key,account_type,owner_user_id,balance_coins,created_at,updated_at) VALUES (?,'user',?,0,?,?)").bind("user:"+session.user_id,session.user_id,now,now).run();
     const wallet=await env.DB.prepare("SELECT balance_coins FROM live_gift_wallets WHERE account_key=?").bind("user:"+session.user_id).first();
     const history=await env.DB.prepare("SELECT t.id,t.transaction_type,t.created_at,e.amount_coins,e.account_key FROM live_gift_ledger e JOIN live_gift_transactions t ON t.id=e.transaction_id WHERE e.account_key=? ORDER BY t.created_at DESC LIMIT 25").bind("user:"+session.user_id).all();
-    return json({balance_coins:Number(wallet?.balance_coins||0),transactions:history.results||[]},200,cors);
+    const purchases=await env.DB.prepare("SELECT reference,amount_ngn,coin_amount,status,created_at,paid_at FROM live_coin_purchase_orders WHERE user_id=? ORDER BY created_at DESC LIMIT 10").bind(session.user_id).all();
+    return json({balance_coins:Number(wallet?.balance_coins||0),transactions:history.results||[],purchases:purchases.results||[]},200,cors);
   }
   if (path === "/api/live/discover" && request.method === "GET") {
     const staleCutoff = new Date(Date.now() - 60000).toISOString();
@@ -4054,6 +4099,11 @@ var worker_default = {
         const session = await validateSession(request, env);
         if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
         return await adminAdCampaignsRoute(request, env, session, url);
+      }
+      if (url.pathname === "/api/me/live/coins/checkout") {
+        const session = await validateSession(request, env);
+        if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+        return await liveCoinCheckoutRoute(request, env, session.user_id);
       }
       if (url.pathname === "/api/me/artist-pro/checkout" || url.pathname === "/api/me/artist-pro/verify" || url.pathname === "/api/me/artist-pro/status") {
         const session = await validateSession(request, env);

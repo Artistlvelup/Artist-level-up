@@ -1781,54 +1781,118 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
 </div>
 </section>
 <section class="page" id="customerWallet"><span class="pill">CUSTOMER WALLET</span><h1>My Coins &amp; Wallet 🪙</h1><div class="hero" style="border:2px solid var(--gold);background:linear-gradient(135deg,#211b05,#15161c)"><div class="muted">Available LIVE coins</div><div id="aluCustomerWalletBalance" style="font-size:36px;font-weight:900">—</div><p class="tiny muted" id="aluCustomerWalletBalanceNote">Sign in to view your secure coin balance.</p><button class="btn primary full" id="aluCustomerWalletBuyCoinsBtn" type="button" disabled>Buy Coins — Coming Soon</button><p class="tiny muted" style="margin-bottom:0">Your coin balance is the same wallet used when sending gifts in LIVE. Coin purchases are not open yet.</p></div><div class="card"><h2>How your coins work</h2><p class="muted">Use ALU coins to send virtual gifts to artists during their LIVE broadcasts. Coins are for gifting and are not cash withdrawals.</p></div></section>
+<style id="aluArtistWalletRoomV101">
+#wallet .wallet-room-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:14px 0}
+#wallet .wallet-room-shortcuts .btn{min-height:58px;margin:0;text-align:left;border:1px solid #383b46;background:linear-gradient(145deg,#20222b,#14151b);font-size:12px}
+#wallet .wallet-room-shortcuts .btn.active{border-color:var(--gold);background:linear-gradient(145deg,#3a300d,#211d10);color:var(--gold)}
+#wallet .wallet-room-panel[hidden]{display:none!important}
+#wallet .wallet-room-panel>.card{margin:12px 0}
+#wallet .wallet-room-back{margin:0 0 10px}
+#wallet .wallet-room-title{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#wallet .wallet-room-title h2{margin:4px 0 10px}
+@media(min-width:420px){#wallet .wallet-room-shortcuts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
 <section class="page" id="wallet">
-  <span class="pill">WALLET &amp; PAYMENTS</span>
-  <h1>Artist Wallet 💰</h1>
-  <p class="muted">Your artist earnings come from LIVE gifts only. Streaming plays do not generate wallet earnings.</p>
-  <div class="grid3">
-    <div class="hero"><div class="muted">Available balance</div><div id="liveArtistAvailable" style="font-size:30px;font-weight:900">—</div><div class="tiny muted">Withdrawable artist earnings</div></div>
-    <div class="hero"><div class="muted">Pending balance</div><div id="liveArtistPending" style="font-size:30px;font-weight:900">—</div><div class="tiny muted">Earnings being cleared</div></div>
-    <div class="hero"><div class="muted">Artist Pro</div><div id="walletProStatus" style="font-size:24px;font-weight:900">FREE</div><div class="tiny muted">Subscription payments are tracked separately</div></div>
+  <span class="pill">ARTIST WALLET CONTROL ROOM · V101</span>
+  <div class="wallet-room-title"><div><h1>Artist Wallet 💰</h1><p class="muted">Your secure artist money centre. LIVE gifts are the only earnings paid through Artist Level Up.</p></div><span class="pill">ARTIST ONLY</span></div>
+  <div class="wallet-room-shortcuts" role="group" aria-label="Artist Wallet rooms">
+    <button class="btn active" type="button" data-wallet-room="overview" aria-pressed="true">🏠 Wallet Overview</button>
+    <button class="btn" type="button" data-wallet-room="payments" aria-pressed="false">💳 Payments Center</button>
+    <button class="btn" type="button" data-wallet-room="live" aria-pressed="false">🎁 LIVE Earnings</button>
+    <button class="btn" type="button" data-wallet-room="withdraw" aria-pressed="false">💸 Withdrawals</button>
+    <button class="btn" type="button" data-wallet-room="payout" aria-pressed="false">🏦 Payout Account</button>
+    <button class="btn" type="button" data-wallet-room="history" aria-pressed="false">📜 Transaction History</button>
   </div>
-  <p class="tiny muted" id="liveArtistEarningsNote" aria-live="polite">Loading verified LIVE gift earnings…</p>
-  <div class="card">
-    <h2>💳 Payments Center</h2>
-    <div class="listrow"><div class="grow"><b>Artist Pro — Monthly</b><div class="tiny muted">₦2,500 / month</div></div><button class="btn primary" data-action="payNow" data-paytype="Artist Pro · Monthly" data-price="2500">Pay ₦2,500</button></div>
-    <div class="listrow"><div class="grow"><b>Artist Pro — Yearly</b><div class="tiny muted">₦25,000 / year</div></div><button class="btn primary" data-action="payNow" data-paytype="Artist Pro · Yearly" data-price="25000">Pay ₦25,000</button></div>
-    <div class="listrow"><div class="grow"><b>Promotion Campaign</b><div class="tiny muted">Pay from your campaign checkout</div></div><button class="btn" data-action="goPromote">Open Promote</button></div>
-    <p class="tiny muted" id="paymentStatus" aria-live="polite"></p>
-  </div>
-  <div class="card" style="border:2px solid var(--gold);background:linear-gradient(135deg,#211b05,#15161c)">
-    <h2>💸 Withdraw Your Earnings</h2>
-    <p class="muted">Withdrawals will open after secure LIVE earnings payout processing is completed.</p>
-    <div class="card" style="margin:10px 0;background:rgba(255,255,255,.035)">
-      <span class="pill">🏦 YOUR PAYOUT ACCOUNT</span>
-      <div class="tiny muted" id="withdrawAccountStatus" style="margin-top:8px">Secure payout-account saving is not open yet.</div>
+  <div class="wallet-room-panel" data-wallet-panel="overview">
+    <div class="grid3">
+      <div class="hero"><div class="muted">Available balance</div><div id="liveArtistAvailable" style="font-size:30px;font-weight:900">—</div><div class="tiny muted">Verified LIVE gift earnings</div></div>
+      <div class="hero"><div class="muted">Pending balance</div><div id="liveArtistPending" style="font-size:30px;font-weight:900">—</div><div class="tiny muted">LIVE earnings being cleared</div></div>
+      <div class="hero"><div class="muted">Artist Pro</div><div id="walletProStatus" style="font-size:24px;font-weight:900">FREE</div><div class="tiny muted">Subscription status</div></div>
     </div>
-    <label>Amount (₦)</label><input id="withdrawAmount" inputmode="numeric" min="1000" placeholder="Minimum ₦1,000" type="number" disabled/>
-    <label>Payout method</label><select id="withdrawMethod" disabled><option>Bank Transfer</option></select>
-    <button class="btn primary full" type="button" disabled>Withdrawals coming after secure payout setup</button>
+    <p class="tiny muted" id="liveArtistEarningsNote" aria-live="polite">Loading verified LIVE gift earnings…</p>
+    <div class="card"><h2>Wallet at a glance</h2><p class="muted">Use the room buttons above to manage payments, review LIVE gift earnings, view payout information and check transactions.</p><p class="tiny muted">Music streams and plays are for exposure and discovery. They do not create Artist Wallet earnings.</p></div>
+    <button class="btn primary full" type="button" data-wallet-room="live">🎁 View LIVE Gift Earnings</button>
   </div>
-  <div class="card">
-    <h2>🏦 Payout Bank Account</h2>
-    <p class="muted tiny">Your bank details will be stored securely on the server when payout-account setup opens. Do not enter or save bank details here yet.</p>
-    <label>Account holder name</label><input id="payeeName" autocomplete="name" placeholder="Name on bank account" disabled/>
-    <label>Bank name</label><input id="payeeBank" autocomplete="organization" placeholder="e.g. Access Bank" disabled/>
-    <label>Account number</label><input id="payeeAccount" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="10-digit account number" disabled/>
-    <button class="btn full" data-action="savePaymentMethod" type="button" disabled>💾 Save Payout Account</button>
-    <div class="tiny muted" id="paymentMethodStatus" style="margin-top:8px">Secure payout-account saving is not open yet.</div>
+  <div class="wallet-room-panel" data-wallet-panel="payments" hidden>
+    <button class="btn wallet-room-back" type="button" data-wallet-room="overview">← Wallet Overview</button>
+    <div class="card"><h2>💳 Payments Center</h2>
+      <div class="listrow"><div class="grow"><b>Artist Pro — Monthly</b><div class="tiny muted">₦2,500 / month</div></div><button class="btn primary" data-action="payNow" data-paytype="Artist Pro · Monthly" data-price="2500">Pay ₦2,500</button></div>
+      <div class="listrow"><div class="grow"><b>Artist Pro — Yearly</b><div class="tiny muted">₦25,000 / year</div></div><button class="btn primary" data-action="payNow" data-paytype="Artist Pro · Yearly" data-price="25000">Pay ₦25,000</button></div>
+      <div class="listrow"><div class="grow"><b>Promotion Campaign</b><div class="tiny muted">Pay from your campaign checkout</div></div><button class="btn" data-action="goPromote">Open Promote</button></div>
+      <p class="tiny muted" id="paymentStatus" aria-live="polite"></p>
+    </div>
   </div>
-  <div class="card">
-    <h2>📊 Earnings</h2>
-    <div class="listrow"><div class="grow"><b>Available artist earnings</b></div><b id="earningsAvailable">—</b></div>
-    <div class="listrow"><div class="grow"><b>Pending artist earnings</b></div><b id="earningsPending">—</b></div>
-    <div class="listrow"><div class="grow"><b>Platform campaign revenue</b><div class="tiny muted">Not artist money</div></div><b id="platformRevenue">₦0</b></div>
+  <div class="wallet-room-panel" data-wallet-panel="live" hidden>
+    <button class="btn wallet-room-back" type="button" data-wallet-room="overview">← Wallet Overview</button>
+    <div class="card"><h2>🎁 Verified LIVE Gift Earnings</h2><p class="muted">Only confirmed LIVE gifts are recorded here. Your artist share is recorded as cash earnings, separately from customer coins.</p>
+      <div class="listrow"><div class="grow"><b>Available artist earnings</b><div class="tiny muted">Cleared LIVE gift earnings</div></div><b id="earningsAvailable">—</b></div>
+      <div class="listrow"><div class="grow"><b>Pending artist earnings</b><div class="tiny muted">Earnings being cleared</div></div><b id="earningsPending">—</b></div>
+      <div class="listrow"><div class="grow"><b>Platform campaign revenue</b><div class="tiny muted">Not artist money</div></div><b id="platformRevenue">₦0</b></div>
+      <p class="tiny muted">Customer coins are not artist earnings. Streaming plays do not generate wallet money.</p>
+    </div>
   </div>
-  <div class="card">
-    <h2>📜 Transaction History</h2>
-    <div class="grid3"><button class="btn" data-wallet-filter="all">All</button><button class="btn" data-wallet-filter="income">Income</button><button class="btn" data-wallet-filter="outgoing">Outgoing</button></div>
-    <div id="transactions" style="margin-top:10px" aria-live="polite"><p class="muted">Loading verified LIVE gift transactions…</p></div>
+  <div class="wallet-room-panel" data-wallet-panel="withdraw" hidden>
+    <button class="btn wallet-room-back" type="button" data-wallet-room="overview">← Wallet Overview</button>
+    <div class="card" style="border:2px solid var(--gold);background:linear-gradient(135deg,#211b05,#15161c)">
+      <h2>💸 Withdraw Your Earnings</h2><p class="muted">Withdrawal requests will open after secure server-side payout processing is completed.</p>
+      <div class="card" style="margin:10px 0;background:rgba(255,255,255,.035)"><span class="pill">🏦 YOUR PAYOUT ACCOUNT</span><div class="tiny muted" id="withdrawAccountStatus" style="margin-top:8px">Secure payout-account saving is not open yet.</div></div>
+      <label>Amount (₦)</label><input id="withdrawAmount" inputmode="numeric" min="1000" placeholder="Minimum ₦1,000" type="number" disabled/>
+      <label>Payout method</label><select id="withdrawMethod" disabled><option>Bank Transfer</option></select>
+      <button class="btn primary full" type="button" disabled>Withdrawals coming after secure payout setup</button>
+    </div>
   </div>
+  <div class="wallet-room-panel" data-wallet-panel="payout" hidden>
+    <button class="btn wallet-room-back" type="button" data-wallet-room="overview">← Wallet Overview</button>
+    <div class="card"><h2>🏦 Payout Bank Account</h2><p class="muted tiny">Secure server-side bank-detail storage is not open yet. Do not enter bank details here until this room is enabled.</p>
+      <label>Account holder name</label><input id="payeeName" autocomplete="name" placeholder="Name on bank account" disabled/>
+      <label>Bank name</label><input id="payeeBank" autocomplete="organization" placeholder="e.g. Access Bank" disabled/>
+      <label>Account number</label><input id="payeeAccount" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="10-digit account number" disabled/>
+      <button class="btn full" data-action="savePaymentMethod" type="button" disabled>💾 Save Payout Account</button>
+      <div class="tiny muted" id="paymentMethodStatus" style="margin-top:8px">Secure payout-account saving is not open yet.</div>
+    </div>
+  </div>
+  <div class="wallet-room-panel" data-wallet-panel="history" hidden>
+    <button class="btn wallet-room-back" type="button" data-wallet-room="overview">← Wallet Overview</button>
+    <div class="card"><h2>📜 Transaction History</h2><p class="tiny muted">Your verified Artist Wallet ledger records only.</p>
+      <div class="grid3"><button class="btn" data-wallet-filter="all">All</button><button class="btn" data-wallet-filter="income">Income</button><button class="btn" data-wallet-filter="outgoing">Outgoing</button></div>
+      <div id="transactions" style="margin-top:10px" aria-live="polite"><p class="muted">Loading verified LIVE gift transactions…</p></div>
+    </div>
+  </div>
+  <script id="aluArtistWalletRoomControllerV101">
+  (function(){
+    function openRoom(name){
+      var wallet=document.getElementById('wallet');
+      if(!wallet)return;
+      var valid=['overview','payments','live','withdraw','payout','history'];
+      if(!valid.includes(name))name='overview';
+      wallet.querySelectorAll('[data-wallet-panel]').forEach(function(panel){panel.hidden=panel.getAttribute('data-wallet-panel')!==name;});
+      wallet.querySelectorAll('[data-wallet-room]').forEach(function(button){
+        var active=button.getAttribute('data-wallet-room')===name;
+        button.classList.toggle('active',active);
+        button.setAttribute('aria-pressed',active?'true':'false');
+      });
+      try{sessionStorage.setItem('alu_wallet_room_v101',name)}catch(e){}
+      if(name==='live'||name==='history'){
+        try{if(typeof window.ALU_REFRESH_ARTIST_EARNINGS_V101==='function')window.ALU_REFRESH_ARTIST_EARNINGS_V101()}catch(e){}
+      }
+    }
+    window.ALU_WALLET_ROOM_V101=openRoom;
+    document.addEventListener('click',function(event){
+      var button=event.target.closest&&event.target.closest('[data-wallet-room]');
+      if(!button)return;
+      event.preventDefault();
+      openRoom(button.getAttribute('data-wallet-room'));
+    },true);
+    document.addEventListener('DOMContentLoaded',function(){
+      var initial='overview';
+      try{initial=sessionStorage.getItem('alu_wallet_room_v101')||'overview'}catch(e){}
+      openRoom(initial);
+    },{once:true});
+    if(document.readyState!=='loading'){
+      var initial='overview';try{initial=sessionStorage.getItem('alu_wallet_room_v101')||'overview'}catch(e){}openRoom(initial);
+    }
+  })();
+  </script>
 </section>
 <section class="page" id="register">
   <div class="card" style="border:2px solid var(--gold);background:linear-gradient(135deg,#211b05,#15161c)">

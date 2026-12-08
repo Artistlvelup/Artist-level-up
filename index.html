@@ -1497,9 +1497,59 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
    body.alu-live-hosting #creatorLivePanel #artistLiveChatSendBtn{flex-basis:48px!important;width:48px!important;min-width:48px!important;max-width:48px!important}
  }
 
- </style>
+ 
+ /* V101 LIVE wallet and gifting interface */
+ #creatorLivePanel .live-money-panel{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 18px}
+ #creatorLivePanel .live-money-card{background:linear-gradient(145deg,#1c1a29,#101119);border:1px solid #ffffff20;border-radius:18px;padding:15px;min-width:0}
+ #creatorLivePanel .live-money-card.wallet{background:linear-gradient(135deg,#38234e,#191525);border-color:#795b91}
+ #creatorLivePanel .live-money-label{font-size:10px;letter-spacing:1.2px;color:#c8bdd5;font-weight:900;text-transform:uppercase}
+ #creatorLivePanel .live-money-value{font-size:clamp(22px,4vw,30px);font-weight:1000;letter-spacing:-1px;margin:7px 0 3px}
+ #creatorLivePanel .live-money-note{font-size:10px;color:#aaa8b8;line-height:1.45}
+ #creatorLivePanel .live-gift-shop{background:#11121b;border:1px solid #ffffff1c;border-radius:20px;padding:16px;margin:0 0 18px}
+ #creatorLivePanel .live-gift-shop-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:7px}
+ #creatorLivePanel .live-gift-shop h3{margin:0;font-size:16px}
+ #creatorLivePanel .live-gift-lock{font-size:9px;font-weight:950;letter-spacing:.8px;color:#f4c96b;border:1px solid #8d713d;border-radius:999px;padding:6px 9px}
+ #creatorLivePanel .live-gift-shop p{font-size:11px;color:#aaa8b8;line-height:1.5;margin:7px 0 12px}
+ #creatorLivePanel .live-gift-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+ #creatorLivePanel .live-gift-tile{background:#ffffff08;border:1px solid #ffffff16;border-radius:13px;padding:12px 5px;text-align:center;min-height:88px}
+ #creatorLivePanel .live-gift-tile span{display:block;font-size:25px;margin-bottom:5px}
+ #creatorLivePanel .live-gift-tile b{display:block;font-size:10px}
+ #creatorLivePanel .live-gift-tile small{display:block;font-size:9px;color:#9995a7;margin-top:3px}
+ #creatorLivePanel .live-gift-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+ #creatorLivePanel .live-gift-actions button{min-height:43px;border-radius:12px;font-size:11px;font-weight:900}
+ #creatorLivePanel .live-gift-actions button:disabled{opacity:.48;cursor:not-allowed;filter:grayscale(.35)}
+ @media(max-width:420px){#creatorLivePanel .live-gift-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
  <div class="live-topbar"><button class="live-back" type="button" onclick="return showCreatorChoices(event)">← Back</button><div class="live-brand">ARTIST <em>LEVEL UP</em> · LIVE</div><span id="artistLiveStatusPill" class="pill">READY</span></div>
  <div class="live-heading"><div><div class="live-kicker">YOUR STAGE. YOUR COMMUNITY.</div><h2>Go LIVE. Make your moment.</h2><p class="tiny muted">Perform for your fans, build your audience and connect in real time.</p></div></div>
+
+ <section class="live-money-panel" aria-label="LIVE wallet and creator earnings">
+  <div class="live-money-card wallet">
+   <div class="live-money-label">🪙 My LIVE coins</div>
+   <div class="live-money-value" id="aluLiveCoinBalance">0</div>
+   <div class="live-money-note">Only coins verified and issued by Artist Level Up can be used.</div>
+  </div>
+  <div class="live-money-card">
+   <div class="live-money-label">💰 Artist earnings</div>
+   <div class="live-money-value" id="aluLiveArtistEarnings">—</div>
+   <div class="live-money-note">Your gift earnings will appear here after the payout rules are activated.</div>
+  </div>
+ </section>
+ <section class="live-gift-shop" aria-label="LIVE gift shop">
+  <div class="live-gift-shop-head"><h3>🎁 LIVE Gift Shop</h3><span class="live-gift-lock">COMING SOON</span></div>
+  <p>Viewers will be able to buy coins inside Artist Level Up and send gifts to artists during a LIVE broadcast.</p>
+  <div class="live-gift-grid">
+   <div class="live-gift-tile"><span>❤️</span><b>Heart</b><small>Gift preview</small></div>
+   <div class="live-gift-tile"><span>🌹</span><b>Rose</b><small>Gift preview</small></div>
+   <div class="live-gift-tile"><span>🎤</span><b>Microphone</b><small>Gift preview</small></div>
+   <div class="live-gift-tile"><span>👑</span><b>Crown</b><small>Gift preview</small></div>
+  </div>
+  <div class="live-gift-actions">
+   <button class="btn primary" type="button" disabled>Buy coins</button>
+   <button class="btn" type="button" disabled>Send a gift</button>
+  </div>
+  <div class="live-money-note" style="margin-top:10px">Purchases and gifting stay locked until verified payment issuance, final gift prices and artist payout rules are enabled.</div>
+ </section>
  <div id="artistLiveSetup" class="live-host-setup">
   <div class="live-kicker">CREATOR BROADCAST SETUP</div><h3 style="margin:7px 0">The spotlight is waiting for you</h3>
   <label for="artistLiveTitle">Give your LIVE a title</label><input id="artistLiveTitle" maxlength="120" placeholder="New music premiere, studio hangout, Q&amp;A…"/>

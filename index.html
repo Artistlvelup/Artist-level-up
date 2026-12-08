@@ -6051,6 +6051,20 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 (function(){'use strict';})();
 </script>
 
+
+<style id="aluV101ArtistLiveFullscreenLayout">
+/* V101 Artist LIVE: immersive full-screen black stage; keep all LIVE content scrollable. */
+body:has(#artistLive.active) .app{width:100%!important;max-width:none!important;min-height:100dvh;padding:0!important;margin:0!important}
+body:has(#artistLive.active) .app>header{display:none!important}
+body:has(#artistLive.active) .app>.nav{display:none!important}
+#artistLive.active{position:fixed!important;inset:0!important;z-index:950!important;display:block!important;width:100vw!important;height:100dvh!important;min-height:100dvh!important;max-width:none!important;margin:0!important;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain;background:#000!important}
+#artistLivePageHost{width:100%;min-height:100%;margin:0;padding:0;background:#000}
+#creatorLivePanel.alu-live-v2{width:100%!important;max-width:780px!important;min-height:100dvh!important;margin:0 auto!important;padding:clamp(14px,3vw,26px)!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#000!important;overflow:visible!important}
+#creatorLivePanel .live-topbar{padding-top:4px}
+#creatorLivePanel .live-heading{margin-top:12px}
+@media(min-width:800px){#creatorLivePanel.alu-live-v2{padding:28px 34px!important}}
+</style>
+
 <section class="page" id="artistLive" aria-label="Artist LIVE"><div id="artistLivePageHost"></div></section>
 <script id="aluV101MoveLiveRoomOutOfCreatorRoom">
 (function(){

@@ -1086,11 +1086,23 @@ async function promotionRoute(request, env, userId) {
   }
 }
 __name(promotionRoute, "promotionRoute");
+const LIVE_ARTIST_MIN_WITHDRAWAL_NGN = 50000;
 async function withdrawalRoute(request, env, userId) {
   const cors = corsHeaders(request, env);
   if (request.method !== "POST")
     return null;
-  return json({ error: "LIVE artist withdrawals are not open yet. Secure server-side payout processing is still being completed." }, 503, cors);
+  let body;
+  try {
+    body = await readJson(request);
+  } catch {
+    return json({ error: "A valid withdrawal request is required." }, 400, cors);
+  }
+  const amount = Number(body?.amount);
+  if (!Number.isSafeInteger(amount) || amount < 1)
+    return json({ error: "Enter a valid whole-naira withdrawal amount.", minimum_withdrawal_ngn: LIVE_ARTIST_MIN_WITHDRAWAL_NGN }, 400, cors);
+  if (amount < LIVE_ARTIST_MIN_WITHDRAWAL_NGN)
+    return json({ error: "The minimum LIVE artist withdrawal is ₦50,000. Only available LIVE gift earnings count; pending earnings do not count.", minimum_withdrawal_ngn: LIVE_ARTIST_MIN_WITHDRAWAL_NGN }, 400, cors);
+  return json({ error: "LIVE artist withdrawals are not open yet. Secure server-side payout processing is still being completed.", minimum_withdrawal_ngn: LIVE_ARTIST_MIN_WITHDRAWAL_NGN }, 503, cors);
 }
 __name(withdrawalRoute, "withdrawalRoute");
 async function adminWithdrawalsRoute(request, env, session, url) {
@@ -3658,7 +3670,7 @@ async function artistLiveRoute(request, env, session, url) {
       env.DB.prepare("SELECT COALESCE(SUM(amount_ngn),0) AS total_earned_ngn,COALESCE(SUM(CASE WHEN status='available' THEN amount_ngn ELSE 0 END),0) AS available_ngn,COALESCE(SUM(CASE WHEN status='pending' THEN amount_ngn ELSE 0 END),0) AS pending_ngn FROM live_artist_cash_ledger WHERE artist_user_id=?").bind(session.user_id).first(),
       env.DB.prepare("SELECT l.amount_ngn,l.coin_equivalent,l.created_at,t.live_session_id,t.gift_key FROM live_artist_cash_ledger l JOIN live_gift_transactions t ON t.id=l.transaction_id WHERE l.artist_user_id=? ORDER BY l.created_at DESC LIMIT 30").bind(session.user_id).all()
     ]);
-    return json({ok:true,currency:"NGN",source:"LIVE gifts only",total_earned_ngn:Number(totals?.total_earned_ngn||0),available_ngn:Number(totals?.available_ngn||0),pending_ngn:Number(totals?.pending_ngn||0),transactions:history.results||[],withdrawals_enabled:false},200,cors);
+    return json({ok:true,currency:"NGN",source:"LIVE gifts only",total_earned_ngn:Number(totals?.total_earned_ngn||0),available_ngn:Number(totals?.available_ngn||0),pending_ngn:Number(totals?.pending_ngn||0),minimum_withdrawal_ngn:50000,transactions:history.results||[],withdrawals_enabled:false},200,cors);
   }
   if (path === "/api/admin/live/financials" && request.method === "GET") {
     if(session.role!=="admin")return json({error:"Admin access required."},403,cors);

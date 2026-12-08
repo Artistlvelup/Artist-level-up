@@ -1526,8 +1526,8 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
  <section class="live-money-panel" aria-label="LIVE wallet and creator earnings">
   <div class="live-money-card wallet">
    <div class="live-money-label">🪙 My LIVE coins</div>
-   <div class="live-money-value" id="aluLiveCoinBalance">0</div>
-   <div class="live-money-note">Only coins verified and issued by Artist Level Up can be used.</div>
+   <div class="live-money-value" id="aluLiveCoinBalance">—</div>
+   <div class="live-money-note" id="aluLiveCoinBalanceNote">Your secure Artist Level Up wallet balance will load when you open LIVE.</div>
   </div>
   <div class="live-money-card">
    <div class="live-money-label">💰 Artist earnings</div>
@@ -8915,6 +8915,26 @@ var room=null, liveId=null, liveRole='', chatTimer=null, heartbeatTimer=null, di
 function el(id){return document.getElementById(id)}
 function gate(){return window.ALU_MEMBER_GATE_V101}
 function status(message){var x=el('artistLiveSetupStatus');if(x)x.textContent=message}
+async function refreshLiveWallet(){
+ var value=el('aluLiveCoinBalance'),note=el('aluLiveCoinBalanceNote'),g=gate();
+ if(!value)return;
+ value.textContent='—';
+ if(!g||!g.isRegistered||!g.isRegistered()){
+  if(note)note.textContent='Sign in to view your Artist Level Up coin balance.';
+  return;
+ }
+ if(note)note.textContent='Checking your secure ALU wallet…';
+ try{
+  var data=await g.request('/api/me/wallet','GET');
+  var balance=Number(data&&data.balance_coins);
+  if(!Number.isSafeInteger(balance)||balance<0)throw new Error('Wallet balance response was invalid.');
+  value.textContent=balance.toLocaleString('en-NG');
+  if(note)note.textContent='Only coins verified and issued by Artist Level Up can be used.';
+ }catch(error){
+  value.textContent='—';
+  if(note)note.textContent=error&&error.message?error.message:'Could not load your wallet balance. Please refresh LIVE.';
+ }
+}
 function setPill(message){var x=el('artistLiveStatusPill');if(x)x.textContent=message}
 function openPanel(){
  var g=gate();if(!g||!g.isRegistered||!g.isRegistered()){try{g&&g.openLogin()}catch(e){}return false}
@@ -8924,6 +8944,7 @@ function openPanel(){
  if(titleInput)titleInput.style.display=canHost?'':'none';
  if(startButton)startButton.style.display=canHost?'':'none';
  status(canHost?'Approved artists can start a broadcast.':'You can watch and join artists LIVE below. Only registered, approved artists can host.');
+ refreshLiveWallet();
  return openCreatorTool('live');
 }
 window.openArtistLiveRoom=function(e){if(e){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation()}return openPanel()};

@@ -1,4 +1,5 @@
 name: V101 LIVE revenue split checks
+# V101 accounting-only validation; no payment activation or bank transfers.
 on:
   push:
     branches:

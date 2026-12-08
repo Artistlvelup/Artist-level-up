@@ -351,7 +351,7 @@ async function loginPasswordAccount(request, env, cors, createSession) {
     return response({ error: "Too many attempts. Please try again later." }, 429, cors);
   }
   const row = await env.DB.prepare(
-    "SELECT c.user_id, c.password_hash, c.password_salt, c.password_iterations, c.email_verified_at, u.status, u.is_anonymous FROM app_credentials c JOIN app_users u ON u.user_id = c.user_id WHERE c.email_normalized = ? LIMIT 1"
+    "SELECT c.user_id, c.password_hash, c.password_salt, c.password_iterations, c.email_verified_at, u.status, u.is_anonymous, COALESCE(uat.account_type, 'member') AS account_type FROM app_credentials c JOIN app_users u ON u.user_id = c.user_id LEFT JOIN user_account_types uat ON uat.user_id = c.user_id WHERE c.email_normalized = ? LIMIT 1"
   ).bind(email).first();
   if (!row)
     return response({ error: "Invalid email or password." }, 401, cors);
@@ -362,7 +362,7 @@ async function loginPasswordAccount(request, env, cors, createSession) {
   if (!row.email_verified_at)
     return response({ error: "Please verify your email before signing in." }, 403, cors);
   const session = await createSession(env, row.user_id);
-  return response({ ...session, role: "artist" }, 200, cors);
+  return response({ ...session, role: row.account_type === "artist" ? "artist" : "member", accountType: row.account_type }, 200, cors);
 }
 __name(loginPasswordAccount, "loginPasswordAccount");
 async function requestPasswordlessLogin(request, env, cors) {

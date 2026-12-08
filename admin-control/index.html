@@ -47,6 +47,20 @@ header h1{font-size:clamp(23px,3vw,31px);letter-spacing:-.4px}
 .record-card{background:#0c1d30}
 @media(max-width:760px){main{padding:12px 10px 40px}header{padding:13px;margin-bottom:12px}.connection-grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.tabs button{white-space:normal;min-height:44px}.section-heading{align-items:start;flex-direction:column}.panel{padding:14px}}
 @media(min-width:761px){.tabs{flex-wrap:wrap}.tabs button{flex:0 1 auto}}
+/* App-style rooms with fixed bottom shortcut dock */
+.room{min-height:55vh}
+.room-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 14px}
+.room-toolbar h2{margin:0;font-size:20px}
+.bottom-nav{position:fixed;z-index:1000;left:0;right:0;bottom:0;display:flex;gap:5px;align-items:stretch;overflow-x:auto;overscroll-behavior-x:contain;padding:8px max(8px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));background:rgba(5,16,30,.97);border-top:1px solid #355779;box-shadow:0 -8px 24px #0007;backdrop-filter:blur(14px);scrollbar-width:none}
+.bottom-nav::-webkit-scrollbar{display:none}
+.bottom-nav button{flex:0 0 66px;min-width:66px;min-height:56px;margin:0;padding:5px 3px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:transparent;color:#b8cce0;border:1px solid transparent;border-radius:11px}
+.bottom-nav button span{font-size:21px;line-height:1.15}
+.bottom-nav button small{font-size:10px;white-space:nowrap}
+.bottom-nav button.active{background:#ffd36a;color:#14243a;border-color:#ffe39b}
+.bottom-nav button:disabled{opacity:.35}
+body{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+#app{padding-bottom:12px}
+@media(min-width:900px){.bottom-nav{left:50%;right:auto;transform:translateX(-50%);width:min(100%,1000px);border:1px solid #355779;border-bottom:0;border-radius:16px 16px 0 0}.bottom-nav button{flex:1 1 0}}
 </style></head>
 <body><main>
 <header><div><h1>Artist Level Up</h1><div class="muted">V101 · Cloudflare Owner Control Room</div></div><button id="logout" class="secondary hidden">Sign out</button></header>
@@ -57,7 +71,15 @@ header h1{font-size:clamp(23px,3vw,31px);letter-spacing:-.4px}
 <section id="resetRequest" class="panel login hidden"><h2>Reset your password</h2><p>Enter the Gmail address on your V101 account. We’ll email a one-time reset link if the account is eligible.</p><label>Email</label><input id="resetEmail" type="email" autocomplete="email" placeholder="Your account email"><button id="sendReset">Send reset link</button><button id="backToLogin" class="secondary">Back to sign in</button><p id="resetRequestMsg" class="muted"></p></section>
 <section id="resetFinish" class="panel login hidden"><h2>Choose a new password</h2><p>Use at least 12 characters. This reset link can only be used once and expires after 30 minutes.</p><label>New password</label><input id="newPassword" type="password" autocomplete="new-password" minlength="12" placeholder="At least 12 characters"><label>Confirm new password</label><input id="confirmPassword" type="password" autocomplete="new-password" minlength="12" placeholder="Repeat new password"><button id="savePassword">Update password</button><p id="resetFinishMsg" class="muted"></p></section>
 <section id="app" class="hidden">
+<div id="homeRoom" class="room">
 <div id="welcome" class="notice">Owner access verified. Your V101 dashboard is ready.</div>
+<section class="section-block">
+ <div class="section-heading"><div><h2>Platform overview</h2><p>Quick totals from the V101 production database.</p></div></div>
+ <div class="stats" id="stats"></div><div class="finance" id="finance"></div>
+</section>
+<div class="panel" id="recentMarketplaceSales" aria-live="polite"><h2>Recent Marketplace Sales</h2><p class="muted">Paid producer-beat orders will appear here after customer checkout is verified.</p></div>
+</div>
+<div id="connectionsRoom" class="room hidden">
 <section class="section-block">
  <div class="section-heading"><div><h2>Connections</h2><p>Manage the Google Ads and YouTube accounts linked to Artist Level Up.</p></div></div>
  <div class="connection-grid">
@@ -65,19 +87,31 @@ header h1{font-size:clamp(23px,3vw,31px);letter-spacing:-.4px}
 <div class="panel"><h2>YouTube channel connection</h2><p id="youtubeStatus" class="muted">Checking YouTube channel…</p><button id="youtubeConnect">Connect YouTube channel</button><p class="muted">Read-only channel verification only. This does not publish videos, launch adverts or spend money.</p></div>
  </div>
 </section>
-<section class="section-block">
- <div class="section-heading"><div><h2>Platform overview</h2><p>Quick totals from the V101 production database.</p></div></div>
- <div class="stats" id="stats"></div><div class="finance" id="finance"></div>
-</section>
-<div class="panel" id="recentMarketplaceSales" aria-live="polite"><h2>Recent Marketplace Sales</h2><p class="muted">Paid producer-beat orders will appear here after customer checkout is verified.</p></div>
-<div class="panel management-panel"><div class="section-heading"><div><h2>Manage Artist Level Up</h2><p class="management-intro">Choose one section below. Its records and actions will appear underneath.</p></div></div><div class="tabs" id="tabs">
-<button data-view="songs" class="active">Music submissions</button><button data-view="videos">Artist videos</button><button data-view="beats">Marketplace beats</button><button data-view="pictures">Picture posts</button><button data-view="withdrawals">Withdrawals</button><button data-view="campaignDeliveries">Campaign delivery</button><button data-view="payments">Paystack</button><button data-view="liveFinancials">LIVE finances</button><button data-view="distribution" disabled aria-disabled="true" title="Global music distribution will reopen after launch">Distribution · Soon</button>
-</div><div id="beatMasterSecurity" class="notice hidden" style="margin:12px 0"><strong>🔒 Secure existing beat masters</strong><p class="muted">Move legacy paid master files into private storage. Each file is copied and verified before its old public master is deleted. Preview audio stays public.</p><button id="secureBeatMasters" type="button">🔒 Secure Existing Beat Masters</button><p id="beatMasterSecurityStatus" class="muted" aria-live="polite">Admin verification required.</p></div><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin:16px 0"><h2 id="viewTitle">Music</h2><button id="refresh" class="secondary">Refresh</button></div><div id="message" class="muted"></div><div class="tablewrap" id="records"></div></div>
+</div>
+<div id="managementRoom" class="room hidden">
+<div class="panel management-panel">
+<div id="beatMasterSecurity" class="notice hidden" style="margin:12px 0"><strong>🔒 Secure existing beat masters</strong><p class="muted">Move legacy paid master files into private storage. Each file is copied and verified before its old public master is deleted. Preview audio stays public.</p><button id="secureBeatMasters" type="button">🔒 Secure Existing Beat Masters</button><p id="beatMasterSecurityStatus" class="muted" aria-live="polite">Admin verification required.</p></div>
+<div class="room-toolbar"><h2 id="viewTitle">Music submissions</h2><button id="refresh" class="secondary">Refresh</button></div><div id="message" class="muted"></div><div class="tablewrap" id="records"></div>
+</div>
+</div>
+<nav class="bottom-nav" id="tabs" aria-label="Admin room shortcuts">
+<button data-view="home" class="active"><span>⌂</span><small>Home</small></button>
+<button data-view="connections"><span>◎</span><small>Connect</small></button>
+<button data-view="songs"><span>♫</span><small>Music</small></button>
+<button data-view="videos"><span>▶</span><small>Videos</small></button>
+<button data-view="beats"><span>♬</span><small>Beats</small></button>
+<button data-view="pictures"><span>▧</span><small>Pictures</small></button>
+<button data-view="withdrawals"><span>↗</span><small>Withdraw</small></button>
+<button data-view="campaignDeliveries"><span>◉</span><small>Campaigns</small></button>
+<button data-view="payments"><span>₦</span><small>Paystack</small></button>
+<button data-view="liveFinancials"><span>♥</span><small>LIVE</small></button>
+<button data-view="distribution" disabled aria-disabled="true" title="Coming soon"><span>☁</span><small>Distribute</small></button>
+</nav>
 </section></main>
 <script>
 (()=>{'use strict';
 const API='https://artistlevelup.com.ng', $=id=>document.getElementById(id);
-let token=sessionStorage.getItem('alu_v101_owner_token')||'', view='songs', rows=[];
+let token=sessionStorage.getItem('alu_v101_owner_token')||'', view='home', rows=[];
 const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function request(path,{method='GET',body}={}){const res=await fetch(API+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});let data={};try{data=await res.json()}catch{}if(!res.ok)throw new Error(data.error||data.message||'Request failed ('+res.status+')');return data}
 function signedIn(){ $('login').classList.add('hidden');$('app').classList.remove('hidden');$('logout').classList.remove('hidden');$('welcome').textContent='Owner access verified. Dashboard records are being loaded from the V101 production Cloudflare database.';}
@@ -104,7 +138,7 @@ const cfg={
  campaignDeliveries:{title:'Campaign delivery tracking',path:'/api/admin/campaign-deliveries',key:'deliveries',actions:['queued','active','paused','failed','completed','cancelled']}
 };
 function displayRows(items){rows=items||[];const box=$('records');box.className='record-list';if(!rows.length){box.innerHTML=view==='campaignDeliveries'?'<div class="empty-state"><strong>Campaign delivery is ready for tracking.</strong><p>No paid campaign orders or delivery records have been created yet.</p><p>When an artist places a paid campaign order, it will appear here with its platform, package, artist, payment details and delivery status. You can then update the status and add delivery evidence.</p><p><strong>Checkout is still safely closed.</strong> No campaign payment will be accepted until promotion delivery is fully configured and tested.</p></div>':'<div class="empty-state">No records in this section yet.</div>';return;}const c=cfg[view]||{};box.innerHTML=rows.map((r,i)=>{let name='',meta='',img='',links=[];if(view==='songs'){name=r.title||'Untitled music';meta=[r.artist_name,r.genre,r.created_at?new Date(r.created_at).toLocaleString('en-NG'):''].filter(Boolean).join(' · ');img=r.cover_url;links=[['Listen to audio',r.audio_url],['Open artwork',r.cover_url]];}else if(view==='videos'){name=r.title||'Artist video';meta=[r.artist_name,r.status].filter(Boolean).join(' · ');img=r.thumbnail_url;links=[['Open video',r.video_url]];}else if(view==='beats'){name=r.title||'Marketplace beat';meta=[r.producer_name,r.genre,r.status].filter(Boolean).join(' · ');img=r.cover_url;links=[['Preview audio',r.audio_preview_url||r.audio_file_url]];}else if(view==='pictures'){name=r.caption||'Picture post';meta=[r.artist_name,r.status].filter(Boolean).join(' · ');img=r.image_url;links=[['Open picture',r.image_url]];}else if(view==='campaignDeliveries'){name=(r.promotion_title||'Campaign')+' · '+(r.platform||'platform');meta=[r.artist_name||r.display_name,r.package_key,'Order '+r.order_status,'₦'+Number(r.total_amount_ngn||0).toLocaleString('en-NG'),r.paid_at?'Paid '+new Date(r.paid_at).toLocaleString('en-NG'):'Not paid'].filter(Boolean).join(' · ');const info=(()=>{try{return JSON.parse(r.response_json||'{}')}catch{return {}}})();const updates=Array.isArray(info.admin_updates)?info.admin_updates:[];links=[];img='';r._deliveryNote=updates.length?updates[updates.length-1].note||'': '';}else if(view==='withdrawals'){name=r.account_name||'Withdrawal request';meta=[r.bank_name,r.account_number?'Account ending '+String(r.account_number).slice(-4):'',r.status].filter(Boolean).join(' · ');}else{name=r.release_title||r.title||'Distribution request';meta=[r.artist_name,r.status].filter(Boolean).join(' · ');}const thumb=img&&/^https?:/i.test(String(img))?'<img class="record-thumb" src="'+esc(img)+'" alt="">':'<div class="record-thumb" style="display:grid;place-items:center">♪</div>';const linkHtml=links.filter(x=>x[1]&&/^https?:/i.test(String(x[1]))).map(x=>'<a href="'+esc(x[1])+'" target="_blank" rel="noopener">'+x[0]+'</a>').join('');const actions=(cfg[view]?.actions||[]);const actionHtml=actions.length?'<div class="record-actions"><select data-status="'+i+'">'+['<option value="" selected disabled>Change status…</option>'].concat(actions.map(st=>'<option value="'+st+'">'+st+'</option>')).join('')+'</select>'+(view==='campaignDeliveries'?'<input data-note="'+i+'" maxlength="500" placeholder="Delivery note / evidence" value="'+esc(r._deliveryNote||'')+'">':'')+'<button class="secondary" data-row="'+i+'">Save</button>'+(view==='beats'?'<button data-row="'+i+'" data-publish="1">Approve &amp; Publish</button>':'')+'</div>':'';return '<article class="record-card">'+thumb+'<div><div class="record-name">'+esc(name)+'</div><div class="record-meta">'+esc(meta)+'</div><div class="record-links">'+linkHtml+'</div><div class="record-meta">Status: '+esc(r.status||'—')+'</div></div>'+actionHtml+'</article>';}).join('');}
-async function loadView(next=view){view=next;$('viewTitle').textContent=cfg[view]?.title||({distribution:'Music distribution requests',payments:'Paystack configuration',liveFinancials:'LIVE financial allocations'}[view]||view);document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('beatMasterSecurity').classList.toggle('hidden',view!=='beats');$('message').textContent='Loading from Cloudflare…';$('records').innerHTML='';
+async function loadView(next=view){view=next;const room= view==='home'?'homeRoom':view==='connections'?'connectionsRoom':'managementRoom';document.querySelectorAll('.room').forEach(r=>r.classList.toggle('hidden',r.id!==room));$('viewTitle').textContent=cfg[view]?.title||({distribution:'Music distribution requests',payments:'Paystack configuration',liveFinancials:'LIVE financial allocations',songs:'Music submissions',videos:'Artist videos',beats:'Marketplace beats',pictures:'Picture posts',withdrawals:'Withdrawals',campaignDeliveries:'Campaign delivery'}[view]||view);document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('beatMasterSecurity').classList.toggle('hidden',view!=='beats');if(view==='home'){return;}if(view==='connections'){await loadGoogleAdsStatus();await loadYoutubeStatus();return;}$('message').textContent='Loading from Cloudflare…';$('records').innerHTML='';
 try{
  if(cfg[view]){const d=await request(cfg[view].path+(view==='withdrawals'?'?limit=100':'?limit=100'));displayRows(d[cfg[view].key]||[]);}
  else if(view==='distribution'){const d=await request('/api/admin/distribution',{method:'POST',body:{operation:'admin_list'}});displayRows(d.requests||[]);}

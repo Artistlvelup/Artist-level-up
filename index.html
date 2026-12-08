@@ -1518,6 +1518,10 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
  #creatorLivePanel .live-gift-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
  #creatorLivePanel .live-gift-actions button{min-height:43px;border-radius:12px;font-size:11px;font-weight:900}
  #creatorLivePanel .live-gift-actions button:disabled{opacity:.48;cursor:not-allowed;filter:grayscale(.35)}
+ #creatorLivePanel .live-coin-buy-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:9px;margin-top:12px}
+ #creatorLivePanel .live-coin-buy-row select{width:100%;min-width:0;background:#171923;color:#fff;border:1px solid #45485a;border-radius:10px;padding:11px;font-size:12px}
+ #creatorLivePanel .live-coin-buy-price{font-size:13px;font-weight:900;color:#ffe27a;white-space:nowrap}
+ #creatorLivePanel .live-coin-checkout-status{font-size:10px;color:#aaa5b5;line-height:1.45;margin-top:8px}
  @media(max-width:420px){#creatorLivePanel .live-gift-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
  <div class="live-topbar"><button class="live-back" type="button" onclick="return showCreatorChoices(event)">← Back</button><div class="live-brand">ARTIST <em>LEVEL UP</em> · LIVE</div><span id="artistLiveStatusPill" class="pill">READY</span></div>
@@ -1535,20 +1539,26 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
    <div class="live-money-note">Your gift earnings will appear here after the payout rules are activated.</div>
   </div>
  </section>
- <section class="live-gift-shop" aria-label="LIVE gift shop">
-  <div class="live-gift-shop-head"><h3>🎁 LIVE Gift Shop</h3><span class="live-gift-lock">COMING SOON</span></div>
-  <p>Viewers will be able to buy coins inside Artist Level Up and send gifts to artists during a LIVE broadcast.</p>
+ <section class="live-gift-shop" aria-label="LIVE coin wallet and gift shop">
+  <div class="live-gift-shop-head"><h3>🎁 LIVE Gift Shop</h3><span class="live-gift-lock">GIFTING LOCKED</span></div>
+  <p>Choose a coin package to top up your Artist Level Up wallet. Coins are issued only after Paystack confirms the exact payment to ALU.</p>
   <div class="live-gift-grid">
    <div class="live-gift-tile"><span>❤️</span><b>Heart</b><small>Gift preview</small></div>
    <div class="live-gift-tile"><span>🌹</span><b>Rose</b><small>Gift preview</small></div>
    <div class="live-gift-tile"><span>🎤</span><b>Microphone</b><small>Gift preview</small></div>
    <div class="live-gift-tile"><span>👑</span><b>Crown</b><small>Gift preview</small></div>
   </div>
+  <div class="live-coin-buy-row">
+   <select id="aluLiveCoinPackage" aria-label="Choose LIVE coin package">
+    <option value="50">50 coins</option><option value="100">100 coins</option><option value="200">200 coins</option><option value="500">500 coins</option><option value="1000">1,000 coins</option><option value="2000">2,000 coins</option><option value="5000">5,000 coins</option>
+   </select>
+   <span class="live-coin-buy-price" id="aluLiveCoinPackagePrice">₦750</span>
+  </div>
   <div class="live-gift-actions">
-   <button class="btn primary" type="button" disabled>Buy coins</button>
+   <button class="btn primary" id="aluLiveBuyCoinsBtn" type="button" disabled>Buy coins</button>
    <button class="btn" type="button" disabled>Send a gift</button>
   </div>
-  <div class="live-money-note" style="margin-top:10px">Purchases and gifting stay locked until verified payment issuance, final gift prices and artist payout rules are enabled.</div>
+  <div class="live-coin-checkout-status" id="aluLiveCoinCheckoutStatus" role="status" aria-live="polite">Coin top-ups will open after the production payment switch is approved. Gift sending stays locked until artist payout rules are final.</div>
  </section>
  <div id="artistLiveSetup" class="live-host-setup">
   <div class="live-kicker">CREATOR BROADCAST SETUP</div><h3 style="margin:7px 0">The spotlight is waiting for you</h3>
@@ -8912,11 +8922,24 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
 (function(){
 'use strict';
 var room=null, liveId=null, liveRole='', chatTimer=null, heartbeatTimer=null, discoverTimer=null;
+var liveCoinPurchasesEnabled=false;
 function el(id){return document.getElementById(id)}
 function gate(){return window.ALU_MEMBER_GATE_V101}
 function status(message){var x=el('artistLiveSetupStatus');if(x)x.textContent=message}
+function setCoinPurchaseAvailability(enabled){
+ liveCoinPurchasesEnabled=enabled===true;
+ var button=el('aluLiveBuyCoinsBtn');
+ if(button)button.disabled=!liveCoinPurchasesEnabled;
+}
+function updateCoinPackagePrice(){
+ var select=el('aluLiveCoinPackage'),price=el('aluLiveCoinPackagePrice');
+ if(!select||!price)return;
+ var coins=Number(select.value)||50;
+ price.textContent='₦'+(coins*15).toLocaleString('en-NG');
+}
 async function refreshLiveWallet(){
  var value=el('aluLiveCoinBalance'),note=el('aluLiveCoinBalanceNote'),g=gate();
+ setCoinPurchaseAvailability(false);
  if(!value)return;
  value.textContent='—';
  if(!g||!g.isRegistered||!g.isRegistered()){
@@ -8930,10 +8953,43 @@ async function refreshLiveWallet(){
   if(!Number.isSafeInteger(balance)||balance<0)throw new Error('Wallet balance response was invalid.');
   value.textContent=balance.toLocaleString('en-NG');
   if(note)note.textContent='Only coins verified and issued by Artist Level Up can be used.';
+  setCoinPurchaseAvailability(data&&data.coin_purchases_enabled===true);
+  var checkoutStatus=el('aluLiveCoinCheckoutStatus');
+  if(checkoutStatus&&!liveCoinPurchasesEnabled)checkoutStatus.textContent='Coin top-ups are not open yet. Gift sending stays locked until artist payout rules are final.';
+  else if(checkoutStatus&&liveCoinPurchasesEnabled)checkoutStatus.textContent='Choose a package. Your coins appear after ALU verifies Paystack payment.';
  }catch(error){
   value.textContent='—';
   if(note)note.textContent=error&&error.message?error.message:'Could not load your wallet balance. Please refresh LIVE.';
+  setCoinPurchaseAvailability(false);
  }
+}
+async function startLiveCoinCheckout(){
+ var g=gate(),select=el('aluLiveCoinPackage'),button=el('aluLiveBuyCoinsBtn'),message=el('aluLiveCoinCheckoutStatus');
+ if(!g||!g.isRegistered||!g.isRegistered()){try{g&&g.openLogin()}catch(e){}return}
+ if(!liveCoinPurchasesEnabled){if(message)message.textContent='Coin top-ups are not open yet.';return}
+ var coins=Number(select&&select.value);
+ if(!Number.isSafeInteger(coins)||![50,100,200,500,1000,2000,5000].includes(coins)){if(message)message.textContent='Choose a valid coin package.';return}
+ if(button)button.disabled=true;
+ if(message)message.textContent='Preparing your secure Paystack checkout…';
+ try{
+  var result=await g.request('/api/me/live/coins/checkout','POST',{coins:coins});
+  if(!result||!result.authorization_url)throw new Error(result&&result.error?result.error:'Could not open Paystack checkout.');
+  window.location.assign(result.authorization_url);
+ }catch(error){
+  if(message)message.textContent=error&&error.message?error.message:'Coin checkout could not be started.';
+  if(button)button.disabled=!liveCoinPurchasesEnabled;
+ }
+}
+function handleLiveCoinPaymentReturn(){
+ try{
+  var url=new URL(window.location.href);
+  if(url.searchParams.get('alu_live_coin_payment')!=='1')return;
+  var message=el('aluLiveCoinCheckoutStatus');
+  if(message)message.textContent='Paystack has returned you to Artist Level Up. Your wallet updates only after ALU verifies the payment.';
+  url.searchParams.delete('alu_live_coin_payment');
+  window.history.replaceState({},document.title,url.pathname+url.search+url.hash);
+  refreshLiveWallet();
+ }catch(e){}
 }
 function setPill(message){var x=el('artistLiveStatusPill');if(x)x.textContent=message}
 function openPanel(){
@@ -9062,6 +9118,9 @@ function bind(){
  var flip=el('artistLiveCameraFlipBtn');if(flip)flip.addEventListener('click',flipLiveCamera);
  var refresh=el('artistLiveDiscoverRefresh');if(refresh)refresh.addEventListener('click',refreshDiscover);
  var refreshChatBtn=el('artistLiveRefreshChatBtn');if(refreshChatBtn)refreshChatBtn.addEventListener('click',refreshChat);
+ var buyCoins=el('aluLiveBuyCoinsBtn');if(buyCoins)buyCoins.addEventListener('click',startLiveCoinCheckout);
+ var coinPackage=el('aluLiveCoinPackage');if(coinPackage)coinPackage.addEventListener('change',updateCoinPackagePrice);
+ updateCoinPackagePrice();handleLiveCoinPaymentReturn();
  refreshDiscover();if(discoverTimer)clearInterval(discoverTimer);discoverTimer=setInterval(refreshDiscover,20000);
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind);else bind();

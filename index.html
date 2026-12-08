@@ -9038,6 +9038,10 @@ function syncAudioPlayback(){
  }
 }
 async function connectRoom(data,role){
+ // Record the server-created session before loading or connecting the media SDK.
+ // If SDK loading, room connection, or camera/microphone startup fails, the caller
+ // can now close the session instead of leaving an orphaned LIVE room.
+ liveId=data.live.id;liveRole=role;window.ALU_LIVE_CURRENT_ARTIST_NAME=data.live.artist_name||'';
  var sdk=await loadSdk();
  room=new sdk.Room({adaptiveStream:true,dynacast:true});
  room.on(sdk.RoomEvent.TrackSubscribed,function(track){attachTrack(track,false)});
@@ -9049,7 +9053,6 @@ async function connectRoom(data,role){
   await room.localParticipant.enableCameraAndMicrophone();
   room.localParticipant.videoTrackPublications.forEach(function(pub){if(pub.track)attachTrack(pub.track,true)});
  }
- liveId=data.live.id;liveRole=role;window.ALU_LIVE_CURRENT_ARTIST_NAME=data.live.artist_name||'';
  document.body.classList.toggle('alu-live-hosting',role==='host');
  var flipButton=el('artistLiveCameraFlipBtn');if(flipButton)flipButton.hidden=role!=='host';
  el('artistLiveSetup').style.display='none';el('artistLiveStageWrap').style.display='block';

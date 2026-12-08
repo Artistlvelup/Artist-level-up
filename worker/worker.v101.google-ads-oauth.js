@@ -1090,6 +1090,7 @@ async function withdrawalRoute(request, env, userId) {
   const cors = corsHeaders(request, env);
   if (request.method !== "POST")
     return null;
+  return json({ error: "LIVE artist withdrawals are not open yet. Secure server-side payout processing is still being completed." }, 503, cors);
   const body = await readJson(request);
   const amount = Number(body.amount);
   const bankName = cleanText(body.bank_name, 120, true);

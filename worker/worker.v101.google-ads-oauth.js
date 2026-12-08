@@ -1090,34 +1090,7 @@ async function withdrawalRoute(request, env, userId) {
   const cors = corsHeaders(request, env);
   if (request.method !== "POST")
     return null;
-  const body = await readJson(request);
-  const amount = Number(body.amount);
-  const bankName = cleanText(body.bank_name, 120, true);
-  const accountName = cleanText(body.account_name, 120, true);
-  const accountNumber = cleanText(String(body.account_number ?? ""), 32, true);
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 1e8) {
-    return json({ error: "INVALID_AMOUNT" }, 400, cors);
-  }
-  if (!/^[0-9]{6,32}$/.test(accountNumber)) {
-    return json({ error: "INVALID_ACCOUNT_NUMBER" }, 400, cors);
-  }
-  const id = crypto.randomUUID();
-  const now = (/* @__PURE__ */ new Date()).toISOString();
-  await env.DB.prepare(
-    "INSERT INTO withdrawals (id, user_id, amount, bank_name, account_name, account_number, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)"
-  ).bind(id, userId, amount, bankName, accountName, accountNumber, now).run();
-  return json({
-    withdrawal: {
-      id,
-      user_id: userId,
-      amount,
-      bank_name: bankName,
-      account_name: accountName,
-      account_number: accountNumber,
-      status: "pending",
-      created_at: now
-    }
-  }, 201, cors);
+  return json({ error: "LIVE artist withdrawals are not open yet. Secure server-side payout processing is still being completed." }, 503, cors);
 }
 __name(withdrawalRoute, "withdrawalRoute");
 async function adminWithdrawalsRoute(request, env, session, url) {
@@ -3680,6 +3653,13 @@ async function artistLiveRoute(request, env, session, url) {
     const purchases=await env.DB.prepare("SELECT reference,amount_ngn,coin_amount,status,created_at,paid_at FROM live_coin_purchase_orders WHERE user_id=? ORDER BY created_at DESC LIMIT 10").bind(session.user_id).all();
     return json({balance_coins:Number(wallet?.balance_coins||0),transactions:history.results||[],purchases:purchases.results||[],coin_purchases_enabled:env.LIVE_COIN_PURCHASES_ENABLED==="true"},200,cors);
   }
+  if (path === "/api/me/live/artist-earnings" && request.method === "GET") {
+    const [totals,history]=await Promise.all([
+      env.DB.prepare("SELECT COALESCE(SUM(amount_ngn),0) AS total_earned_ngn,COALESCE(SUM(CASE WHEN status='available' THEN amount_ngn ELSE 0 END),0) AS available_ngn,COALESCE(SUM(CASE WHEN status='pending' THEN amount_ngn ELSE 0 END),0) AS pending_ngn FROM live_artist_cash_ledger WHERE artist_user_id=?").bind(session.user_id).first(),
+      env.DB.prepare("SELECT l.amount_ngn,l.coin_equivalent,l.created_at,t.live_session_id,t.gift_key FROM live_artist_cash_ledger l JOIN live_gift_transactions t ON t.id=l.transaction_id WHERE l.artist_user_id=? ORDER BY l.created_at DESC LIMIT 30").bind(session.user_id).all()
+    ]);
+    return json({ok:true,currency:"NGN",source:"LIVE gifts only",total_earned_ngn:Number(totals?.total_earned_ngn||0),available_ngn:Number(totals?.available_ngn||0),pending_ngn:Number(totals?.pending_ngn||0),transactions:history.results||[],withdrawals_enabled:false},200,cors);
+  }
   if (path === "/api/admin/live/financials" && request.method === "GET") {
     if(session.role!=="admin")return json({error:"Admin access required."},403,cors);
     const [totals,accounts,unspent]=await Promise.all([
@@ -3847,16 +3827,14 @@ async function artistLiveRoute(request, env, session, url) {
     const txId=crypto.randomUUID(),reference="livegift:"+txId,amountNgn=totalCoins*15;
     await env.DB.batch([
       env.DB.prepare("INSERT OR IGNORE INTO live_gift_wallets (account_key,account_type,owner_user_id,balance_coins,created_at,updated_at) VALUES (?,'user',?,0,?,?)").bind(senderKey,session.user_id,now,now),
-      env.DB.prepare("INSERT OR IGNORE INTO live_gift_wallets (account_key,account_type,owner_user_id,balance_coins,created_at,updated_at) VALUES (?,'user',?,0,?,?)").bind(artistKey,live.host_user_id,now,now),
       env.DB.prepare("INSERT OR IGNORE INTO live_gift_wallets (account_key,account_type,owner_user_id,balance_coins,created_at,updated_at) VALUES (?,'platform',NULL,0,?,?)").bind(reserveKey,now,now),
       env.DB.prepare("INSERT OR IGNORE INTO live_gift_wallets (account_key,account_type,owner_user_id,balance_coins,created_at,updated_at) VALUES (?,'platform',NULL,0,?,?)").bind(ownerKey,now,now),
       env.DB.prepare("INSERT INTO live_gift_transactions (id,reference,transaction_type,live_session_id,sender_user_id,recipient_user_id,gift_key,coin_amount,created_at) SELECT ?,?,'gift',?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_gift_wallets WHERE account_key=? AND balance_coins>=?) AND EXISTS (SELECT 1 FROM live_gift_catalog WHERE gift_key=? AND is_active=1)").bind(txId,reference,liveId,session.user_id,live.host_user_id,gift.gift_key,totalCoins,now,senderKey,totalCoins,gift.gift_key),
       env.DB.prepare("UPDATE live_gift_wallets SET balance_coins=balance_coins-?,updated_at=? WHERE account_key=? AND balance_coins>=? AND EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(totalCoins,now,senderKey,totalCoins,txId),
-      env.DB.prepare("UPDATE live_gift_wallets SET balance_coins=balance_coins+?,updated_at=? WHERE account_key=? AND EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(artistShare,now,artistKey,txId),
+      env.DB.prepare("INSERT INTO live_artist_cash_ledger (id,transaction_id,artist_user_id,amount_ngn,coin_equivalent,created_at) SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(crypto.randomUUID(),txId,live.host_user_id,artistShare*15,artistShare,now,txId),
       env.DB.prepare("UPDATE live_gift_wallets SET balance_coins=balance_coins+?,updated_at=? WHERE account_key=? AND EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(reserveShare,now,reserveKey,txId),
       env.DB.prepare("UPDATE live_gift_wallets SET balance_coins=balance_coins+?,updated_at=? WHERE account_key=? AND EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(ownerShare,now,ownerKey,txId),
       env.DB.prepare("INSERT INTO live_gift_ledger (id,transaction_id,account_key,amount_coins,created_at) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?) AND ?<>0").bind(crypto.randomUUID(),txId,senderKey,-totalCoins,now,txId,-totalCoins),
-      env.DB.prepare("INSERT INTO live_gift_ledger (id,transaction_id,account_key,amount_coins,created_at) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?) AND ?<>0").bind(crypto.randomUUID(),txId,artistKey,artistShare,now,txId,artistShare),
       env.DB.prepare("INSERT INTO live_gift_ledger (id,transaction_id,account_key,amount_coins,created_at) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?) AND ?<>0").bind(crypto.randomUUID(),txId,reserveKey,reserveShare,now,txId,reserveShare),
       env.DB.prepare("INSERT INTO live_gift_ledger (id,transaction_id,account_key,amount_coins,created_at) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?) AND ?<>0").bind(crypto.randomUUID(),txId,ownerKey,ownerShare,now,txId,ownerShare),
       env.DB.prepare("INSERT INTO live_gift_financial_allocations (id,transaction_id,coin_total,amount_ngn,artist_coins,reserve_coins,owner_coins,created_at) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_gift_transactions WHERE id=?)").bind(crypto.randomUUID(),txId,totalCoins,amountNgn,artistShare,reserveShare,ownerShare,now,txId)

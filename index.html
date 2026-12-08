@@ -7380,23 +7380,29 @@ async function resumeCloudMember(){
  var restoreStep='checking session';
  try{
   var session=await api('/auth/session','GET',null,t);
+  if(!session.userId)throw new Error('The session response did not include a member ID.');
+  var accountType=session.accountType==='artist'?'artist':'member';
+  var accountEmail=String(session.email||'').trim().toLowerCase();
   restoreStep='restoring saved member profile';
   var profileResult=await api('/api/me/profile','GET',null,t);
   var cloudProfile=profileResult?.profile||null;
-  restoreStep='loading artist account';
-  var p=pending();
-  var artistResult=await api('/api/me/artist','GET',null,t);
-  var artist=artistResult.artist||null;
-  if(!artist&&p.accountType==='artist'&&p.artistName){restoreStep='creating your artist profile';artist=await createCloudflareArtist({artist_name:p.artistName,country:p.artistCountry||'Nigeria',bio:'',genre:''});}
-  var memberName=String(cloudProfile?.display_name||p.name||s.userAccount?.name||s.profile?.name||'Artist Level Up Member').trim();
-  var artistName=String(artist?.artist_name||s.profile?.name||memberName).trim();
+  var savedPending=pending();
+  var p=String(savedPending.email||'').trim().toLowerCase()===accountEmail?savedPending:{};
+  var artist=null;
+  if(accountType==='artist'){
+   restoreStep='loading artist account';
+   var artistResult=await api('/api/me/artist','GET',null,t);
+   artist=artistResult.artist||null;
+   if(!artist&&p.artistName){restoreStep='creating your artist profile';artist=await createCloudflareArtist({artist_name:p.artistName,country:p.artistCountry||'Nigeria',bio:'',genre:''});}
+  }
+  var memberName=String(cloudProfile?.display_name||p.name||'Artist Level Up Member').trim();
+  var artistName=String(artist?.artist_name||memberName).trim();
   s.userRegistered=true;s.memberAccessV101=true;s.userAccountCounted=true;
-  s.userAccount={...(s.userAccount||{}),name:memberName,email:String(p.email||s.userAccount?.email||s.profile?.email||'').toLowerCase(),registeredAt:s.userAccount?.registeredAt||new Date().toISOString()};
-  s.profile={...(s.profile||{}),name:artistName,email:s.userAccount.email,avatar:cloudProfile?.avatar_url||s.profile?.avatar||'',saved:!!artist,country:artist?.country||s.profile?.country||'Nigeria',artistId:artist?.id||''};
+  s.userAccount={name:memberName,email:accountEmail,registeredAt:new Date().toISOString()};
+  s.profile={name:artistName,email:accountEmail,avatar:cloudProfile?.avatar_url||'',saved:!!artist,country:artist?.country||'Nigeria',artistId:artist?.id||''};
   s.artistRegistered=!!artist;
-  s.accountType=artist?'artist':(p.accountType==='artist'?'artist':'member');
+  s.accountType=accountType;
   persist();
-  if(!session.userId)throw new Error('The session response did not include a member ID.');
   window.__ALU_MEMBER_RESTORE_ERROR='';
   return true;
  }catch(e){
@@ -7485,7 +7491,7 @@ document.getElementById('aluMemberGoogleBtn').addEventListener('click',async fun
   var email=document.getElementById('aluMemberLoginEmail').value.trim().toLowerCase(),password=document.getElementById('aluMemberLoginPassword').value,err=document.getElementById('aluMemberLoginError'),b=this;err.textContent='';
   if(!emailOK(email)||!password){err.textContent='Enter your email and password.';return}
   b.disabled=true;b.textContent='LOGGING IN…';
-  try{var result=await loginMemberAccount(email,password);if(result.token)saveToken(result.token);else throw new Error('No session token was returned.');var loginPending=pending();if(String(loginPending.email||'').toLowerCase()!==email)loginPending.name='';loginPending.email=email;setPending(loginPending);if(await resumeCloudMember()){memberRestoreDone=true;close();try{toast('Welcome back ✓')}catch(e){}}else{err.textContent='Login accepted, but profile restoration failed: '+(window.__ALU_MEMBER_RESTORE_ERROR||'Please refresh and try again.')}}
+  try{var result=await loginMemberAccount(email,password);if(result.token)saveToken(result.token);else throw new Error('No session token was returned.');var loginPending=pending();if(String(loginPending.email||'').trim().toLowerCase()!==email)loginPending={};loginPending.email=email;setPending(loginPending);if(await resumeCloudMember()){memberRestoreDone=true;close();try{toast('Welcome back ✓')}catch(e){}}else{err.textContent='Login accepted, but profile restoration failed: '+(window.__ALU_MEMBER_RESTORE_ERROR||'Please refresh and try again.')}}
   catch(e){err.textContent=e.message||'Incorrect email or password. Please try again.'}
   finally{b.disabled=false;b.textContent='Log in'}
  });

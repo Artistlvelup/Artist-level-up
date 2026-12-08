@@ -3689,7 +3689,6 @@ async function artistLiveRoute(request, env, session, url) {
     ]);
     return json({ok:true,currency:"NGN",coin_price_ngn:15,allocation_percentages:{artist:60,operating_reserve:20,owner:20},gift_totals:totals,platform_accounts:accounts.results||[],unspent_viewer_coins:Number(unspent?.unspent_viewer_coins||0),unspent_viewer_value_ngn:Number(unspent?.unspent_viewer_coins||0)*15,bank_transfers_enabled:false,bank_destination_configured:false},200,cors);
   }
-  }
   if (path === "/api/live/discover" && request.method === "GET") {
     const staleCutoff = new Date(Date.now() - 60000).toISOString();
     await env.DB.prepare(

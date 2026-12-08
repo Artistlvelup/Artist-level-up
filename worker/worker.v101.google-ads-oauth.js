@@ -1091,34 +1091,6 @@ async function withdrawalRoute(request, env, userId) {
   if (request.method !== "POST")
     return null;
   return json({ error: "LIVE artist withdrawals are not open yet. Secure server-side payout processing is still being completed." }, 503, cors);
-  const body = await readJson(request);
-  const amount = Number(body.amount);
-  const bankName = cleanText(body.bank_name, 120, true);
-  const accountName = cleanText(body.account_name, 120, true);
-  const accountNumber = cleanText(String(body.account_number ?? ""), 32, true);
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 1e8) {
-    return json({ error: "INVALID_AMOUNT" }, 400, cors);
-  }
-  if (!/^[0-9]{6,32}$/.test(accountNumber)) {
-    return json({ error: "INVALID_ACCOUNT_NUMBER" }, 400, cors);
-  }
-  const id = crypto.randomUUID();
-  const now = (/* @__PURE__ */ new Date()).toISOString();
-  await env.DB.prepare(
-    "INSERT INTO withdrawals (id, user_id, amount, bank_name, account_name, account_number, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)"
-  ).bind(id, userId, amount, bankName, accountName, accountNumber, now).run();
-  return json({
-    withdrawal: {
-      id,
-      user_id: userId,
-      amount,
-      bank_name: bankName,
-      account_name: accountName,
-      account_number: accountNumber,
-      status: "pending",
-      created_at: now
-    }
-  }, 201, cors);
 }
 __name(withdrawalRoute, "withdrawalRoute");
 async function adminWithdrawalsRoute(request, env, session, url) {

@@ -6054,9 +6054,19 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 <section class="page" id="artistLive" aria-label="Artist LIVE"><div id="artistLivePageHost"></div></section>
 <script id="aluV101MoveLiveRoomOutOfCreatorRoom">
 (function(){
-  var panel=document.getElementById('creatorLivePanel');
-  var host=document.getElementById('artistLivePageHost');
-  if(panel&&host&&panel.parentElement!==host)host.appendChild(panel);
+  function mountArtistLiveRoom(){
+    var panel=document.getElementById('creatorLivePanel');
+    var host=document.getElementById('artistLivePageHost');
+    if(!panel||!host)return false;
+    if(panel.parentElement!==host)host.appendChild(panel);
+    /* The original Creator Room panel starts with inline display:none.
+       Make it visible inside the dedicated Artist LIVE page after moving it. */
+    panel.style.display='block';
+    return true;
+  }
+  if(!mountArtistLiveRoom()){
+    document.addEventListener('DOMContentLoaded',mountArtistLiveRoom,{once:true});
+  }
 })();
 </script>
 <nav class="nav"><button class="active" data-go="home"><span>⌂</span>Home</button><button type="button" data-global-discovery-open="1"><span>🌍</span>Global Feed</button><button data-go="community" type="button"><span>👥</span>Community</button><button data-go="discover"><span>🔎</span>Discover</button><button type="button" data-action="openStudioV101"><span>🎛️</span>Studio</button><button data-go="create"><span>＋</span>Create</button><button data-go="library"><span>📚</span>Library</button><button data-go="marketplace"><span>🛒</span>Market</button><button data-go="promote"><span>🚀</span>Promote</button><button data-go="growthCenter"><span>📈</span>Growth</button><button data-go="advertisingCenter"><span>📢</span>Advertise</button><button data-go="artistLive"><span>🔴</span>LIVE</button><button data-go="wallet"><span>💰</span>Wallet</button><button data-go="dashboard"><span>📊</span>Dashboard</button><button data-go="course"><span>🎓</span>Course</button><button data-action="openNotifications" type="button"><span>🔔</span>Alerts</button></nav>

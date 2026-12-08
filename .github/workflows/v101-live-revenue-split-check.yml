@@ -1,0 +1,55 @@
+name: V101 LIVE revenue split checks
+# V101 accounting-only validation; no payment activation or bank transfers.
+on:
+  push:
+    branches:
+      - FEATURE-V101-LIVE-REVENUE-SPLIT-60-20-20-2026-12-08
+  pull_request:
+    paths:
+      - 'worker/worker.v101.google-ads-oauth.js'
+      - 'migrations/0020_live_gift_financial_allocations.sql'
+      - '.github/workflows/v101-live-revenue-split-check.yml'
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check Worker JavaScript syntax
+        run: node --check worker/worker.v101.google-ads-oauth.js
+      - name: Validate revenue allocation schema and rules
+        run: |
+          python - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          migration = Path("migrations/0020_live_gift_financial_allocations.sql").read_text()
+          db = sqlite3.connect(":memory:")
+          db.executescript("""
+          CREATE TABLE live_gift_transactions (id TEXT PRIMARY KEY);
+          """)
+          db.executescript(migration)
+          db.executemany("INSERT INTO live_gift_transactions(id) VALUES (?)", [('gift-1',),('gift-2',),('gift-3',),('gift-4',)])
+          db.execute("""INSERT INTO live_gift_financial_allocations
+            (id,transaction_id,coin_total,amount_ngn,artist_coins,reserve_coins,owner_coins,created_at)
+            VALUES ('a1','gift-1',100,1500,60,20,20,'2026-12-08T00:00:00Z')""")
+          assert db.execute("SELECT artist_coins,reserve_coins,owner_coins FROM live_gift_financial_allocations").fetchone() == (60,20,20)
+          for values in [
+            ('a2','gift-2',100,1500,70,20,10,'2026-12-08T00:00:00Z'),
+            ('a3','gift-3',101,1515,61,20,20,'2026-12-08T00:00:00Z'),
+            ('a4','gift-4',100,1400,60,20,20,'2026-12-08T00:00:00Z')
+          ]:
+            try:
+              db.execute("""INSERT INTO live_gift_financial_allocations
+                (id,transaction_id,coin_total,amount_ngn,artist_coins,reserve_coins,owner_coins,created_at)
+                VALUES (?,?,?,?,?,?,?,?)""", values)
+            except sqlite3.IntegrityError:
+              pass
+            else:
+              raise AssertionError("Invalid allocation was accepted")
+          worker = Path("worker/worker.v101.google-ads-oauth.js").read_text()
+          for required in ["platform:live-operating-reserve", "platform:live-owner-share", "allocation_percentages:{artist:60,operating_reserve:20,owner:20}", "bank_transfers_enabled:false"]:
+            assert required in worker, required
+          print("LIVE 60/20/20 allocation checks passed")
+          PY

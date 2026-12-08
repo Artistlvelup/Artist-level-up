@@ -541,6 +541,12 @@ async function profileRoute(request, env, userId) {
 }
 __name(profileRoute, "profileRoute");
 async function artistRoute(request, env, userId) {
+  const accountTypeRow = await env.DB.prepare("SELECT account_type FROM user_account_types WHERE user_id = ? LIMIT 1").bind(userId).first();
+  if (accountTypeRow?.account_type !== "artist") {
+    if (request.method === "GET")
+      return json({ artist: null }, 200, corsHeaders(request, env));
+    return json({ error: "Artist account required" }, 403, corsHeaders(request, env));
+  }
   if (request.method === "GET") {
     let row2 = await env.DB.prepare(
       "SELECT id, user_id, artist_name, bio, genre, country, status, created_at, updated_at FROM artists WHERE user_id = ? LIMIT 1"
@@ -4352,7 +4358,8 @@ var worker_default = {
         const session = await validateSession(request, env);
         if (!session)
           return json({ error: "Invalid or expired session" }, 401, cors);
-        return json({ userId: session.user_id, expiresAt: session.expires_at, role: session.role }, 200, cors);
+        const account = await env.DB.prepare("SELECT account_type FROM user_account_types WHERE user_id = ? LIMIT 1").bind(session.user_id).first();
+        return json({ userId: session.user_id, email: session.email_normalized || "", expiresAt: session.expires_at, role: session.role, accountType: account?.account_type === "artist" ? "artist" : "member" }, 200, cors);
       }
       if (url.pathname === "/api/admin/session" && request.method === "GET") {
         const session = await validateSession(request, env);

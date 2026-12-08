@@ -1,0 +1,79 @@
+name: V101 LIVE coin purchase safety checks
+
+on:
+  pull_request:
+    paths:
+      - "worker/worker.v101.google-ads-oauth.js"
+      - "migrations/0018_live_gifts_wallet.sql"
+      - "migrations/0019_live_coin_purchase_orders.sql"
+      - ".github/workflows/v101-live-coin-purchase-check.yml"
+  push:
+    branches:
+      - "main"
+      - "FEATURE-V101-LIVE-COIN-CHECKOUT-2026-12-08"
+    paths:
+      - "worker/worker.v101.google-ads-oauth.js"
+      - "migrations/0018_live_gifts_wallet.sql"
+      - "migrations/0019_live_coin_purchase_orders.sql"
+      - ".github/workflows/v101-live-coin-purchase-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  syntax-and-database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check Worker JavaScript syntax
+        run: node --check worker/worker.v101.google-ads-oauth.js
+      - name: Check purchase feature stays gated and uses verified Paystack payment
+        run: |
+          grep -Fq 'env.LIVE_COIN_PURCHASES_ENABLED!=="true"' worker/worker.v101.google-ads-oauth.js
+          grep -Fq 'api.paystack.co/transaction/verify/' worker/worker.v101.google-ads-oauth.js
+          grep -Fq 'verifyPaystackSignature(raw, signature, env.PAYSTACK_SECRET_KEY)' worker/worker.v101.google-ads-oauth.js
+          grep -Fq 'coin_amount)*15!==Number(coinOrder.amount_ngn)' worker/worker.v101.google-ads-oauth.js
+          grep -Fq 'provider_transaction_id' migrations/0019_live_coin_purchase_orders.sql
+      - name: Validate LIVE wallet and purchase order constraints
+        run: |
+          python3 - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          db = sqlite3.connect(":memory:")
+          db.execute("PRAGMA foreign_keys=ON")
+          db.execute("CREATE TABLE app_users(user_id TEXT PRIMARY KEY)")
+          db.execute("CREATE TABLE live_sessions(id TEXT PRIMARY KEY)")
+          db.execute("INSERT INTO app_users VALUES('member-1')")
+          db.executescript(Path("migrations/0018_live_gifts_wallet.sql").read_text())
+          db.executescript(Path("migrations/0019_live_coin_purchase_orders.sql").read_text())
+          assert db.execute("SELECT COUNT(*) FROM live_gift_catalog WHERE is_active<>0").fetchone()[0] == 0
+          db.execute("""INSERT INTO live_coin_purchase_orders
+            (id,reference,user_id,amount_ngn,currency,coin_amount,status,created_at)
+            VALUES('o1','ALU-COIN-1','member-1',750,'NGN',50,'pending','now')""")
+          for sql in [
+            """INSERT INTO live_coin_purchase_orders
+               (id,reference,user_id,amount_ngn,currency,coin_amount,status,created_at)
+               VALUES('o2','ALU-COIN-1','member-1',750,'NGN',50,'pending','now')""",
+            """INSERT INTO live_coin_purchase_orders
+               (id,reference,user_id,amount_ngn,currency,coin_amount,status,created_at)
+               VALUES('o3','ALU-COIN-3','member-1',-1,'NGN',50,'pending','now')"""
+          ]:
+            try:
+              db.execute(sql)
+              raise AssertionError("Invalid or duplicate purchase order accepted")
+            except sqlite3.IntegrityError:
+              pass
+          db.execute("""UPDATE live_coin_purchase_orders SET status='paid',provider_transaction_id='tx-1'
+                        WHERE reference='ALU-COIN-1'""")
+          try:
+            db.execute("""INSERT INTO live_coin_purchase_orders
+              (id,reference,user_id,amount_ngn,currency,coin_amount,status,provider_transaction_id,created_at)
+              VALUES('o4','ALU-COIN-4','member-1',750,'NGN',50,'paid','tx-1','now')""")
+            raise AssertionError("Reused Paystack transaction ID accepted")
+          except sqlite3.IntegrityError:
+            pass
+          print("LIVE wallet and purchase migration constraints passed.")
+          PY

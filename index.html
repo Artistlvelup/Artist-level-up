@@ -1636,6 +1636,57 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
      min-height:35px!important;font-size:10px!important;padding-left:9px!important;padding-right:9px!important;
    }
  }
+
+ /* V101 LIVE STUDIO REDESIGN — full-bleed creator broadcast, using the existing live stream. */
+ body.alu-live-hosting #creatorLivePanel .live-stage-head{position:absolute!important;top:max(14px,env(safe-area-inset-top))!important;left:16px!important;right:16px!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:9px!important;max-width:none!important;flex-wrap:wrap!important;z-index:100002!important}
+ body.alu-live-hosting #creatorLivePanel .live-host-identity{display:flex!important;align-items:center!important;gap:10px!important;min-width:0!important;flex:1 1 165px!important}
+ body.alu-live-hosting #creatorLivePanel .live-host-avatar{width:43px!important;height:43px!important;flex:0 0 43px!important;border-radius:50%!important;display:grid!important;place-items:center!important;color:#fff!important;font-size:15px!important;font-weight:1000!important;background:linear-gradient(145deg,#ff2c78,#7138db 70%,#1ed8e5)!important;border:2px solid #fff!important;box-shadow:0 0 0 3px #ff2c7855,0 6px 22px #0009!important}
+ body.alu-live-hosting #creatorLivePanel .live-host-copy{display:flex!important;flex-direction:column!important;gap:3px!important;min-width:0!important}
+ body.alu-live-hosting #creatorLivePanel .live-host-copy strong{font-size:13px!important;font-weight:950!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;max-width:42vw!important}
+ body.alu-live-hosting #creatorLivePanel .live-host-copy small{font-size:10px!important;color:#e3ddec!important;white-space:nowrap!important}
+ body.alu-live-hosting #creatorLivePanel .live-host-status{display:flex!important;align-items:center!important;gap:6px!important;flex:0 0 auto!important}
+ body.alu-live-hosting #creatorLivePanel .live-live-badge{display:inline-flex!important;align-items:center!important;gap:6px!important;padding:9px 12px!important;border-radius:999px!important;background:linear-gradient(110deg,#ff285c,#e20c59)!important;font-size:10px!important;font-weight:1000!important;letter-spacing:.7px!important}
+ body.alu-live-hosting #creatorLivePanel .live-live-badge i{width:7px;height:7px;border-radius:50%;background:#fff;box-shadow:0 0 9px #fff;display:inline-block}
+ body.alu-live-hosting #creatorLivePanel .live-viewers{display:inline-flex!important;align-items:center!important;min-height:34px!important;padding:0 11px!important;border-radius:999px!important;background:#100d1dcc!important;border:1px solid #ffffff36!important;font-size:10px!important;font-weight:900!important}
+ body.alu-live-hosting #creatorLivePanel .live-host-tools{display:flex!important;gap:6px!important;align-items:center!important;flex:0 0 auto!important}
+ body.alu-live-hosting #creatorLivePanel .live-community-button,body.alu-live-hosting #creatorLivePanel .live-camera-flip{display:inline-flex!important;align-items:center!important;justify-content:center!important;min-height:34px!important;padding:0 10px!important;border-radius:999px!important;background:#11101dcc!important;border:1px solid #ffffff38!important;color:#fff!important;font-size:10px!important;font-weight:850!important}
+ body.alu-live-hosting #creatorLivePanel .live-stream-caption{position:absolute!important;z-index:5!important;left:19px!important;right:86px!important;top:calc(max(14px,env(safe-area-inset-top)) + 62px)!important;display:flex!important;flex-direction:column!important;gap:5px!important;pointer-events:none!important;text-shadow:0 2px 12px #000!important}
+ body.alu-live-hosting #creatorLivePanel .live-stream-caption strong{font-size:15px!important;line-height:1.25!important;font-weight:950!important;max-width:100%!important;overflow-wrap:anywhere!important}
+ body.alu-live-hosting #creatorLivePanel .live-stream-caption span{font-size:8px!important;letter-spacing:1.7px!important;color:#e6d9f4!important;font-weight:900!important}
+ body.alu-live-hosting #creatorLivePanel .live-stage-artist{left:auto!important;right:13px!important;bottom:calc(120px + env(safe-area-inset-bottom))!important;z-index:100003!important}
+ body.alu-live-hosting #creatorLivePanel .live-artist-copy{display:none!important}
+ body.alu-live-hosting #creatorLivePanel .live-stage-actions{display:flex!important;flex-direction:column!important;align-items:center!important;gap:9px!important}
+ body.alu-live-hosting #creatorLivePanel .live-action-count{font-size:9px!important;color:#fff!important;font-weight:900!important;text-shadow:0 2px 8px #000!important}
+ body.alu-live-hosting #creatorLivePanel .live-round-action{width:49px!important;height:49px!important;border-radius:50%!important;border:1px solid #ffffff48!important;background:#120e20d9!important;color:#fff!important;font-size:22px!important;box-shadow:0 6px 22px #0008!important}
+ body.alu-live-hosting #creatorLivePanel .live-like-action{color:#ff3e76!important;font-size:26px!important}
+ body.alu-live-hosting #creatorLivePanel .live-share-action{font-size:24px!important}
+ body.alu-live-hosting #creatorLivePanel .live-gift-locked{opacity:.78!important;filter:saturate(.7)!important}
+ body.alu-live-hosting #creatorLivePanel .live-gift-coming{font-size:8px!important;color:#fff!important;text-shadow:0 2px 7px #000!important}
+ body.alu-live-hosting #creatorLivePanel .live-comments{left:16px!important;right:76px!important;bottom:calc(78px + env(safe-area-inset-bottom))!important;z-index:100002!important}
+ body.alu-live-hosting #creatorLivePanel #artistLiveChatList{max-height:22dvh!important;overflow-y:auto!important;gap:6px!important}
+ body.alu-live-hosting #creatorLivePanel #artistLiveChatList>div{background:linear-gradient(90deg,#10101bcc,#10101b88)!important;border:1px solid #ffffff16!important;border-radius:13px!important;padding:7px 10px!important;font-size:11px!important;backdrop-filter:blur(12px)!important}
+ body.alu-live-hosting #creatorLivePanel .live-chat-compose{display:flex!important;align-items:center!important;gap:8px!important;margin-top:10px!important}
+ body.alu-live-hosting #creatorLivePanel #artistLiveChatInput{min-height:49px!important;max-height:80px!important;border-radius:999px!important;background:#11101ddf!important;border:1px solid #ffffff42!important;padding:12px 17px!important;font-size:13px!important}
+ body.alu-live-hosting #creatorLivePanel #artistLiveChatSendBtn{width:49px!important;min-width:49px!important;height:49px!important;min-height:49px!important;border-radius:50%!important;background:linear-gradient(135deg,#ff2671,#d90c54)!important;border:0!important;color:#fff!important}
+ body.alu-live-hosting #creatorLivePanel #artistLiveEndBtn{bottom:calc(9px + env(safe-area-inset-bottom))!important;left:16px!important;right:16px!important;width:calc(100% - 32px)!important;min-height:48px!important;border-radius:999px!important;background:linear-gradient(100deg,#ff285c,#a91d52)!important;box-shadow:0 8px 28px #0009!important;font-size:14px!important;font-weight:950!important}
+ body.alu-live-hosting #creatorLivePanel .live-money-panel,body.alu-live-hosting #creatorLivePanel .live-gift-shop,body.alu-live-hosting #creatorLivePanel #artistLiveDiscoverCard,body.alu-live-hosting #creatorLivePanel .live-stage-note{display:none!important}
+ @media(max-width:430px){
+  body.alu-live-hosting #creatorLivePanel .live-stage-head{left:12px!important;right:12px!important;gap:6px!important}
+  body.alu-live-hosting #creatorLivePanel .live-host-avatar{width:39px!important;height:39px!important;flex-basis:39px!important}
+  body.alu-live-hosting #creatorLivePanel .live-host-copy strong{font-size:11px!important;max-width:37vw!important}
+  body.alu-live-hosting #creatorLivePanel .live-host-copy small{font-size:9px!important}
+  body.alu-live-hosting #creatorLivePanel .live-live-badge{padding:8px 9px!important;font-size:9px!important}
+  body.alu-live-hosting #creatorLivePanel .live-viewers{min-height:31px!important;padding:0 8px!important;font-size:9px!important}
+  body.alu-live-hosting #creatorLivePanel .live-community-button,body.alu-live-hosting #creatorLivePanel .live-camera-flip{min-height:31px!important;padding:0 8px!important;font-size:9px!important}
+  body.alu-live-hosting #creatorLivePanel .live-stream-caption{left:14px!important;right:78px!important;top:calc(max(14px,env(safe-area-inset-top)) + 58px)!important}
+  body.alu-live-hosting #creatorLivePanel .live-stream-caption strong{font-size:13px!important}
+  body.alu-live-hosting #creatorLivePanel .live-stage-artist{right:10px!important;bottom:calc(116px + env(safe-area-inset-bottom))!important}
+  body.alu-live-hosting #creatorLivePanel .live-round-action{width:45px!important;height:45px!important}
+  body.alu-live-hosting #creatorLivePanel .live-comments{left:12px!important;right:66px!important;bottom:calc(75px + env(safe-area-inset-bottom))!important}
+  body.alu-live-hosting #creatorLivePanel #artistLiveChatInput{min-height:46px!important;font-size:12px!important}
+  body.alu-live-hosting #creatorLivePanel #artistLiveChatSendBtn{width:46px!important;min-width:46px!important;height:46px!important;min-height:46px!important}
+  body.alu-live-hosting #creatorLivePanel #artistLiveEndBtn{left:12px!important;right:12px!important;width:calc(100% - 24px)!important;min-height:45px!important}
+ }
 </style>
  <div class="live-topbar"><button class="live-back" type="button" onclick="go('dashboard');return false">← Dashboard</button><div class="live-brand"><span class="live-brand-mark">●</span> ARTIST <em>LEVEL UP</em> <i>LIVE</i></div><span id="artistLiveStatusPill" class="pill">READY</span></div>
  <div class="live-heading"><div class="live-heading-copy"><div class="live-kicker">THE ARTIST LEVEL UP LIVE EXPERIENCE</div><h2>Be seen. Be heard. Build your crowd.</h2><p class="tiny muted">A vertical live stage for performances, conversations and real-time fan connection.</p></div><div class="live-feature-pills"><span>▣ Vertical video</span><span>◉ Live audience</span><span>♥ Real-time reactions</span></div></div>
@@ -1654,9 +1705,9 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
     <div class="live-stage-frame">
      <div id="artistLiveStage"><div id="artistLiveStagePlaceholder" class="live-empty-stage"><div class="live-play-mark">▶</div><b>Your stage is getting ready</b><small>Your live video will appear here when the room connects.</small></div></div>
      <div class="live-stage-shade"></div>
-     <div class="live-stage-head"><span class="live-live-badge">● LIVE</span><button class="live-community-button" id="artistLiveCommunityBtn" type="button" onclick="return openArtistCommunities(event)">👥 COMMUNITY</button><span class="live-viewers" id="artistLiveViewerBadge">0 watching</span><span class="live-like-total">♥ <b id="artistLiveLikeCount">0</b> likes</span><button class="live-camera-flip" id="artistLiveCameraFlipBtn" type="button" hidden>↻ Flip camera</button></div>
+     <div class="live-stage-head"><div class="live-host-identity"><span class="live-host-avatar" id="artistLiveHostAvatar">AL</span><span class="live-host-copy"><strong id="artistLiveHostName">Artist Level Up</strong><small id="artistLiveHostSub">Artist · Live session</small></span></div><div class="live-host-status"><span class="live-live-badge"><i></i> LIVE</span><span class="live-viewers" id="artistLiveViewerBadge">0 watching</span></div><div class="live-host-tools"><button class="live-community-button" id="artistLiveCommunityBtn" type="button" onclick="return openArtistCommunities(event)">👥 Community</button><button class="live-camera-flip" id="artistLiveCameraFlipBtn" type="button" hidden>↻ Flip</button></div></div><div class="live-stream-caption"><strong id="artistLiveStreamTitle">Live performance</strong><span>ARTIST LEVEL UP · LIVE STAGE</span></div>
      <div class="live-comments"><div class="live-comments-head"><button class="btn" id="artistLiveRefreshChatBtn" type="button" aria-label="Refresh comments" hidden>Refresh</button></div><div id="artistLiveChatList"></div><div class="live-chat-compose"><textarea id="artistLiveChatInput" maxlength="500" rows="2" placeholder="Write a message…"></textarea><button class="btn primary" id="artistLiveChatSendBtn" type="button" aria-label="Send message">➤</button></div></div>
-     <div class="live-stage-artist"><div class="live-artist-copy"><strong>Artist Level Up LIVE</strong><small id="artistLiveRoomMeta">Your audience is joining…</small></div><div class="live-stage-actions"><button class="live-round-action" id="artistLiveLikeBtn" type="button" aria-label="Send a like">♥</button></div></div>
+     <div class="live-stage-artist"><div class="live-artist-copy"><strong>Artist Level Up LIVE</strong><small id="artistLiveRoomMeta">Your audience is joining…</small></div><div class="live-stage-actions"><span class="live-action-count" id="artistLiveLikeRailCount">0 likes</span><button class="live-round-action live-like-action" id="artistLiveLikeBtn" type="button" aria-label="Send a like">♥</button><button class="live-round-action live-share-action" id="artistLiveShareBtn" type="button" aria-label="Share this LIVE">↗</button><button class="live-round-action live-gift-locked" type="button" disabled aria-label="Gifts coming soon">🎁</button><small class="live-gift-coming">Gifts soon</small></div></div>
     </div>
     <p class="live-stage-note">Keep your stream respectful and safe. Your audience can comment and react while you perform.</p>
    </div>
@@ -9387,11 +9438,11 @@ async function connectRoom(data,role){
  el('artistLiveSetup').style.display='none';el('artistLiveStageWrap').style.display='block';
  syncAudioPlayback();
  setPill('LIVE');status('You are connected to Artist Level Up LIVE.');
- if(el('artistLiveRoomMeta'))el('artistLiveRoomMeta').textContent='LIVE · '+(role==='host'?'0 watching':'Watching '+(data.live.artist_name||'artist'));if(el('artistLiveViewerBadge'))el('artistLiveViewerBadge').textContent=role==='host'?'0 watching':'JOINED LIVE';if(el('artistLiveLikeCount'))el('artistLiveLikeCount').textContent=String(data.live.like_count||0);
+ var liveArtistName=data.live.artist_name||'Artist Level Up Artist',liveTitle=data.live.title||(el('artistLiveTitle')&&el('artistLiveTitle').value)||'Live performance';if(el('artistLiveHostName'))el('artistLiveHostName').textContent=liveArtistName;if(el('artistLiveHostAvatar'))el('artistLiveHostAvatar').textContent=liveArtistName.trim().split(/\\s+/).slice(0,2).map(function(part){return part.charAt(0)}).join('').toUpperCase();if(el('artistLiveHostSub'))el('artistLiveHostSub').textContent=(role==='host'?'You are hosting':'Watching artist')+' · Artist Level Up';if(el('artistLiveStreamTitle'))el('artistLiveStreamTitle').textContent=liveTitle;if(el('artistLiveRoomMeta'))el('artistLiveRoomMeta').textContent='LIVE · '+(role==='host'?'0 watching':'Watching '+liveArtistName);if(el('artistLiveViewerBadge'))el('artistLiveViewerBadge').textContent=role==='host'?'0 watching':'JOINED LIVE';if(el('artistLiveLikeCount'))el('artistLiveLikeCount').textContent=String(data.live.like_count||0);if(el('artistLiveLikeRailCount'))el('artistLiveLikeRailCount').textContent=String(data.live.like_count||0)+' likes';
  if(el('artistLiveEndBtn'))el('artistLiveEndBtn').textContent=role==='host'?'End LIVE':'Leave LIVE';
  startRoomPolling();await refreshChat();
 }
-function startRoomPolling(){stopPolling();var pulse=async function(){if(!liveId)return;try{var r=await gate().request('/api/live/'+liveId+'/heartbeat','POST',{});if(el('artistLiveRoomMeta'))el('artistLiveRoomMeta').textContent='LIVE · '+r.viewer_count+' watching';if(el('artistLiveViewerBadge'))el('artistLiveViewerBadge').textContent=String(r.viewer_count||0)+' watching';if(el('artistLiveLikeCount'))el('artistLiveLikeCount').textContent=String(r.likes||0)}catch(e){}};pulse();heartbeatTimer=setInterval(pulse,15000);chatTimer=setInterval(refreshChat,2500)}
+function startRoomPolling(){stopPolling();var pulse=async function(){if(!liveId)return;try{var r=await gate().request('/api/live/'+liveId+'/heartbeat','POST',{});if(el('artistLiveRoomMeta'))el('artistLiveRoomMeta').textContent='LIVE · '+r.viewer_count+' watching';if(el('artistLiveViewerBadge'))el('artistLiveViewerBadge').textContent=String(r.viewer_count||0)+' watching';if(el('artistLiveLikeCount'))el('artistLiveLikeCount').textContent=String(r.likes||0);if(el('artistLiveLikeRailCount'))el('artistLiveLikeRailCount').textContent=String(r.likes||0)+' likes'}catch(e){}};pulse();heartbeatTimer=setInterval(pulse,15000);chatTimer=setInterval(refreshChat,2500)}
 function stopPolling(){if(chatTimer)clearInterval(chatTimer);if(heartbeatTimer)clearInterval(heartbeatTimer);chatTimer=heartbeatTimer=null}
 async function refreshChat(){
  if(!liveId)return;
@@ -9442,7 +9493,7 @@ async function sendChat(){
  var input=el('artistLiveChatInput'),message=(input.value||'').trim();if(!message||!liveId)return;input.disabled=true;
  try{await gate().request('/api/live/'+liveId+'/chat','POST',{message:message});input.value='';await refreshChat()}catch(e){status(e.message||'Could not send your comment.')}finally{input.disabled=false;input.focus()}
 }
-async function likeLive(){if(!liveId)return;var button=el('artistLiveLikeBtn');if(button){button.classList.remove('like-pop');void button.offsetWidth;button.classList.add('like-pop');setTimeout(function(){button.classList.remove('like-pop')},220)}try{var r=await gate().request('/api/live/'+liveId+'/like','POST',{});if(el('artistLiveLikeCount'))el('artistLiveLikeCount').textContent=String(r.likes||0)}catch(e){status(e.message||'Could not send your like.')}}
+async function likeLive(){if(!liveId)return;var button=el('artistLiveLikeBtn');if(button){button.classList.remove('like-pop');void button.offsetWidth;button.classList.add('like-pop');setTimeout(function(){button.classList.remove('like-pop')},220)}try{var r=await gate().request('/api/live/'+liveId+'/like','POST',{});if(el('artistLiveLikeCount'))el('artistLiveLikeCount').textContent=String(r.likes||0);if(el('artistLiveLikeRailCount'))el('artistLiveLikeRailCount').textContent=String(r.likes||0)+' likes'}catch(e){status(e.message||'Could not send your like.')}}
 var liveCameraFacing='user';
 async function flipLiveCamera(){
  if(!room||liveRole!=='host')return;
@@ -9459,7 +9510,7 @@ function bind(){
  var end=el('artistLiveEndBtn');if(end)end.addEventListener('click',leaveLive);
  var send=el('artistLiveChatSendBtn');if(send)send.addEventListener('click',sendChat);
  var input=el('artistLiveChatInput');if(input)input.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat()}});
- var like=el('artistLiveLikeBtn');if(like)like.addEventListener('click',likeLive);
+ var like=el('artistLiveLikeBtn');if(like)like.addEventListener('click',likeLive);var share=el('artistLiveShareBtn');if(share)share.addEventListener('click',async function(){var url=window.location.href;var title=el('artistLiveStreamTitle')&&el('artistLiveStreamTitle').textContent||'Artist Level Up LIVE';try{if(navigator.share){await navigator.share({title:title,text:'Join this LIVE on Artist Level Up',url:url})}else if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(url);status('LIVE link copied. Share it with your fans.')}else{status('Use your browser share option to share this LIVE.')}}catch(e){if(e&&e.name!=='AbortError')status('Could not share the LIVE link.')}});
  var flip=el('artistLiveCameraFlipBtn');if(flip)flip.addEventListener('click',flipLiveCamera);
  var refresh=el('artistLiveDiscoverRefresh');if(refresh)refresh.addEventListener('click',refreshDiscover);
  var refreshChatBtn=el('artistLiveRefreshChatBtn');if(refreshChatBtn)refreshChatBtn.addEventListener('click',refreshChat);

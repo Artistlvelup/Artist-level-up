@@ -9743,3 +9743,25 @@ window.addEventListener('beforeunload',function(){stopPolling();if(room)room.dis
 })();
 </script>
 
+
+<style id="v101-live-power-control-final-fix">
+/* Keep LIVE power control in normal header flow: no overlap with Community/Flip. */
+html body.alu-live-hosting #creatorLivePanel .live-stage-head .live-host-tools{
+ position:relative!important;display:flex!important;align-items:center!important;
+ justify-content:flex-end!important;gap:9px!important;padding:0 2px 0 0!important;
+ min-width:0!important;pointer-events:auto!important;
+}
+html body.alu-live-hosting #creatorLivePanel .live-stage-head .live-host-tools > #artistLiveEndBtn{
+ position:relative!important;inset:auto!important;display:grid!important;place-items:center!important;
+ flex:0 0 44px!important;width:44px!important;min-width:44px!important;max-width:44px!important;
+ height:44px!important;min-height:44px!important;max-height:44px!important;
+ margin:0!important;padding:0!important;border-radius:50%!important;
+ pointer-events:auto!important;touch-action:manipulation!important;z-index:2!important;
+}
+@media(max-width:430px){
+ html body.alu-live-hosting #creatorLivePanel .live-stage-head .live-host-tools > #artistLiveEndBtn{
+  flex-basis:42px!important;width:42px!important;min-width:42px!important;max-width:42px!important;
+  height:42px!important;min-height:42px!important;max-height:42px!important;
+ }
+}
+</style>

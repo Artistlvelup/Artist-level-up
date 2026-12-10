@@ -7337,8 +7337,8 @@ document.addEventListener('click',function(e){
 #aluMemberGateV101 .alu-member-google{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:46px;margin-top:9px;padding:12px 14px;border:1px solid #d7dbe3;border-radius:12px;background:#fff;color:#202124;font:700 14px/1.2 inherit;cursor:pointer;touch-action:manipulation}#aluMemberGateV101 .alu-member-google span{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;font:bold 16px Arial,sans-serif;color:#4285f4;background:#f1f3f4}#aluMemberGateV101 .alu-member-google:disabled{opacity:.65;cursor:wait}
 #aluMemberGateV101 .alu-member-security{display:flex;gap:8px;align-items:flex-start;color:#9fa2ad;font-size:11px;line-height:1.45;margin-top:16px}
 #aluMemberGateV101 .alu-member-security span{color:var(--gold);font-size:14px}
+/* The gate itself is the visible overlay. Never hide the entire app during a refresh/session check; doing so leaves a blank black screen if network restoration is slow. */
 body.alu-member-locked-v101{overflow:hidden}
-body.alu-member-locked-v101>*:not(#aluMemberGateV101){visibility:hidden!important;pointer-events:none!important}
 @media(max-width:380px){#aluMemberGateV101{padding:12px}#aluMemberGateV101 .alu-member-card{padding:19px;border-radius:20px}#aluMemberGateV101 h1{font-size:25px}}
 </style>
 <script id="aluV101MemberAccessGate">
@@ -7638,10 +7638,8 @@ async function handleCloudflareCallback(){
  }
 }
 async function boot(){
- /* V101 refresh UX: keep the app safely locked while checking a saved session, but do not flash the login/registration form over the screen. Show the gate only when a visitor needs to sign in or create an account. */
- var hasSavedToken=!!token();
- if(hasSavedToken)document.body.classList.add('alu-member-locked-v101');
- else open();
+ /* V101 normal refresh: do not cover or hide the app while checking a saved session. The app remains visible during the check; the registration/login gate is opened only when a visitor actually needs to sign in or create an account. */
+ if(!token())open();
  try{
   await handleCloudflareCallback();
   if(await resumeCloudMember()){memberRestoreDone=true;close();return}

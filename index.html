@@ -1587,6 +1587,55 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
  }
  @media(max-width:390px){#creatorLivePanel .live-discover-grid{grid-template-columns:1fr 1fr}#creatorLivePanel .live-discover-art{height:112px}#creatorLivePanel .live-feature-pills span{font-size:9px;padding:7px 8px}}
  @media(max-width:420px){#creatorLivePanel .live-gift-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+ /* V101 LIVE HOST STAGE REFINEMENT — keep creator tools off the broadcast canvas. */
+ body.alu-live-hosting #creatorLivePanel .live-money-panel,
+ body.alu-live-hosting #creatorLivePanel .live-gift-shop,
+ body.alu-live-hosting #creatorLivePanel #artistLiveDiscoverCard,
+ body.alu-live-hosting #creatorLivePanel .live-stage-note{display:none!important}
+ body.alu-live-hosting #creatorLivePanel .live-stage-head{
+   display:flex!important;flex-flow:row wrap!important;align-items:center!important;
+   justify-content:flex-start!important;gap:8px!important;max-width:calc(100vw - 28px)!important;
+ }
+ body.alu-live-hosting #creatorLivePanel .live-live-badge,
+ body.alu-live-hosting #creatorLivePanel .live-community-button,
+ body.alu-live-hosting #creatorLivePanel .live-viewers,
+ body.alu-live-hosting #creatorLivePanel .live-like-total,
+ body.alu-live-hosting #creatorLivePanel .live-camera-flip{
+   display:inline-flex!important;align-items:center!important;justify-content:center!important;
+   min-height:38px!important;box-sizing:border-box!important;border-radius:999px!important;
+   background:rgba(17,18,27,.9)!important;border:1px solid rgba(255,255,255,.28)!important;
+   color:#fff!important;backdrop-filter:blur(14px)!important;
+   font-size:11px!important;font-weight:850!important;white-space:nowrap!important;
+ }
+ body.alu-live-hosting #creatorLivePanel .live-live-badge{
+   background:linear-gradient(110deg,#ff285c,#d91e49)!important;border:0!important;
+   padding:0 13px!important;letter-spacing:1px!important;
+ }
+ body.alu-live-hosting #creatorLivePanel .live-community-button,
+ body.alu-live-hosting #creatorLivePanel .live-viewers,
+ body.alu-live-hosting #creatorLivePanel .live-like-total,
+ body.alu-live-hosting #creatorLivePanel .live-camera-flip{padding:0 12px!important}
+ body.alu-live-hosting #creatorLivePanel .live-comments{z-index:100000!important}
+ body.alu-live-hosting #creatorLivePanel .live-stage-actions{z-index:100001!important}
+ body.alu-live-hosting #creatorLivePanel #artistLiveLikeBtn{
+   width:56px!important;height:56px!important;border-radius:19px!important;
+   background:rgba(17,18,27,.92)!important;border:1px solid rgba(255,255,255,.4)!important;
+   font-size:25px!important;
+ }
+ body.alu-live-hosting #creatorLivePanel #artistLiveEndBtn{
+   min-height:52px!important;font-size:15px!important;font-weight:950!important;letter-spacing:.2px!important;
+ }
+ @media(max-width:390px){
+   body.alu-live-hosting #creatorLivePanel .live-stage-head{gap:6px!important}
+   body.alu-live-hosting #creatorLivePanel .live-live-badge,
+   body.alu-live-hosting #creatorLivePanel .live-community-button,
+   body.alu-live-hosting #creatorLivePanel .live-viewers,
+   body.alu-live-hosting #creatorLivePanel .live-like-total,
+   body.alu-live-hosting #creatorLivePanel .live-camera-flip{
+     min-height:35px!important;font-size:10px!important;padding-left:9px!important;padding-right:9px!important;
+   }
+ }
 </style>
  <div class="live-topbar"><button class="live-back" type="button" onclick="go('dashboard');return false">← Dashboard</button><div class="live-brand"><span class="live-brand-mark">●</span> ARTIST <em>LEVEL UP</em> <i>LIVE</i></div><span id="artistLiveStatusPill" class="pill">READY</span></div>
  <div class="live-heading"><div class="live-heading-copy"><div class="live-kicker">THE ARTIST LEVEL UP LIVE EXPERIENCE</div><h2>Be seen. Be heard. Build your crowd.</h2><p class="tiny muted">A vertical live stage for performances, conversations and real-time fan connection.</p></div><div class="live-feature-pills"><span>▣ Vertical video</span><span>◉ Live audience</span><span>♥ Real-time reactions</span></div></div>
@@ -9338,11 +9387,11 @@ async function connectRoom(data,role){
  el('artistLiveSetup').style.display='none';el('artistLiveStageWrap').style.display='block';
  syncAudioPlayback();
  setPill('LIVE');status('You are connected to Artist Level Up LIVE.');
- if(el('artistLiveRoomMeta'))el('artistLiveRoomMeta').textContent='LIVE · '+(role==='host'?'You are hosting':'Watching '+(data.live.artist_name||'artist'));if(el('artistLiveViewerBadge'))el('artistLiveViewerBadge').textContent=role==='host'?'YOU ARE HOSTING':'JOINED LIVE';if(el('artistLiveLikeCount'))el('artistLiveLikeCount').textContent=String(data.live.like_count||0);
+ if(el('artistLiveRoomMeta'))el('artistLiveRoomMeta').textContent='LIVE · '+(role==='host'?'0 watching':'Watching '+(data.live.artist_name||'artist'));if(el('artistLiveViewerBadge'))el('artistLiveViewerBadge').textContent=role==='host'?'0 watching':'JOINED LIVE';if(el('artistLiveLikeCount'))el('artistLiveLikeCount').textContent=String(data.live.like_count||0);
  if(el('artistLiveEndBtn'))el('artistLiveEndBtn').textContent=role==='host'?'End LIVE':'Leave LIVE';
  startRoomPolling();await refreshChat();
 }
-function startRoomPolling(){stopPolling();var pulse=async function(){if(!liveId)return;try{var r=await gate().request('/api/live/'+liveId+'/heartbeat','POST',{});if(el('artistLiveRoomMeta'))el('artistLiveRoomMeta').textContent='LIVE · '+r.viewer_count+' viewers';if(el('artistLiveLikeCount'))el('artistLiveLikeCount').textContent=String(r.likes||0)}catch(e){}};pulse();heartbeatTimer=setInterval(pulse,15000);chatTimer=setInterval(refreshChat,2500)}
+function startRoomPolling(){stopPolling();var pulse=async function(){if(!liveId)return;try{var r=await gate().request('/api/live/'+liveId+'/heartbeat','POST',{});if(el('artistLiveRoomMeta'))el('artistLiveRoomMeta').textContent='LIVE · '+r.viewer_count+' watching';if(el('artistLiveViewerBadge'))el('artistLiveViewerBadge').textContent=String(r.viewer_count||0)+' watching';if(el('artistLiveLikeCount'))el('artistLiveLikeCount').textContent=String(r.likes||0)}catch(e){}};pulse();heartbeatTimer=setInterval(pulse,15000);chatTimer=setInterval(refreshChat,2500)}
 function stopPolling(){if(chatTimer)clearInterval(chatTimer);if(heartbeatTimer)clearInterval(heartbeatTimer);chatTimer=heartbeatTimer=null}
 async function refreshChat(){
  if(!liveId)return;

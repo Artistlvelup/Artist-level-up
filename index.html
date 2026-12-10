@@ -1521,10 +1521,75 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
  #creatorLivePanel .live-coin-buy-row select{width:100%;min-width:0;background:#171923;color:#fff;border:1px solid #45485a;border-radius:10px;padding:11px;font-size:12px}
  #creatorLivePanel .live-coin-buy-price{font-size:13px;font-weight:900;color:#ffe27a;white-space:nowrap}
  #creatorLivePanel .live-coin-checkout-status{font-size:10px;color:#aaa5b5;line-height:1.45;margin-top:8px}
+ /* Original Artist Level Up LIVE visual system: creator-first dashboard + portrait discovery cards. */
+ #creatorLivePanel.alu-live-v2{--lv-gold:#f5cc62;--lv-pink:#ff416d;background:radial-gradient(ellipse at 8% 0%,#39204f 0%,#171323 34%,#090a11 72%);border:1px solid #4a3a59;border-radius:28px}
+ #creatorLivePanel .live-topbar{padding-bottom:13px;border-bottom:1px solid #ffffff16}
+ #creatorLivePanel .live-brand{display:flex;align-items:center;gap:7px;letter-spacing:1.2px}
+ #creatorLivePanel .live-brand-mark{color:#ff416d;font-size:18px;text-shadow:0 0 16px #ff416d}
+ #creatorLivePanel .live-brand em{color:#f5cc62}
+ #creatorLivePanel .live-brand i{font-style:normal;font-size:9px;letter-spacing:1.4px;color:#ff6c8b;border:1px solid #ff416d66;border-radius:5px;padding:4px 6px}
+ #creatorLivePanel .live-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:8px 0 18px}
+ #creatorLivePanel .live-heading h2{max-width:650px;font-size:clamp(27px,4.5vw,43px);letter-spacing:-1.7px;line-height:1.02;margin:8px 0}
+ #creatorLivePanel .live-heading p{max-width:540px;line-height:1.55;margin:0}
+ #creatorLivePanel .live-feature-pills{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px}
+ #creatorLivePanel .live-feature-pills span{font-size:10px;color:#e6ddec;background:#ffffff0b;border:1px solid #ffffff1b;border-radius:999px;padding:8px 10px;white-space:nowrap}
+ #creatorLivePanel .live-host-setup{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(260px,.95fr);gap:12px 24px;align-items:center;background:linear-gradient(115deg,#24162f 0%,#171321 55%,#11121c 100%);border:1px solid #79528e;border-radius:23px;padding:clamp(18px,3vw,28px);margin:2px 0 22px;box-shadow:0 18px 55px #0005;position:relative;overflow:hidden}
+ #creatorLivePanel .live-host-setup:after{content:"LIVE";position:absolute;right:-8px;top:8px;font-size:76px;font-weight:1000;letter-spacing:-6px;color:#ffffff06;pointer-events:none}
+ #creatorLivePanel .live-host-copy,#creatorLivePanel .live-host-form{position:relative;z-index:1}
+ #creatorLivePanel .live-host-eyebrow{display:inline-flex;align-items:center;gap:7px;color:#e3c6f4;font-size:9px;font-weight:950;letter-spacing:2px}
+ #creatorLivePanel .live-host-eyebrow i{width:7px;height:7px;border-radius:50%;background:#ff416d;box-shadow:0 0 12px #ff416d}
+ #creatorLivePanel .live-host-copy h3{font-size:clamp(23px,3vw,33px)!important;letter-spacing:-1.1px;margin:12px 0 7px!important}
+ #creatorLivePanel .live-host-copy p{color:#c6bacf;font-size:12px;line-height:1.6;max-width:430px;margin:0}
+ #creatorLivePanel .live-host-form label{display:block;color:#e9e1f3;font-size:11px;font-weight:850;margin:0 0 7px}
+ #creatorLivePanel .live-host-form input{width:100%;box-sizing:border-box;background:#0b0b13;border:1px solid #665174;border-radius:12px;min-height:49px;padding:12px 14px;color:#fff;margin:0 0 9px}
+ #creatorLivePanel .live-host-form .btn{min-height:49px;border-radius:12px;font-size:13px;font-weight:950;background:linear-gradient(100deg,#ff416d,#d52b70);box-shadow:0 8px 22px #e52c6540}
+ #creatorLivePanel .live-host-form .btn span{margin-right:7px}
+ #creatorLivePanel .live-host-form .tiny{font-size:10px;line-height:1.5;margin:8px 0 0}
+ #creatorLivePanel .live-host-foot{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;padding-top:12px;border-top:1px solid #ffffff16;color:#bdb0c8;font-size:10px}
+ #creatorLivePanel .live-host-foot span{padding-right:14px}
+ #creatorLivePanel .live-discover-section{padding:18px;margin-bottom:18px;background:linear-gradient(145deg,#171522,#101119);border-color:#ffffff20}
+ #creatorLivePanel .live-discover-section .live-section-head{align-items:flex-start}
+ #creatorLivePanel .live-discover-section .live-discover-note{margin:6px 0 0;max-width:520px}
+ #creatorLivePanel .live-refresh{white-space:nowrap;border-radius:999px}
+ #creatorLivePanel .live-discover-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:13px;margin-top:16px}
+ #creatorLivePanel .live-discover-card{min-width:0;overflow:hidden;border-radius:17px;background:#0c0d15;border:1px solid #ffffff1a;box-shadow:0 9px 26px #0003;transition:transform .18s ease,border-color .18s ease}
+ #creatorLivePanel .live-discover-card:hover{transform:translateY(-3px);border-color:#ff668a88}
+ #creatorLivePanel .live-discover-art{height:150px;position:relative;display:grid;place-items:center;overflow:hidden;background:linear-gradient(145deg,#4b2860,#20223b 52%,#10121e)}
+ #creatorLivePanel .live-discover-card:nth-child(3n+2) .live-discover-art{background:linear-gradient(145deg,#633049,#30203f 52%,#12121d)}
+ #creatorLivePanel .live-discover-card:nth-child(3n) .live-discover-art{background:linear-gradient(145deg,#28505b,#24213f 52%,#11131d)}
+ #creatorLivePanel .live-discover-glow{position:absolute;width:150px;height:150px;border-radius:50%;background:#ffffff12;filter:blur(2px);top:-58px;right:-35px}
+ #creatorLivePanel .live-discover-initials{font-size:43px;letter-spacing:-2px;color:#fff;text-shadow:0 5px 22px #0008}
+ #creatorLivePanel .live-discover-live{position:absolute;top:10px;left:10px;background:#ed315d;color:#fff;border-radius:6px;padding:5px 8px;font-size:9px;font-weight:950;letter-spacing:.7px}
+ #creatorLivePanel .live-discover-audience{position:absolute;bottom:9px;left:10px;color:#fff;background:#090a10b8;border:1px solid #ffffff25;border-radius:999px;padding:5px 8px;font-size:9px;backdrop-filter:blur(8px)}
+ #creatorLivePanel .live-discover-info{padding:11px;display:flex;flex-direction:column;gap:5px}
+ #creatorLivePanel .live-discover-info b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #creatorLivePanel .live-discover-info>span{font-size:10px;color:#aaa8b9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:14px}
+ #creatorLivePanel .live-discover-info .btn{margin-top:6px;min-height:37px;border-radius:10px;font-size:10px;font-weight:900}
+ #creatorLivePanel .live-discover-empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;text-align:center;padding:28px 16px;border:1px dashed #ffffff2c;border-radius:16px;background:#ffffff05}
+ #creatorLivePanel .live-discover-empty>span{font-size:27px;color:#ff668a;margin-bottom:7px}
+ #creatorLivePanel .live-discover-empty b{font-size:13px}
+ #creatorLivePanel .live-discover-empty small{font-size:10px;color:#aaa8b9;margin-top:5px;max-width:310px;line-height:1.5}
+ #creatorLivePanel .live-stage-frame{border-color:#735080;box-shadow:0 24px 80px #000a,0 0 0 1px #ffffff08}
+ #creatorLivePanel .live-stage-head{justify-content:flex-start}
+ #creatorLivePanel .live-live-badge{border-radius:6px}
+ #creatorLivePanel .live-stage-artist{left:15px;right:15px}
+ #creatorLivePanel .live-artist-copy strong{font-size:15px}
+ #creatorLivePanel .live-stage-actions{position:absolute;right:0;bottom:65px}
+ #creatorLivePanel .live-round-action{width:54px;height:54px;border-radius:18px;background:#17131fd9;border-color:#ffffff55;font-size:23px}
+ #creatorLivePanel .live-comments{right:78px}
+ @media(max-width:700px){
+  #creatorLivePanel .live-heading{display:block}
+  #creatorLivePanel .live-feature-pills{justify-content:flex-start;margin-top:13px}
+  #creatorLivePanel .live-host-setup{grid-template-columns:1fr;gap:15px}
+  #creatorLivePanel .live-host-foot{grid-column:auto}
+  #creatorLivePanel .live-discover-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  #creatorLivePanel .live-discover-art{height:130px}
+ }
+ @media(max-width:390px){#creatorLivePanel .live-discover-grid{grid-template-columns:1fr 1fr}#creatorLivePanel .live-discover-art{height:112px}#creatorLivePanel .live-feature-pills span{font-size:9px;padding:7px 8px}}
  @media(max-width:420px){#creatorLivePanel .live-gift-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
- <div class="live-topbar"><button class="live-back" type="button" onclick="go('dashboard');return false">← Back to Dashboard</button><div class="live-brand">ARTIST <em>LEVEL UP</em> · LIVE</div><span id="artistLiveStatusPill" class="pill">READY</span></div>
- <div class="live-heading"><div><div class="live-kicker">YOUR STAGE. YOUR COMMUNITY.</div><h2>Go LIVE. Make your moment.</h2><p class="tiny muted">Perform for your fans, build your audience and connect in real time.</p></div></div>
+ <div class="live-topbar"><button class="live-back" type="button" onclick="go('dashboard');return false">← Dashboard</button><div class="live-brand"><span class="live-brand-mark">●</span> ARTIST <em>LEVEL UP</em> <i>LIVE</i></div><span id="artistLiveStatusPill" class="pill">READY</span></div>
+ <div class="live-heading"><div class="live-heading-copy"><div class="live-kicker">THE ARTIST LEVEL UP LIVE EXPERIENCE</div><h2>Be seen. Be heard. Build your crowd.</h2><p class="tiny muted">A vertical live stage for performances, conversations and real-time fan connection.</p></div><div class="live-feature-pills"><span>▣ Vertical video</span><span>◉ Live audience</span><span>♥ Real-time reactions</span></div></div>
 
  <section class="live-money-panel" aria-label="LIVE wallet and creator earnings">
   <div class="live-money-card wallet">
@@ -1560,10 +1625,12 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
   <div class="live-coin-checkout-status" id="aluLiveCoinCheckoutStatus" role="status" aria-live="polite">Coin top-ups will open after the production payment switch is approved. Gift sending stays locked until artist payout rules are final.</div>
  </section>
  <div id="artistLiveSetup" class="live-host-setup">
-  <div class="live-kicker">CREATOR BROADCAST SETUP</div><h3 style="margin:7px 0">The spotlight is waiting for you</h3>
-  <label for="artistLiveTitle">Give your LIVE a title</label><input id="artistLiveTitle" maxlength="120" placeholder="New music premiere, studio hangout, Q&amp;A…"/>
-  <button class="btn primary full" id="artistLiveStartBtn" type="button">🔴 Start LIVE broadcast</button>
-  <p class="tiny muted" id="artistLiveSetupStatus" role="status" aria-live="polite">Camera and microphone permission will be requested when you go live. Hosting is available to approved artists.</p>
+  <div class="live-host-copy"><span class="live-host-eyebrow"><i></i> CREATOR CONTROL ROOM</span><h3>It’s your time to go LIVE.</h3><p>Start a vertical broadcast, welcome your fans and bring your performance to the community.</p></div>
+  <div class="live-host-form"><label for="artistLiveTitle">LIVE session title</label><input id="artistLiveTitle" maxlength="120" placeholder="e.g. New single premiere · Live Q&amp;A · Studio session"/>
+   <button class="btn primary full" id="artistLiveStartBtn" type="button"><span>●</span> Start my LIVE</button>
+   <p class="tiny muted" id="artistLiveSetupStatus" role="status" aria-live="polite">Camera and microphone access will be requested when you start. Only approved artists can host.</p>
+  </div>
+  <div class="live-host-foot"><span>▣ Portrait-first stage</span><span>◌ Live comments</span><span>♥ Fan reactions</span></div>
  </div>
  <div id="artistLiveStageWrap" style="display:none">
   <div class="live-stage-shell">
@@ -1586,7 +1653,7 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
    </div>
   </div>
  </div>
- <div class="live-section" id="artistLiveDiscoverCard"><div class="live-section-head"><div><div class="live-kicker">FIND YOUR NEXT PERFORMANCE</div><h3 style="font-size:18px;margin:5px 0">Artists LIVE now</h3></div><button class="btn" id="artistLiveDiscoverRefresh" type="button">↻ Refresh</button></div><p class="live-discover-note">Join a live session, meet new artists and be part of the audience.</p><div id="artistLiveDiscoverList"><p class="tiny muted">Loading live artists…</p></div></div>
+ <div class="live-section live-discover-section" id="artistLiveDiscoverCard"><div class="live-section-head"><div><div class="live-kicker">HAPPENING RIGHT NOW</div><h3 style="font-size:21px;margin:5px 0">Discover LIVE rooms</h3><p class="live-discover-note">Drop into a performance, join the conversation and support the artists you love.</p></div><button class="btn live-refresh" id="artistLiveDiscoverRefresh" type="button">↻ Refresh</button></div><div id="artistLiveDiscoverList" class="live-discover-grid"><p class="tiny muted">Finding artists who are live…</p></div></div>
  <p class="tiny muted" style="margin:12px 2px 2px">Live video, comments and likes use the current streaming service. Virtual gifts, coin purchases and withdrawals are not active yet.</p>
 </div>
 <div class="card creator-tool-panel alu-dj-studio" id="aluDJMixPanel" style="display:none">
@@ -9290,10 +9357,23 @@ async function refreshDiscover(){
  var list=el('artistLiveDiscoverList');if(!list)return;
  try{
   var r=await window.ALU_CLOUDFLARE_REQUEST('/api/live/discover');list.replaceChildren();var lives=r.lives||[];
-  if(!lives.length){var p=document.createElement('p');p.className='tiny muted';p.textContent='No artists are live right now. Check again soon.';list.appendChild(p);return}
-  lives.forEach(function(l){var card=document.createElement('div');card.className='listrow';var info=document.createElement('div');info.className='grow';var title=document.createElement('b');title.textContent=l.artist_name||'Artist';var sub=document.createElement('div');sub.className='tiny muted';sub.textContent=(l.title||'Live now')+' · '+(l.viewer_count||0)+' watching';var btn=document.createElement('button');btn.className='btn primary';btn.type='button';btn.textContent='Join LIVE';btn.addEventListener('click',function(){joinLive(l.id)});info.append(title,sub);card.append(info,btn);list.appendChild(card)});
- }catch(e){list.textContent='Could not load live artists: '+(e.message||'Please try again.')}
-}
+  if(!lives.length){var empty=document.createElement('div');empty.className='live-discover-empty';empty.innerHTML='<span>◉</span><b>No one is LIVE just yet</b><small>Check back soon — your next favourite performance could start any moment.</small>';list.appendChild(empty);return}
+  lives.forEach(function(l){
+   var card=document.createElement('article');card.className='live-discover-card';
+   var art=document.createElement('div');art.className='live-discover-art';
+   var glow=document.createElement('span');glow.className='live-discover-glow';
+   var initials=document.createElement('b');initials.className='live-discover-initials';initials.textContent=String(l.artist_name||'A').trim().split(/\\s+/).slice(0,2).map(function(x){return x.charAt(0)}).join('').toUpperCase();
+   var liveTag=document.createElement('span');liveTag.className='live-discover-live';liveTag.textContent='● LIVE';
+   var audience=document.createElement('span');audience.className='live-discover-audience';audience.textContent='◉ '+(l.viewer_count||0)+' watching';
+   art.append(glow,initials,liveTag,audience);
+   var info=document.createElement('div');info.className='live-discover-info';
+   var title=document.createElement('b');title.textContent=l.artist_name||'Artist';
+   var sub=document.createElement('span');sub.textContent=l.title||'Live performance';
+   var btn=document.createElement('button');btn.className='btn primary';btn.type='button';btn.textContent='Join LIVE  →';btn.addEventListener('click',function(){joinLive(l.id)});
+   info.append(title,sub,btn);card.append(art,info);list.appendChild(card);
+  });
+ }catch(e){list.textContent='Could not load live artists: '+(e.message||'Please try again.')}}
+
 async function startLive(){
  var g=gate(),title=(el('artistLiveTitle').value||'').trim();if(!title){status('Enter a title for your live room first.');return}
  var button=el('artistLiveStartBtn');button.disabled=true;status('Preparing your live room…');

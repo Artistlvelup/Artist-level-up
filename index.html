@@ -7638,8 +7638,10 @@ async function handleCloudflareCallback(){
  }
 }
 async function boot(){
- /* Show the member gate before waiting for network-based session restoration. A stale token or slow Worker must never leave the user without a visible way to log in. */
- open(token()?'login':undefined);
+ /* V101 refresh UX: keep the app safely locked while checking a saved session, but do not flash the login/registration form over the screen. Show the gate only when a visitor needs to sign in or create an account. */
+ var hasSavedToken=!!token();
+ if(hasSavedToken)document.body.classList.add('alu-member-locked-v101');
+ else open();
  try{
   await handleCloudflareCallback();
   if(await resumeCloudMember()){memberRestoreDone=true;close();return}

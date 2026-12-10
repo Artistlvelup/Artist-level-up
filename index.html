@@ -9529,12 +9529,12 @@ async function startLive(){
  var g=gate(),title=(el('artistLiveTitle').value||'').trim();if(!title){status('Enter a title for your live room first.');return}
  var button=el('artistLiveStartBtn');button.disabled=true;status('Preparing your live room…');
  try{var data=await g.request('/api/me/live/start','POST',{title:title});await connectRoom(data,'host')}
- catch(e){if(liveId&&liveRole==='host')await leaveLive();status(e.message||'Could not start your live broadcast.');setPill('NOT LIVE')}
+ catch(e){if(liveId&&liveRole==='host')await leaveLive(true);status(e.message||'Could not start your live broadcast.');setPill('NOT LIVE')}
  finally{button.disabled=false}
 }
 async function joinLive(id){try{status('Joining live room…');var data=await gate().request('/api/live/'+id+'/join','POST',{});await connectRoom(data,data.role||'viewer')}catch(e){if(liveId&&liveRole==='viewer')await leaveLive();status(e.message||'Could not join this live room.')}}
-async function leaveLive(){
- var oldId=liveId,wasHost=liveRole==='host';if(wasHost&&oldId&&!window.confirm('End your LIVE broadcast for everyone?'))return;document.body.classList.remove('alu-live-gift-open');stopPolling();
+async function leaveLive(skipConfirmation){
+ var oldId=liveId,wasHost=liveRole==='host';if(wasHost&&oldId&&!skipConfirmation&&!window.confirm('End your LIVE broadcast for everyone?'))return;document.body.classList.remove('alu-live-gift-open');stopPolling();
  try{if(room){await room.disconnect();room=null}}catch(e){}
  if(oldId){try{if(wasHost)await gate().request('/api/me/live/end','POST',{live_id:oldId});else await gate().request('/api/live/'+oldId+'/leave','POST',{})}catch(e){}}
  liveId=null;liveRole='';document.body.classList.remove('alu-live-hosting');var flipButton=el('artistLiveCameraFlipBtn');if(flipButton)flipButton.hidden=true;clearStage();if(el('artistLiveSetup'))el('artistLiveSetup').style.display='block';if(el('artistLiveStageWrap'))el('artistLiveStageWrap').style.display='none';setPill('READY');status(wasHost?'Your LIVE broadcast has ended.':'You left the live room.');refreshDiscover();
@@ -9557,7 +9557,7 @@ async function flipLiveCamera(){
 }
 function bind(){
  var start=el('artistLiveStartBtn');if(start)start.addEventListener('click',startLive);
- var end=el('artistLiveEndBtn');if(end)end.addEventListener('click',leaveLive);var gift=el('artistLiveGiftBtn');if(gift)gift.addEventListener('click',function(){document.body.classList.add('alu-live-gift-open');refreshLiveWallet();});var giftClose=el('artistLiveGiftCloseBtn');if(giftClose)giftClose.addEventListener('click',function(){document.body.classList.remove('alu-live-gift-open')});document.addEventListener('keydown',function(e){if(e.key==='Escape')document.body.classList.remove('alu-live-gift-open')});
+ var end=el('artistLiveEndBtn');if(end)end.addEventListener('click',function(){leaveLive(false)});var gift=el('artistLiveGiftBtn');if(gift)gift.addEventListener('click',function(){document.body.classList.add('alu-live-gift-open');refreshLiveWallet();});var giftClose=el('artistLiveGiftCloseBtn');if(giftClose)giftClose.addEventListener('click',function(){document.body.classList.remove('alu-live-gift-open')});document.addEventListener('keydown',function(e){if(e.key==='Escape')document.body.classList.remove('alu-live-gift-open')});
  var send=el('artistLiveChatSendBtn');if(send)send.addEventListener('click',sendChat);
  var input=el('artistLiveChatInput');if(input)input.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat()}});
  var like=el('artistLiveLikeBtn');if(like)like.addEventListener('click',likeLive);var share=el('artistLiveShareBtn');if(share)share.addEventListener('click',async function(){var url=window.location.href;var title=el('artistLiveStreamTitle')&&el('artistLiveStreamTitle').textContent||'Artist Level Up LIVE';try{if(navigator.share){await navigator.share({title:title,text:'Join this LIVE on Artist Level Up',url:url})}else if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(url);status('LIVE link copied. Share it with your fans.')}else{status('Use your browser share option to share this LIVE.')}}catch(e){if(e&&e.name!=='AbortError')status('Could not share the LIVE link.')}});

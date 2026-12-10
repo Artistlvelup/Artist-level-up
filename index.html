@@ -9363,7 +9363,7 @@ async function refreshDiscover(){
    var card=document.createElement('article');card.className='live-discover-card';
    var art=document.createElement('div');art.className='live-discover-art';
    var glow=document.createElement('span');glow.className='live-discover-glow';
-   var initials=document.createElement('b');initials.className='live-discover-initials';initials.textContent=String(l.artist_name||'A').trim().split(/\\s+/).slice(0,2).map(function(x){return x.charAt(0)}).join('').toUpperCase();
+   var initials=document.createElement('b');initials.className='live-discover-initials';initials.textContent=String(l.artist_name||'A').trim().split(/\s+/).slice(0,2).map(function(x){return x.charAt(0)}).join('').toUpperCase();
    var liveTag=document.createElement('span');liveTag.className='live-discover-live';liveTag.textContent='● LIVE';
    var audience=document.createElement('span');audience.className='live-discover-audience';audience.textContent='◉ '+(l.viewer_count||0)+' watching';
    art.append(glow,initials,liveTag,audience);

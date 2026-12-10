@@ -1591,6 +1591,36 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
  <div class="live-topbar"><button class="live-back" type="button" onclick="go('dashboard');return false">← Dashboard</button><div class="live-brand"><span class="live-brand-mark">●</span> ARTIST <em>LEVEL UP</em> <i>LIVE</i></div><span id="artistLiveStatusPill" class="pill">READY</span></div>
  <div class="live-heading"><div class="live-heading-copy"><div class="live-kicker">THE ARTIST LEVEL UP LIVE EXPERIENCE</div><h2>Be seen. Be heard. Build your crowd.</h2><p class="tiny muted">A vertical live stage for performances, conversations and real-time fan connection.</p></div><div class="live-feature-pills"><span>▣ Vertical video</span><span>◉ Live audience</span><span>♥ Real-time reactions</span></div></div>
 
+ <div id="artistLiveSetup" class="live-host-setup">
+  <div class="live-host-copy"><span class="live-host-eyebrow"><i></i> CREATOR CONTROL ROOM</span><h3>It’s your time to go LIVE.</h3><p>Start a vertical broadcast, welcome your fans and bring your performance to the community.</p></div>
+  <div class="live-host-form"><label for="artistLiveTitle">LIVE session title</label><input id="artistLiveTitle" maxlength="120" placeholder="e.g. New single premiere · Live Q&amp;A · Studio session"/>
+   <button class="btn primary full" id="artistLiveStartBtn" type="button"><span>●</span> Start my LIVE</button>
+   <p class="tiny muted" id="artistLiveSetupStatus" role="status" aria-live="polite">Camera and microphone access will be requested when you start. Only approved artists can host.</p>
+  </div>
+  <div class="live-host-foot"><span>▣ Portrait-first stage</span><span>◌ Live comments</span><span>♥ Fan reactions</span></div>
+ </div>
+ <div id="artistLiveStageWrap" style="display:none">
+  <div class="live-stage-shell">
+   <div>
+    <div class="live-stage-frame">
+     <div id="artistLiveStage"><div id="artistLiveStagePlaceholder" class="live-empty-stage"><div class="live-play-mark">▶</div><b>Your stage is getting ready</b><small>Your live video will appear here when the room connects.</small></div></div>
+     <div class="live-stage-shade"></div>
+     <div class="live-stage-head"><span class="live-live-badge">● LIVE</span><button class="live-community-button" id="artistLiveCommunityBtn" type="button" onclick="return openArtistCommunities(event)">👥 COMMUNITY</button><span class="live-viewers" id="artistLiveViewerBadge">0 watching</span><span class="live-like-total">♥ <b id="artistLiveLikeCount">0</b> likes</span><button class="live-camera-flip" id="artistLiveCameraFlipBtn" type="button" hidden>↻ Flip camera</button></div>
+     <div class="live-comments"><div class="live-comments-head"><button class="btn" id="artistLiveRefreshChatBtn" type="button" aria-label="Refresh comments" hidden>Refresh</button></div><div id="artistLiveChatList"></div><div class="live-chat-compose"><textarea id="artistLiveChatInput" maxlength="500" rows="2" placeholder="Write a message…"></textarea><button class="btn primary" id="artistLiveChatSendBtn" type="button" aria-label="Send message">➤</button></div></div>
+     <div class="live-stage-artist"><div class="live-artist-copy"><strong>Artist Level Up LIVE</strong><small id="artistLiveRoomMeta">Your audience is joining…</small></div><div class="live-stage-actions"><button class="live-round-action" id="artistLiveLikeBtn" type="button" aria-label="Send a like">♥</button></div></div>
+    </div>
+    <p class="live-stage-note">Keep your stream respectful and safe. Your audience can comment and react while you perform.</p>
+   </div>
+   <div class="live-side-column">
+    <div class="live-section">
+     <div class="live-support-hero"><div class="live-kicker">SUPPORT YOUR FAVOURITE ARTIST</div><strong>Make every moment count ✨</strong><p>Virtual gifts and fan coins are part of the next monetisation release. They are not active yet.</p></div>
+     <div class="live-monetisation"><div><b>🎁 Animated gifts</b><small>Send a gift on stage</small></div><div><b>🪙 Fan coin wallet</b><small>Coins and secure checkout</small></div><div><b>🏆 Supporter rankings</b><small>Celebrate top fans</small></div><div><b>💰 Creator earnings</b><small>Balance and withdrawals</small></div></div>
+    </div>
+    <button class="btn red full" id="artistLiveEndBtn" type="button" style="margin-top:2px;min-height:48px">End LIVE session</button>
+   </div>
+  </div>
+ </div>
+ <div class="live-section live-discover-section" id="artistLiveDiscoverCard"><div class="live-section-head"><div><div class="live-kicker">HAPPENING RIGHT NOW</div><h3 style="font-size:21px;margin:5px 0">Discover LIVE rooms</h3><p class="live-discover-note">Drop into a performance, join the conversation and support the artists you love.</p></div><button class="btn live-refresh" id="artistLiveDiscoverRefresh" type="button">↻ Refresh</button></div><div id="artistLiveDiscoverList" class="live-discover-grid"><p class="tiny muted">Finding artists who are live…</p></div></div>
  <section class="live-money-panel" aria-label="LIVE wallet and creator earnings">
   <div class="live-money-card wallet">
    <div class="live-money-label">🪙 My LIVE coins</div>
@@ -1624,36 +1654,7 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
   </div>
   <div class="live-coin-checkout-status" id="aluLiveCoinCheckoutStatus" role="status" aria-live="polite">Coin top-ups will open after the production payment switch is approved. Gift sending stays locked until artist payout rules are final.</div>
  </section>
- <div id="artistLiveSetup" class="live-host-setup">
-  <div class="live-host-copy"><span class="live-host-eyebrow"><i></i> CREATOR CONTROL ROOM</span><h3>It’s your time to go LIVE.</h3><p>Start a vertical broadcast, welcome your fans and bring your performance to the community.</p></div>
-  <div class="live-host-form"><label for="artistLiveTitle">LIVE session title</label><input id="artistLiveTitle" maxlength="120" placeholder="e.g. New single premiere · Live Q&amp;A · Studio session"/>
-   <button class="btn primary full" id="artistLiveStartBtn" type="button"><span>●</span> Start my LIVE</button>
-   <p class="tiny muted" id="artistLiveSetupStatus" role="status" aria-live="polite">Camera and microphone access will be requested when you start. Only approved artists can host.</p>
-  </div>
-  <div class="live-host-foot"><span>▣ Portrait-first stage</span><span>◌ Live comments</span><span>♥ Fan reactions</span></div>
- </div>
- <div id="artistLiveStageWrap" style="display:none">
-  <div class="live-stage-shell">
-   <div>
-    <div class="live-stage-frame">
-     <div id="artistLiveStage"><div id="artistLiveStagePlaceholder" class="live-empty-stage"><div class="live-play-mark">▶</div><b>Your stage is getting ready</b><small>Your live video will appear here when the room connects.</small></div></div>
-     <div class="live-stage-shade"></div>
-     <div class="live-stage-head"><span class="live-live-badge">● LIVE</span><button class="live-community-button" id="artistLiveCommunityBtn" type="button" onclick="return openArtistCommunities(event)">👥 COMMUNITY</button><span class="live-viewers" id="artistLiveViewerBadge">0 watching</span><span class="live-like-total">♥ <b id="artistLiveLikeCount">0</b> likes</span><button class="live-camera-flip" id="artistLiveCameraFlipBtn" type="button" hidden>↻ Flip camera</button></div>
-     <div class="live-comments"><div class="live-comments-head"><button class="btn" id="artistLiveRefreshChatBtn" type="button" aria-label="Refresh comments" hidden>Refresh</button></div><div id="artistLiveChatList"></div><div class="live-chat-compose"><textarea id="artistLiveChatInput" maxlength="500" rows="2" placeholder="Write a message…"></textarea><button class="btn primary" id="artistLiveChatSendBtn" type="button" aria-label="Send message">➤</button></div></div>
-     <div class="live-stage-artist"><div class="live-artist-copy"><strong>Artist Level Up LIVE</strong><small id="artistLiveRoomMeta">Your audience is joining…</small></div><div class="live-stage-actions"><button class="live-round-action" id="artistLiveLikeBtn" type="button" aria-label="Send a like">♥</button></div></div>
-    </div>
-    <p class="live-stage-note">Keep your stream respectful and safe. Your audience can comment and react while you perform.</p>
-   </div>
-   <div class="live-side-column">
-    <div class="live-section">
-     <div class="live-support-hero"><div class="live-kicker">SUPPORT YOUR FAVOURITE ARTIST</div><strong>Make every moment count ✨</strong><p>Virtual gifts and fan coins are part of the next monetisation release. They are not active yet.</p></div>
-     <div class="live-monetisation"><div><b>🎁 Animated gifts</b><small>Send a gift on stage</small></div><div><b>🪙 Fan coin wallet</b><small>Coins and secure checkout</small></div><div><b>🏆 Supporter rankings</b><small>Celebrate top fans</small></div><div><b>💰 Creator earnings</b><small>Balance and withdrawals</small></div></div>
-    </div>
-    <button class="btn red full" id="artistLiveEndBtn" type="button" style="margin-top:2px;min-height:48px">End LIVE session</button>
-   </div>
-  </div>
- </div>
- <div class="live-section live-discover-section" id="artistLiveDiscoverCard"><div class="live-section-head"><div><div class="live-kicker">HAPPENING RIGHT NOW</div><h3 style="font-size:21px;margin:5px 0">Discover LIVE rooms</h3><p class="live-discover-note">Drop into a performance, join the conversation and support the artists you love.</p></div><button class="btn live-refresh" id="artistLiveDiscoverRefresh" type="button">↻ Refresh</button></div><div id="artistLiveDiscoverList" class="live-discover-grid"><p class="tiny muted">Finding artists who are live…</p></div></div>
+
  <p class="tiny muted" style="margin:12px 2px 2px">Live video, comments and likes use the current streaming service. Virtual gifts, coin purchases and withdrawals are not active yet.</p>
 </div>
 <div class="card creator-tool-panel alu-dj-studio" id="aluDJMixPanel" style="display:none">

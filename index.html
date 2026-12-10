@@ -1737,6 +1737,124 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
   body.alu-live-hosting.alu-live-gift-open #creatorLivePanel .live-gift-shop{left:10px!important;right:10px!important;bottom:calc(10px + env(safe-area-inset-bottom))!important;padding:15px!important}
  }
 
+
+ /* FINAL V101 LIVE POLISH — authoritative overrides for the host screen */
+ body.alu-live-hosting #creatorLivePanel #artistLiveEndBtn{
+  position:fixed!important;top:calc(max(14px,env(safe-area-inset-top)) + 10px)!important;
+  left:auto!important;right:14px!important;bottom:auto!important;
+  display:grid!important;place-items:center!important;
+  width:42px!important;min-width:42px!important;max-width:42px!important;
+  height:42px!important;min-height:42px!important;max-height:42px!important;
+  padding:0!important;margin:0!important;flex:none!important;
+  border-radius:50%!important;border:1px solid #ff9ab1!important;
+  background:linear-gradient(145deg,#ff426f,#bd174c)!important;
+  color:#fff!important;font-size:22px!important;font-weight:1000!important;
+  line-height:1!important;box-shadow:0 5px 20px #f21c5a66,0 3px 12px #0009!important;
+  z-index:100020!important;
+ }
+ body.alu-live-hosting #creatorLivePanel #artistLiveEndBtn:active{transform:scale(.92)!important}
+ body.alu-live-hosting #creatorLivePanel .live-host-tools{padding-right:48px!important}
+ body.alu-live-hosting #creatorLivePanel .live-comments{
+  left:14px!important;right:74px!important;bottom:calc(16px + env(safe-area-inset-bottom))!important;
+  z-index:100004!important;padding:0!important;margin:0!important;
+  background:linear-gradient(180deg,transparent 0%,#09091255 30%,#090912b8 100%)!important;
+  pointer-events:none!important;
+ }
+ body.alu-live-hosting #creatorLivePanel #artistLiveChatList{
+  display:flex!important;flex-direction:column!important;gap:7px!important;
+  max-height:20dvh!important;overflow-y:auto!important;padding:0 3px 7px!important;
+  scrollbar-width:none!important;
+ }
+ body.alu-live-hosting #creatorLivePanel #artistLiveChatList>div{
+  width:fit-content!important;max-width:100%!important;
+  padding:7px 11px!important;border-radius:14px!important;
+  background:linear-gradient(100deg,#171522ed,#171522b8)!important;
+  border:1px solid #ffffff20!important;color:#fff!important;
+  font-size:12px!important;line-height:1.35!important;
+  box-shadow:0 3px 12px #0006!important;backdrop-filter:blur(8px)!important;
+ }
+ body.alu-live-hosting #creatorLivePanel .live-chat-compose{
+  display:flex!important;align-items:center!important;gap:9px!important;
+  width:100%!important;margin:8px 0 0!important;padding:0!important;
+  pointer-events:auto!important;
+ }
+ body.alu-live-hosting #creatorLivePanel #artistLiveChatInput{
+  flex:1 1 auto!important;width:0!important;min-width:0!important;
+  min-height:50px!important;max-height:90px!important;resize:none!important;
+  border-radius:17px!important;padding:13px 16px!important;
+  background:#171622f2!important;border:1px solid #ffffff50!important;
+  color:#fff!important;font-size:13px!important;line-height:1.4!important;
+  box-shadow:0 6px 22px #0008!important;backdrop-filter:blur(14px)!important;
+ }
+ body.alu-live-hosting #creatorLivePanel #artistLiveChatInput:focus{
+  outline:none!important;border-color:#ff4e83!important;
+  box-shadow:0 0 0 3px #ff39752c,0 6px 22px #0008!important;
+ }
+ body.alu-live-hosting #creatorLivePanel #artistLiveChatInput::placeholder{color:#c9c3d2!important;opacity:1!important}
+ body.alu-live-hosting #creatorLivePanel #artistLiveChatSendBtn{
+  flex:0 0 50px!important;width:50px!important;min-width:50px!important;
+  max-width:50px!important;height:50px!important;min-height:50px!important;
+  padding:0!important;border:0!important;border-radius:16px!important;
+  display:grid!important;place-items:center!important;
+  color:#fff!important;font-size:22px!important;
+  background:linear-gradient(145deg,#ffe33b,#ffb900)!important;
+  box-shadow:0 5px 18px #ffca2855!important;
+ }
+ body.alu-live-hosting #creatorLivePanel .live-gift-shop{
+  display:none!important;filter:none!important;opacity:1!important;
+  -webkit-filter:none!important;
+ }
+ body.alu-live-hosting.alu-live-gift-open #creatorLivePanel{
+  position:relative!important;z-index:100011!important;
+ }
+ body.alu-live-hosting.alu-live-gift-open #creatorLivePanel .live-gift-shop{
+  display:block!important;position:fixed!important;z-index:2147483000!important;
+  left:12px!important;right:12px!important;top:50%!important;bottom:auto!important;
+  transform:translateY(-50%)!important;width:auto!important;max-width:520px!important;
+  max-height:76dvh!important;overflow-y:auto!important;overflow-x:hidden!important;
+  margin:0 auto!important;padding:20px!important;
+  border:1px solid #a98acb!important;border-radius:24px!important;
+  background:linear-gradient(155deg,#251a36 0%,#171321 55%,#10111c 100%)!important;
+  box-shadow:0 22px 75px #000e,0 0 0 1px #ffffff12!important;
+  filter:none!important;opacity:1!important;-webkit-filter:none!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+ }
+ body.alu-live-hosting.alu-live-gift-open:after{
+  content:""!important;position:fixed!important;inset:0!important;
+  z-index:100010!important;background:#05040bd9!important;
+  backdrop-filter:blur(5px)!important;pointer-events:none!important;
+ }
+ body.alu-live-hosting.alu-live-gift-open #creatorLivePanel .live-gift-shop-head{display:flex!important;align-items:center!important;gap:10px!important;margin-bottom:12px!important}
+ body.alu-live-hosting.alu-live-gift-open #creatorLivePanel .live-gift-shop h3{font-size:19px!important;color:#fff!important}
+ body.alu-live-hosting.alu-live-gift-open #creatorLivePanel .live-gift-lock{font-size:9px!important;color:#ffe18a!important;border-color:#a17d37!important}
+ body.alu-live-hosting.alu-live-gift-open #creatorLivePanel .live-gift-shop>p{font-size:12px!important;color:#e0d9e9!important;line-height:1.55!important}
+ body.alu-live-hosting.alu-live-gift-open #creatorLivePanel .live-gift-grid{
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:11px!important;
+ }
+ body.alu-live-hosting.alu-live-gift-open #creatorLivePanel .live-gift-tile{
+  display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;
+  min-height:112px!important;padding:13px 8px!important;border-radius:17px!important;
+  background:linear-gradient(145deg,#ffffff18,#ffffff08)!important;
+  border:1px solid #ffffff35!important;box-shadow:inset 0 1px #ffffff14,0 7px 18px #0005!important;
+  filter:none!important;opacity:1!important;backdrop-filter:none!important;
+ }
+ body.alu-live-hosting.alu-live-gift-open #creatorLivePanel .live-gift-tile span{
+  display:block!important;font-size:39px!important;line-height:1.2!important;
+  margin:0 0 8px!important;filter:none!important;opacity:1!important;
+  text-shadow:0 4px 14px #0008!important;
+ }
+ body.alu-live-hosting.alu-live-gift-open #creatorLivePanel .live-gift-tile b{font-size:13px!important;color:#fff!important}
+ body.alu-live-hosting.alu-live-gift-open #creatorLivePanel .live-gift-tile small{font-size:10px!important;color:#d0c7df!important}
+ body.alu-live-hosting.alu-live-gift-open #creatorLivePanel .live-gift-actions button{min-height:46px!important}
+ @media(max-width:430px){
+  body.alu-live-hosting #creatorLivePanel #artistLiveEndBtn{right:12px!important;width:39px!important;min-width:39px!important;max-width:39px!important;height:39px!important;min-height:39px!important;max-height:39px!important;font-size:20px!important}
+  body.alu-live-hosting #creatorLivePanel .live-host-tools{padding-right:43px!important}
+  body.alu-live-hosting #creatorLivePanel .live-comments{left:12px!important;right:66px!important;bottom:calc(12px + env(safe-area-inset-bottom))!important}
+  body.alu-live-hosting #creatorLivePanel #artistLiveChatInput{min-height:47px!important;font-size:12px!important;padding:11px 13px!important}
+  body.alu-live-hosting #creatorLivePanel #artistLiveChatSendBtn{flex-basis:47px!important;width:47px!important;min-width:47px!important;height:47px!important;min-height:47px!important}
+  body.alu-live-hosting.alu-live-gift-open #creatorLivePanel .live-gift-shop{left:10px!important;right:10px!important;padding:16px!important;max-height:78dvh!important}
+ }
+
 </style>
  <div class="live-topbar"><button class="live-back" type="button" onclick="go('dashboard');return false">← Dashboard</button><div class="live-brand"><span class="live-brand-mark">●</span> ARTIST <em>LEVEL UP</em> <i>LIVE</i></div><span id="artistLiveStatusPill" class="pill">READY</span></div>
  <div class="live-heading"><div class="live-heading-copy"><div class="live-kicker">THE ARTIST LEVEL UP LIVE EXPERIENCE</div><h2>Be seen. Be heard. Build your crowd.</h2><p class="tiny muted">A vertical live stage for performances, conversations and real-time fan connection.</p></div><div class="live-feature-pills"><span>▣ Vertical video</span><span>◉ Live audience</span><span>♥ Real-time reactions</span></div></div>
@@ -9489,7 +9607,7 @@ async function connectRoom(data,role){
  syncAudioPlayback();
  setPill('LIVE');status('You are connected to Artist Level Up LIVE.');
  var liveArtistName=data.live.artist_name||'Artist Level Up Artist',liveTitle=data.live.title||(el('artistLiveTitle')&&el('artistLiveTitle').value)||'Live performance';if(el('artistLiveHostName'))el('artistLiveHostName').textContent=liveArtistName;if(el('artistLiveHostAvatar'))el('artistLiveHostAvatar').textContent=liveArtistName.trim().split(/\s+/).slice(0,2).map(function(part){return part.charAt(0)}).join('').toUpperCase();if(el('artistLiveHostSub'))el('artistLiveHostSub').textContent=(role==='host'?'You are hosting':'Watching artist')+' · Artist Level Up';if(el('artistLiveStreamTitle'))el('artistLiveStreamTitle').textContent=liveTitle;if(el('artistLiveRoomMeta'))el('artistLiveRoomMeta').textContent='LIVE · '+(role==='host'?'0 watching':'Watching '+liveArtistName);if(el('artistLiveViewerBadge'))el('artistLiveViewerBadge').textContent=role==='host'?'0 watching':'JOINED LIVE';if(el('artistLiveLikeCount'))el('artistLiveLikeCount').textContent=String(data.live.like_count||0);if(el('artistLiveLikeRailCount'))el('artistLiveLikeRailCount').textContent=String(data.live.like_count||0)+' likes';
- if(el('artistLiveEndBtn'))el('artistLiveEndBtn').textContent=role==='host'?'End LIVE':'Leave LIVE';
+ if(el('artistLiveEndBtn')){el('artistLiveEndBtn').textContent='⏻';el('artistLiveEndBtn').setAttribute('aria-label',role==='host'?'End LIVE':'Leave LIVE');el('artistLiveEndBtn').title=role==='host'?'End LIVE':'Leave LIVE'}
  startRoomPolling();await refreshChat();
 }
 function startRoomPolling(){stopPolling();var pulse=async function(){if(!liveId)return;try{var r=await gate().request('/api/live/'+liveId+'/heartbeat','POST',{});if(el('artistLiveRoomMeta'))el('artistLiveRoomMeta').textContent='LIVE · '+r.viewer_count+' watching';if(el('artistLiveViewerBadge'))el('artistLiveViewerBadge').textContent=String(r.viewer_count||0)+' watching';if(el('artistLiveLikeCount'))el('artistLiveLikeCount').textContent=String(r.likes||0);if(el('artistLiveLikeRailCount'))el('artistLiveLikeRailCount').textContent=String(r.likes||0)+' likes'}catch(e){}};pulse();heartbeatTimer=setInterval(pulse,15000);chatTimer=setInterval(refreshChat,2500)}

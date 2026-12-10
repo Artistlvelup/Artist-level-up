@@ -1687,6 +1687,56 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
   body.alu-live-hosting #creatorLivePanel #artistLiveChatSendBtn{width:46px!important;min-width:46px!important;height:46px!important;min-height:46px!important}
   body.alu-live-hosting #creatorLivePanel #artistLiveEndBtn{left:12px!important;right:12px!important;width:calc(100% - 24px)!important;min-height:45px!important}
  }
+
+ /* V101 LIVE control refinements: compact power control + usable gift-shop drawer */
+ body.alu-live-hosting #creatorLivePanel .live-host-tools{gap:7px!important}
+ body.alu-live-hosting #creatorLivePanel .live-end-round{
+   display:grid!important;place-items:center!important;flex:0 0 42px!important;
+   width:42px!important;height:42px!important;min-width:42px!important;min-height:42px!important;
+   padding:0!important;border-radius:50%!important;border:1px solid #ff668a!important;
+   color:#fff!important;background:linear-gradient(145deg,#ff315f,#a80e3e)!important;
+   font-size:23px!important;font-weight:900!important;line-height:1!important;
+   box-shadow:0 4px 18px #ff174455,0 5px 18px #0008!important;
+ }
+ body.alu-live-hosting #creatorLivePanel .live-end-round:active{transform:scale(.92)!important}
+ body.alu-live-hosting #creatorLivePanel .live-stage-artist{bottom:calc(95px + env(safe-area-inset-bottom))!important}
+ body.alu-live-hosting #creatorLivePanel .live-stage-actions{gap:8px!important}
+ body.alu-live-hosting #creatorLivePanel .live-gift-action{
+   color:#ffd45d!important;border-color:#ffd45d88!important;
+   background:linear-gradient(145deg,#5c3a14e8,#17131feF)!important;
+   font-size:23px!important;
+ }
+ body.alu-live-hosting #creatorLivePanel .live-gift-shop{display:none!important}
+ body.alu-live-hosting.alu-live-gift-open #creatorLivePanel .live-gift-shop{
+   display:block!important;position:fixed!important;z-index:100010!important;
+   left:14px!important;right:14px!important;bottom:calc(18px + env(safe-area-inset-bottom))!important;
+   width:auto!important;max-width:520px!important;max-height:min(72dvh,620px)!important;
+   overflow:auto!important;margin:0 auto!important;padding:18px!important;
+   border:1px solid #8e6aab!important;border-radius:22px!important;
+   background:linear-gradient(155deg,#241832f7,#10111cf7)!important;
+   box-shadow:0 18px 70px #000d!important;backdrop-filter:blur(22px)!important;
+ }
+ body.alu-live-hosting.alu-live-gift-open:after{
+   content:"";position:fixed;inset:0;z-index:100009;background:#0009;backdrop-filter:blur(3px);
+ }
+ body.alu-live-hosting #creatorLivePanel .live-gift-shop-head{display:flex!important;align-items:center!important;gap:10px!important}
+ body.alu-live-hosting #creatorLivePanel .live-gift-close{
+   order:3;margin-left:auto;width:34px;height:34px;border-radius:50%;
+   border:1px solid #ffffff35;background:#ffffff12;color:#fff;font-size:17px;font-weight:900;
+ }
+ body.alu-live-hosting #creatorLivePanel .live-gift-lock{order:2;white-space:nowrap}
+ body.alu-live-hosting #creatorLivePanel .live-gift-shop>p{font-size:12px!important;line-height:1.5!important}
+ body.alu-live-hosting #creatorLivePanel .live-gift-shop .live-gift-tile{min-height:78px!important}
+ body.alu-live-hosting #creatorLivePanel .live-gift-shop .live-gift-actions button{min-height:44px!important}
+ body.alu-live-hosting.alu-live-gift-open #creatorLivePanel .live-stage-artist,
+ body.alu-live-hosting.alu-live-gift-open #creatorLivePanel .live-comments,
+ body.alu-live-hosting.alu-live-gift-open #creatorLivePanel .live-stage-head{pointer-events:none!important}
+ @media(max-width:430px){
+  body.alu-live-hosting #creatorLivePanel .live-end-round{width:38px!important;height:38px!important;min-width:38px!important;min-height:38px!important;flex-basis:38px!important;font-size:21px!important}
+  body.alu-live-hosting #creatorLivePanel .live-stage-artist{bottom:calc(92px + env(safe-area-inset-bottom))!important}
+  body.alu-live-hosting.alu-live-gift-open #creatorLivePanel .live-gift-shop{left:10px!important;right:10px!important;bottom:calc(10px + env(safe-area-inset-bottom))!important;padding:15px!important}
+ }
+
 </style>
  <div class="live-topbar"><button class="live-back" type="button" onclick="go('dashboard');return false">← Dashboard</button><div class="live-brand"><span class="live-brand-mark">●</span> ARTIST <em>LEVEL UP</em> <i>LIVE</i></div><span id="artistLiveStatusPill" class="pill">READY</span></div>
  <div class="live-heading"><div class="live-heading-copy"><div class="live-kicker">THE ARTIST LEVEL UP LIVE EXPERIENCE</div><h2>Be seen. Be heard. Build your crowd.</h2><p class="tiny muted">A vertical live stage for performances, conversations and real-time fan connection.</p></div><div class="live-feature-pills"><span>▣ Vertical video</span><span>◉ Live audience</span><span>♥ Real-time reactions</span></div></div>
@@ -1705,9 +1755,9 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
     <div class="live-stage-frame">
      <div id="artistLiveStage"><div id="artistLiveStagePlaceholder" class="live-empty-stage"><div class="live-play-mark">▶</div><b>Your stage is getting ready</b><small>Your live video will appear here when the room connects.</small></div></div>
      <div class="live-stage-shade"></div>
-     <div class="live-stage-head"><div class="live-host-identity"><span class="live-host-avatar" id="artistLiveHostAvatar">AL</span><span class="live-host-copy"><strong id="artistLiveHostName">Artist Level Up</strong><small id="artistLiveHostSub">Artist · Live session</small></span></div><div class="live-host-status"><span class="live-live-badge"><i></i> LIVE</span><span class="live-viewers" id="artistLiveViewerBadge">0 watching</span></div><div class="live-host-tools"><button class="live-community-button" id="artistLiveCommunityBtn" type="button" onclick="return openArtistCommunities(event)">👥 Community</button><button class="live-camera-flip" id="artistLiveCameraFlipBtn" type="button" hidden>↻ Flip</button></div></div><div class="live-stream-caption"><strong id="artistLiveStreamTitle">Live performance</strong><span>ARTIST LEVEL UP · LIVE STAGE</span></div>
+     <div class="live-stage-head"><div class="live-host-identity"><span class="live-host-avatar" id="artistLiveHostAvatar">AL</span><span class="live-host-copy"><strong id="artistLiveHostName">Artist Level Up</strong><small id="artistLiveHostSub">Artist · Live session</small></span></div><div class="live-host-status"><span class="live-live-badge"><i></i> LIVE</span><span class="live-viewers" id="artistLiveViewerBadge">0 watching</span></div><div class="live-host-tools"><button class="live-community-button" id="artistLiveCommunityBtn" type="button" onclick="return openArtistCommunities(event)">👥 Community</button><button class="live-camera-flip" id="artistLiveCameraFlipBtn" type="button" hidden>↻ Flip</button><button class="live-end-round" id="artistLiveEndBtn" type="button" aria-label="End LIVE" title="End LIVE">⏻</button></div></div><div class="live-stream-caption"><strong id="artistLiveStreamTitle">Live performance</strong><span>ARTIST LEVEL UP · LIVE STAGE</span></div>
      <div class="live-comments"><div class="live-comments-head"><button class="btn" id="artistLiveRefreshChatBtn" type="button" aria-label="Refresh comments" hidden>Refresh</button></div><div id="artistLiveChatList"></div><div class="live-chat-compose"><textarea id="artistLiveChatInput" maxlength="500" rows="2" placeholder="Write a message…"></textarea><button class="btn primary" id="artistLiveChatSendBtn" type="button" aria-label="Send message">➤</button></div></div>
-     <div class="live-stage-artist"><div class="live-artist-copy"><strong>Artist Level Up LIVE</strong><small id="artistLiveRoomMeta">Your audience is joining…</small></div><div class="live-stage-actions"><span class="live-action-count" id="artistLiveLikeRailCount">0 likes</span><button class="live-round-action live-like-action" id="artistLiveLikeBtn" type="button" aria-label="Send a like">♥</button><button class="live-round-action live-share-action" id="artistLiveShareBtn" type="button" aria-label="Share this LIVE">↗</button><button class="live-round-action live-gift-locked" type="button" disabled aria-label="Gifts coming soon">🎁</button><small class="live-gift-coming">Gifts soon</small></div></div>
+     <div class="live-stage-artist"><div class="live-artist-copy"><strong>Artist Level Up LIVE</strong><small id="artistLiveRoomMeta">Your audience is joining…</small></div><div class="live-stage-actions"><span class="live-action-count" id="artistLiveLikeRailCount">0 likes</span><button class="live-round-action live-like-action" id="artistLiveLikeBtn" type="button" aria-label="Send a like">♥</button><button class="live-round-action live-share-action" id="artistLiveShareBtn" type="button" aria-label="Share this LIVE">↗</button><button class="live-round-action live-gift-action" id="artistLiveGiftBtn" type="button" aria-label="Open LIVE gifts" title="Open LIVE gifts">🎁</button></div></div>
     </div>
     <p class="live-stage-note">Keep your stream respectful and safe. Your audience can comment and react while you perform.</p>
    </div>
@@ -1716,7 +1766,7 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
      <div class="live-support-hero"><div class="live-kicker">SUPPORT YOUR FAVOURITE ARTIST</div><strong>Make every moment count ✨</strong><p>Virtual gifts and fan coins are part of the next monetisation release. They are not active yet.</p></div>
      <div class="live-monetisation"><div><b>🎁 Animated gifts</b><small>Send a gift on stage</small></div><div><b>🪙 Fan coin wallet</b><small>Coins and secure checkout</small></div><div><b>🏆 Supporter rankings</b><small>Celebrate top fans</small></div><div><b>💰 Creator earnings</b><small>Balance and withdrawals</small></div></div>
     </div>
-    <button class="btn red full" id="artistLiveEndBtn" type="button" style="margin-top:2px;min-height:48px">End LIVE session</button>
+    
    </div>
   </div>
  </div>
@@ -1734,7 +1784,7 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
   </div>
  </section>
  <section class="live-gift-shop" aria-label="LIVE coin wallet and gift shop">
-  <div class="live-gift-shop-head"><h3>🎁 LIVE Gift Shop</h3><span class="live-gift-lock">GIFTING LOCKED</span></div>
+  <div class="live-gift-shop-head"><h3>🎁 LIVE Gift Shop</h3><button class="live-gift-close" id="artistLiveGiftCloseBtn" type="button" aria-label="Close gift shop">✕</button><span class="live-gift-lock">GIFTING LOCKED</span></div>
   <p>Choose a coin package to top up your Artist Level Up wallet. Coins are issued only after Paystack confirms the exact payment to ALU.</p>
   <div class="live-gift-grid">
    <div class="live-gift-tile"><span>❤️</span><b>Heart</b><small>Gift preview</small></div>
@@ -1750,7 +1800,7 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
   </div>
   <div class="live-gift-actions">
    <button class="btn primary" id="aluLiveBuyCoinsBtn" type="button" disabled>Buy coins</button>
-   <button class="btn" type="button" disabled>Send a gift</button>
+   <button class="btn" type="button" disabled title="Gift sending is not enabled yet">Gift sending unavailable</button>
   </div>
   <div class="live-coin-checkout-status" id="aluLiveCoinCheckoutStatus" role="status" aria-live="polite">Coin top-ups will open after the production payment switch is approved. Gift sending stays locked until artist payout rules are final.</div>
  </section>
@@ -9484,7 +9534,7 @@ async function startLive(){
 }
 async function joinLive(id){try{status('Joining live room…');var data=await gate().request('/api/live/'+id+'/join','POST',{});await connectRoom(data,data.role||'viewer')}catch(e){if(liveId&&liveRole==='viewer')await leaveLive();status(e.message||'Could not join this live room.')}}
 async function leaveLive(){
- var oldId=liveId,wasHost=liveRole==='host';stopPolling();
+ var oldId=liveId,wasHost=liveRole==='host';if(wasHost&&oldId&&!window.confirm('End your LIVE broadcast for everyone?'))return;document.body.classList.remove('alu-live-gift-open');stopPolling();
  try{if(room){await room.disconnect();room=null}}catch(e){}
  if(oldId){try{if(wasHost)await gate().request('/api/me/live/end','POST',{live_id:oldId});else await gate().request('/api/live/'+oldId+'/leave','POST',{})}catch(e){}}
  liveId=null;liveRole='';document.body.classList.remove('alu-live-hosting');var flipButton=el('artistLiveCameraFlipBtn');if(flipButton)flipButton.hidden=true;clearStage();if(el('artistLiveSetup'))el('artistLiveSetup').style.display='block';if(el('artistLiveStageWrap'))el('artistLiveStageWrap').style.display='none';setPill('READY');status(wasHost?'Your LIVE broadcast has ended.':'You left the live room.');refreshDiscover();
@@ -9507,7 +9557,7 @@ async function flipLiveCamera(){
 }
 function bind(){
  var start=el('artistLiveStartBtn');if(start)start.addEventListener('click',startLive);
- var end=el('artistLiveEndBtn');if(end)end.addEventListener('click',leaveLive);
+ var end=el('artistLiveEndBtn');if(end)end.addEventListener('click',leaveLive);var gift=el('artistLiveGiftBtn');if(gift)gift.addEventListener('click',function(){document.body.classList.add('alu-live-gift-open');refreshLiveWallet();});var giftClose=el('artistLiveGiftCloseBtn');if(giftClose)giftClose.addEventListener('click',function(){document.body.classList.remove('alu-live-gift-open')});document.addEventListener('keydown',function(e){if(e.key==='Escape')document.body.classList.remove('alu-live-gift-open')});
  var send=el('artistLiveChatSendBtn');if(send)send.addEventListener('click',sendChat);
  var input=el('artistLiveChatInput');if(input)input.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat()}});
  var like=el('artistLiveLikeBtn');if(like)like.addEventListener('click',likeLive);var share=el('artistLiveShareBtn');if(share)share.addEventListener('click',async function(){var url=window.location.href;var title=el('artistLiveStreamTitle')&&el('artistLiveStreamTitle').textContent||'Artist Level Up LIVE';try{if(navigator.share){await navigator.share({title:title,text:'Join this LIVE on Artist Level Up',url:url})}else if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(url);status('LIVE link copied. Share it with your fans.')}else{status('Use your browser share option to share this LIVE.')}}catch(e){if(e&&e.name!=='AbortError')status('Could not share the LIVE link.')}});

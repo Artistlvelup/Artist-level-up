@@ -7314,8 +7314,7 @@ async function handleCloudflareCallback(){
  }
 }
 async function boot(){
- /* V101 normal refresh: do not cover or hide the app while checking a saved session. The app remains visible during the check; the registration/login gate is opened only when a visitor actually needs to sign in or create an account. */
- if(!token())open();
+ /* V101 normal refresh: keep public navigation available when no member session exists. Open the access gate only when a protected member/artist feature is requested. */
  try{
   await handleCloudflareCallback();
   if(await resumeCloudMember()){memberRestoreDone=true;close();return}
@@ -7326,7 +7325,7 @@ async function boot(){
   if(loginError)loginError.textContent='Your saved session could not be restored. Please log in again.';
   return;
  }
- open();
+ /* No saved session: leave Discover and other public pages usable. Protected routes call open('login') on demand. */
 }
 function startMemberRestore(){window.ALU_MEMBER_RESTORE_PROMISE=boot();return window.ALU_MEMBER_RESTORE_PROMISE}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',startMemberRestore,{once:true});else setTimeout(startMemberRestore,0);

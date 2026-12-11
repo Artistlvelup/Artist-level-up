@@ -3,7 +3,7 @@ main = "worker/worker.v101.google-ads-oauth.js"
 compatibility_date = "2026-11-05"
 
 [vars]
-ALLOWED_ORIGINS = "https://artist-level-up-v101-launch-hardening-vwiq.onrender.com,https://artistlevelup.com.ng,https://www.artistlevelup.com.ng"
+ALLOWED_ORIGINS = "https://artist-level-up-v101-launch-hardening-vwiq.onrender.com,https://artistlevelup.com.ng,https://www.artistlevelup.com.ng,https://artist-level-up.vercel.app"
 CLOUDFLARE_ACCOUNT_ID = "2fc40d7fc6991a70d81f33bf57bd5cb4"
 MARKETPLACE_R2_BUCKET = "artist-level-up-marketplace-private"
 R2_BUCKET = "artist-level-up-videos"

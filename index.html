@@ -2211,6 +2211,7 @@ const KEY='alu_full_v1';
 /* V101: no copyrighted/demo tracks are preloaded; the feed starts empty. */
 const seedSongs=[];
 let state=JSON.parse(localStorage.getItem(KEY)||'null')||{profile:{name:'',email:'',country:'Nigeria',pin:'',saved:false,avatar:''},songs:seedSongs,campaigns:[],transactions:[],recent:[],playlists:['My Vibes'],followers:0,balance:0,pro:{active:false,plan:'',price:0,activatedAt:''},notifications:[],notificationSettings:{enabled:true,push:false}};
+window.state=state; // Expose the existing V101 state to the Cloudflare member restore bridge.
 /* V101 one-time removal of cached test music and videos, preserving account/profile and app settings. */
 (function(){
   const marker='aluV101RemoveAllCachedTestMedia20261009';
@@ -7070,8 +7071,8 @@ window.ALU_R2_PUBLIC_BASE_URL='https://pub-7e08b998aa8f48778971fec0f38c0993.r2.d
 var API=window.ALU_CLOUDFLARE_API_BASE||'https://artist-level-up-v101.otunbacashmonnie1.workers.dev';
 var TOKEN_KEY='alu_v101_cloudflare_session';
 var PENDING_KEY='alu_v101_pending_member';
-function getState(){return (typeof state!=='undefined'&&state)?state:null}
-function persist(){var s=getState();if(!s)return;try{if(typeof save==='function')save();else localStorage.setItem('alu_full_v1',JSON.stringify(s))}catch(e){}try{if(typeof renderAll==='function')renderAll()}catch(e){}}
+function getState(){if(typeof state!=='undefined'&&state)return state;return window.state&&typeof window.state==='object'?window.state:null}
+function persist(){var s=getState();if(!s)return;try{window.state=s;if(typeof save==='function')save();else localStorage.setItem('alu_full_v1',JSON.stringify(s))}catch(e){try{localStorage.setItem('alu_full_v1',JSON.stringify(s))}catch(_){}}try{if(typeof renderAll==='function')renderAll()}catch(e){}}
 function emailOK(e){return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)}
 function token(){try{return localStorage.getItem(TOKEN_KEY)||sessionStorage.getItem(TOKEN_KEY)||''}catch(e){try{return sessionStorage.getItem(TOKEN_KEY)||''}catch(_){return ''}}}
 function saveToken(value){var saved=false;try{localStorage.setItem(TOKEN_KEY,value);saved=true}catch(e){}if(!saved){try{sessionStorage.setItem(TOKEN_KEY,value);saved=true}catch(e){}}if(!saved)window.__ALU_MEMBER_RESTORE_ERROR='saving login session: browser storage is unavailable';}

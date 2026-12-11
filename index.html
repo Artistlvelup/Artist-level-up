@@ -2212,50 +2212,8 @@ const KEY='alu_full_v1';
 const seedSongs=[];
 let state=JSON.parse(localStorage.getItem(KEY)||'null')||{profile:{name:'',email:'',country:'Nigeria',pin:'',saved:false,avatar:''},songs:seedSongs,campaigns:[],transactions:[],recent:[],playlists:['My Vibes'],followers:0,balance:0,pro:{active:false,plan:'',price:0,activatedAt:''},notifications:[],notificationSettings:{enabled:true,push:false}};
 window.state=state; // Expose the existing V101 state to the Cloudflare member restore bridge.
-/* V101 one-time removal of cached test music and videos, preserving account/profile and app settings. */
-(function(){
-  const marker='aluV101RemoveAllCachedTestMedia20261009';
-  try{
-    if(localStorage.getItem(marker)==='done') return;
-    state.songs=[];
-    state.videos=[];
-    state.course=state.course&&typeof state.course==='object'?state.course:{};
-    state.course.videos={};
-    localStorage.setItem(KEY,JSON.stringify(state));
-    localStorage.setItem(marker,'done');
-  }catch(e){console.warn('V101 cached test-media cleanup skipped:',e)}
-})();
-/* V101 one-time local content cleanup: clear old test content and identity while preserving app settings and payment integration code. */
-(function(){
-  const marker='aluV101PrototypeCleanup20261009';
-  try{
-    if(localStorage.getItem(marker)==='done') return;
-    state.songs=[];
-    state.videos=[];
-    state.course=state.course&&typeof state.course==='object'?state.course:{};
-    state.course.videos={};
-    state.campaigns=[];
-    state.transactions=[];
-    state.recent=[];
-    state.notifications=[];
-    state.balance=0;
-    state.followers=0;
-    state.wallet=state.wallet&&typeof state.wallet==='object'?state.wallet:{};
-    state.wallet.pendingBalance=0;
-    state.wallet.paymentMethod=null;
-    state.pro={active:false,plan:'',price:0,activatedAt:'',expiresAt:'',status:'Inactive'};
-    state.artistStatuses={};
-    state.artistFollows={};
-    state.profile={name:'',email:'',country:'Nigeria',pin:'',saved:false,avatar:''};
-    state.userAccount={};
-    state.artistRegistered=false;
-    state.userRegistered=false;
-    state.userAccountCounted=false;
-    state.memberAccessV101=false;
-    localStorage.setItem(KEY,JSON.stringify(state));
-    localStorage.setItem(marker,'done');
-  }catch(e){console.warn('V101 local content cleanup skipped:',e)}
-})();state.pro=state.pro||{active:false,plan:'',price:0,activatedAt:'',expiresAt:'',status:'Inactive'};
+/* V101 recovery safeguard: never clear a member's saved music, videos, profile, or account data on page load. */
+/* V101 recovery safeguard: never clear a member's saved music, videos, profile, or account data on page load. */state.pro=state.pro||{active:false,plan:'',price:0,activatedAt:'',expiresAt:'',status:'Inactive'};
 if(typeof state.pro.expiresAt==='undefined')state.pro.expiresAt='';
 if(typeof state.pro.status==='undefined')state.pro.status=state.pro.active?'Active':'Inactive';
 /* V101 payment safety: never treat a local/test-only Pro flag as paid access. A verified server payment must set paymentVerified=true. */
@@ -3397,7 +3355,7 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
 <script id="aluCloudflarePersistenceV101">
 (function(){
   'use strict';
-  const KEY='artistLevelUpState';
+  const KEY='alu_full_v1';
   const gate=window.ALU_MEMBER_GATE_V101;
   if(!gate)return;
   window.ALU_CLOUD={ready:false,userId:null,artistId:null,client:null};

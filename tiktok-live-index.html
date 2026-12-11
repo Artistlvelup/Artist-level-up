@@ -53,7 +53,7 @@
  function setPill(value){$('statePill').textContent=value}
  function safeName(value){return String(value||'Artist').trim().split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase()||'AL'}
  function authSource(){try{if(window.opener&&!window.opener.closed&&window.opener.ALU_MEMBER_GATE_V101)return window.opener}catch(e){}try{if(state.authWindow&&!state.authWindow.closed&&state.authWindow.ALU_MEMBER_GATE_V101)return state.authWindow}catch(e){}return null}
- function gate(){if(state.gate)return state.gate;const w=authSource();const g=w&&w.ALU_MEMBER_GATE_V101;if(!g||typeof g.request!=='function')throw new Error('Sign in to Artist Level Up to continue.');state.gate=g;return g}
+ function gate(){const w=authSource();const g=w&&w.ALU_MEMBER_GATE_V101;if(!g||typeof g.request!=='function')throw new Error('Sign in to Artist Level Up to continue.');state.gate=g;return g}
  async function ensureSession(){const g=gate();try{await bridge.contentWindow.ALU_MEMBER_RESTORE_PROMISE}catch(e){}const s=await g.getSession();if(!s||!s.userId)throw new Error('Sign in to your Artist Level Up account first.');return s}
  async function api(path,method='GET',body){await ensureSession();return gate().request(path,method,body)}
  async function publicApi(path){let base=/^(www\.)?artistlevelup\.com\.ng$/i.test(location.hostname)?location.origin:'https://artist-level-up-v101.otunbacashmonnie1.workers.dev';try{const w=authSource();base=w?.ALU_CLOUDFLARE_API_BASE||base}catch(e){}const r=await fetch(base+path,{cache:'no-store'});const d=await r.json().catch(()=>({error:'Could not read LIVE service response.'}));if(!r.ok)throw new Error(d.error||'LIVE service request failed.');return d}

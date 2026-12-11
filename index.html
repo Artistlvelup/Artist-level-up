@@ -9083,7 +9083,7 @@ function openPanel(){
  var livePanel=el('creatorLivePanel');if(livePanel)livePanel.style.display='block';
  return go('artistLive');
 }
-window.openArtistLiveRoom=function(e){if(e){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation()}return openPanel()};
+window.openArtistLiveRoom=function(e){if(e){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation()}window.location.href='/tiktok-live-index.html';return false};
 function loadSdk(){
  if(window.LivekitClient)return Promise.resolve(window.LivekitClient);
  return new Promise(function(resolve,reject){

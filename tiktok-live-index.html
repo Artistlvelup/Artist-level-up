@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>TikTok Style Live Streaming</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;background:#000;color:#fff;font-family:Arial,Helvetica,sans-serif;overflow:hidden}
+.app{width:100%;height:100dvh;max-width:430px;margin:0 auto;position:relative;background:linear-gradient(180deg,#e93a8a 0%,#8b2ce8 38%,#4b1aa8 62%,#12052e 100%);overflow:hidden;display:flex;flex-direction:column}
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:12px 12px 6px;position:relative;z-index:20}
+.icon-btn{width:44px;height:44px;border-radius:50%;border:0;background:rgba(0,0,0,.38);color:#fff;font-size:22px;display:flex;align-items:center;justify-content:center;cursor:pointer;backdrop-filter:blur(6px)}
+.top-right{display:flex;gap:10px;align-items:center}
+.flip-btn{width:44px;height:44px;border-radius:50%;border:2px solid #fe2c55;background:rgba(0,0,0,.55);color:#fff;font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.badges{display:flex;gap:8px;padding:6px 12px;z-index:20;flex-wrap:wrap}
+.pill{background:rgba(0,0,0,.45);border-radius:999px;padding:7px 11px;font-size:13px;font-weight:700;display:flex;gap:6px;align-items:center}
+.live-pill{background:#fe2c55}
+.tabs{display:flex;justify-content:center;gap:26px;padding:8px 0 4px;font-weight:700;color:#ddd;z-index:20}
+.tabs .active{color:#fff;border-bottom:3px solid #fe2c55;padding-bottom:4px}
+.stage{flex:1;position:relative}
+.rail{position:absolute;right:12px;top:210px;display:flex;flex-direction:column;gap:16px;align-items:center;z-index:20;width:62px}
+.rail-item{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
+.avatar{width:54px;height:54px;border-radius:50%;background:#ffd166;color:#000;font-weight:900;font-size:22px;display:flex;align-items:center;justify-content:center;position:relative;border:2px solid #fff}
+.follow{position:absolute;bottom:-8px;left:50%;transform:translateX(-50%);background:#fe2c55;width:20px;height:20px;border-radius:50%;font-size:16px;line-height:20px;border:2px solid #fff}
+.rail-btn{width:52px;height:52px;border-radius:50%;background:rgba(0,0,0,.48);border:0;color:#fff;font-size:24px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.rail-btn.gift{background:#fe2c55}
+.rail-label{font-size:11px;font-weight:700}
+.bottom{padding:10px 12px 8px;position:relative;z-index:20;background:linear-gradient(180deg,transparent,rgba(0,0,0,.75))}
+.user{font-size:18px;font-weight:900}
+.title{font-size:14px;margin:5px 84px 4px 0;line-height:1.35}
+.tags{color:#25f4ee;font-size:13px;font-weight:700}
+.sound{background:rgba(0,0,0,.55);border-radius:999px;padding:9px 12px;margin:10px 84px 10px 0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.goal{background:rgba(0,0,0,.65);border-radius:14px;padding:10px 12px;margin:0 84px 10px 0}
+.goal-top{display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:7px}
+.bar{height:10px;background:#333;border-radius:999px;overflow:hidden}
+.fill{height:100%;width:65%;background:linear-gradient(90deg,#25f4ee,#fe2c55);border-radius:999px}
+.chat{max-height:82px;overflow:hidden;margin:0 84px 8px 0;font-size:13px;line-height:1.6}
+.chat b{color:#ff7aa8}
+.comment-row{display:flex;gap:8px;align-items:center}
+.comment-input{flex:1;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:13px 14px;color:#fff;outline:none;font-size:14px}
+.send{width:50px;height:50px;border-radius:50%;background:#fe2c55;border:0;color:#fff;font-size:22px;cursor:pointer;flex-shrink:0}
+.nav{display:flex;justify-content:space-around;align-items:center;background:#000;padding:10px 0 calc(10px + env(safe-area-inset-bottom));border-top:1px solid #222;z-index:20}
+.nav-item{text-align:center;font-size:11px;color:#aaa;background:none;border:0;cursor:pointer}
+.nav-item.active{color:#fff}
+.nav-icon{font-size:22px;display:block}
+.go-live{background:#fff;color:#000;border-radius:12px;padding:6px 16px;font-size:22px;font-weight:900}
+.toast{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);background:rgba(0,0,0,.78);padding:14px 20px;border-radius:16px;font-weight:900;font-size:18px;display:none;z-index:50;text-align:center}
+.gift-panel{position:absolute;left:0;right:0;bottom:0;background:#111;border-radius:20px 20px 0 0;padding:16px;z-index:60;display:none}
+.gift-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
+.gift-item{background:#222;border-radius:14px;padding:12px 4px;text-align:center;cursor:pointer;border:2px solid transparent}
+.gift-item.sel{border-color:#fe2c55;background:#2a1218}
+.close{float:right;background:#333;border:0;color:#fff;border-radius:50%;width:28px;height:28px;cursor:pointer}
+.send-gift{width:100%;background:#fe2c55;border:0;color:#fff;padding:13px;border-radius:999px;font-weight:900;font-size:16px;cursor:pointer}
+.back-mode .app{background:linear-gradient(180deg,#0f9d8a 0%,#1a5cff 45%,#0a1a3a 100%)}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="topbar">
+    <button class="icon-btn" onclick="alert('Close live')">✕</button>
+    <div class="top-right">
+      <button class="flip-btn" id="flipBtn" title="Flip Camera">⇄</button>
+      <button class="icon-btn" onclick="alert('Search')">🔍</button>
+    </div>
+  </div>
+  <div class="badges">
+    <span class="pill live-pill">● LIVE</span>
+    <span class="pill">👁 <span id="viewers">12.4K</span></span>
+    <span class="pill">📷 <span id="camLabel">FRONT</span></span>
+  </div>
+  <div class="tabs"><span>For You</span><span>Following</span><span class="active">LIVE</span></div>
+  <div class="stage">
+    <div class="rail">
+      <div class="rail-item"><div class="avatar">M<span class="follow" id="followBtn">+</span></div><span class="rail-label">Maya</span></div>
+      <div class="rail-item"><button class="rail-btn" id="likeBtn">♡</button><span class="rail-label" id="likeCount">84.2K</span></div>
+      <div class="rail-item"><button class="rail-btn" onclick="document.getElementById('commentInput').focus()">💬</button><span class="rail-label">2.1K</span></div>
+      <div class="rail-item"><button class="rail-btn" onclick="shareLive()">↗</button><span class="rail-label">Share</span></div>
+      <div class="rail-item"><button class="rail-btn gift" onclick="openGift()">🎁</button><span class="rail-label">Gift</span></div>
+    </div>
+    <div class="toast" id="toast"></div>
+  </div>
+  <div class="bottom">
+    <div class="user">@maya.live ✔</div>
+    <div class="title">Late-night studio session — new song first listen</div>
+    <div class="tags">#music #livesession #fyp</div>
+    <div class="sound">♫ original sound — maya</div>
+    <div class="goal"><div class="goal-top"><span>🏆 Gift Goal: Studio Mic</span><span id="goalPct">65%</span></div><div class="bar"><div class="fill" id="goalFill"></div></div></div>
+    <div class="chat" id="chat">
+      <div><b>@kai.wav</b> GO GO GO</div>
+      <div><b>@noa.live</b> first!! hi everyone</div>
+      <div><b>@zoe.jpg</b> teach me please 🙏</div>
+    </div>
+    <div class="comment-row">
+      <input class="comment-input" id="commentInput" placeholder="Comment as @you...">
+      <button class="send" onclick="sendComment()">➤</button>
+    </div>
+  </div>
+  <div class="nav">
+    <button class="nav-item active"><span class="nav-icon">🏠</span>Home</button>
+    <button class="nav-item"><span class="nav-icon">🧭</span>Discover</button>
+    <button class="nav-item"><span class="go-live">+</span><br>Go Live</button>
+    <button class="nav-item"><span class="nav-icon">✉️</span>Inbox</button>
+    <button class="nav-item"><span class="nav-icon">👤</span>Me</button>
+  </div>
+  <div class="gift-panel" id="giftPanel">
+    <button class="close" onclick="closeGift()">✕</button>
+    <h3>Send a Gift</h3>
+    <div class="gift-grid" id="giftGrid"></div>
+    <button class="send-gift" onclick="sendGift()">Send Gift</button>
+  </div>
+</div>
+<script>
+let front=true, likes=84200, goal=65, selectedGift='Rose 🌹';
+const gifts=[['Rose 🌹',1],['Heart ❤️',5],['TikTok 🎵',10],['Lion 🦁',100],['Universe 🌌',500],['Diamond 💎',50],['Fire 🔥',20],['Crown 👑',200]];
+const grid=document.getElementById('giftGrid');
+gifts.forEach(g=>{
+  const d=document.createElement('div'); d.className='gift-item'; d.innerHTML=g[0]+'<br><small>'+g[1]+' coins</small>';
+  d.onclick=()=>{document.querySelectorAll('.gift-item').forEach(x=>x.classList.remove('sel')); d.classList.add('sel'); selectedGift=g[0];};
+  grid.appendChild(d);
+});
+function showToast(t){const el=document.getElementById('toast'); el.textContent=t; el.style.display='block'; setTimeout(()=>el.style.display='none',1600);}
+document.getElementById('flipBtn').onclick=()=>{
+  front=!front;
+  document.getElementById('camLabel').textContent=front?'FRONT':'BACK';
+  document.body.classList.toggle('back-mode',!front);
+  showToast(front?'🤳 FRONT CAMERA':'📷 BACK CAMERA');
+};
+document.getElementById('app').addEventListener('dblclick',()=>document.getElementById('flipBtn').click());
+document.getElementById('likeBtn').onclick=()=>{
+  likes+=1; document.getElementById('likeCount').textContent=(likes/1000).toFixed(1)+'K';
+};
+document.getElementById('followBtn').onclick=function(){ this.textContent=this.textContent=='+'?'✓':'+'; showToast(this.textContent=='✓'?'Following Maya':'Unfollowed'); };
+function sendComment(){
+  const inp=document.getElementById('commentInput'); if(!inp.value.trim()) return;
+  const div=document.createElement('div'); div.innerHTML='<b>@you</b> '+inp.value; document.getElementById('chat').appendChild(div); inp.value='';
+}
+document.getElementById('commentInput').addEventListener('keydown',e=>{if(e.key==='Enter') sendComment();});
+function openGift(){ document.getElementById('giftPanel').style.display='block'; }
+function closeGift(){ document.getElementById('giftPanel').style.display='none'; }
+function sendGift(){
+  goal=Math.min(100,goal+5); document.getElementById('goalPct').textContent=goal+'%'; document.getElementById('goalFill').style.width=goal+'%';
+  const div=document.createElement('div'); div.innerHTML='<b>@you</b> sent '+selectedGift; document.getElementById('chat').appendChild(div); closeGift(); showToast('Gift sent: '+selectedGift);
+}
+function shareLive(){ if(navigator.share){navigator.share({title:'Live',text:'Join my live!'}).catch(()=>{});} else { showToast('Link copied - share it!'); } }
+setInterval(()=>{ const v=document.getElementById('viewers'); let n=parseFloat(v.textContent); v.textContent=(n+0.1).toFixed(1)+'K'; },5000);
+</script>
+</body>
+</html>

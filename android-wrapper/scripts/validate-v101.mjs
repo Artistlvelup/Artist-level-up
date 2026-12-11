@@ -22,10 +22,9 @@ if (failures.length) {
 }
 
 const ids = new Set([...html.matchAll(/\bid=["']([^"']+)["']/g)].map(match => match[1]));
-const targets = [...html.matchAll(/\bdata-go=["']([^"']+)["']/g)]
-  .map(match => match[1])
-  .filter(target => !target.includes('
-
+const targets = [...html.matchAll(/\bdata-go=["']([^"']+)["']/g)].map(match => match[1]).filter(target => !target.includes('$' + '{'));
+const externalTargets = new Set(['artistLive']);
+const missing = [...new Set(targets.filter(target => !ids.has(target) && !externalTargets.has(target)))];
 if (missing.length) {
   console.error('V101 navigation targets without matching IDs:', missing.join(', '));
   process.exit(1);

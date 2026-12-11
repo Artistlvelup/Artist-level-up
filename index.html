@@ -7071,7 +7071,7 @@ window.ALU_R2_PUBLIC_BASE_URL='https://pub-7e08b998aa8f48778971fec0f38c0993.r2.d
 var API=window.ALU_CLOUDFLARE_API_BASE||'https://artist-level-up-v101.otunbacashmonnie1.workers.dev';
 var TOKEN_KEY='alu_v101_cloudflare_session';
 var PENDING_KEY='alu_v101_pending_member';
-function getState(){if(typeof state!=='undefined'&&state)return state;return window.state&&typeof window.state==='object'?window.state:null}
+function getState(){var s=window.state;if(s&&typeof s==='object')return s;try{s=JSON.parse(localStorage.getItem('alu_full_v1')||'null')}catch(e){s=null}if(!s||typeof s!=='object')s={profile:{name:'',email:'',country:'Nigeria',saved:false,avatar:''},songs:[],videos:[],campaigns:[],transactions:[],recent:[],playlists:['My Vibes'],followers:0,balance:0,notifications:[]};window.state=s;return s}
 function persist(){var s=getState();if(!s)return;try{window.state=s;if(typeof save==='function')save();else localStorage.setItem('alu_full_v1',JSON.stringify(s))}catch(e){try{localStorage.setItem('alu_full_v1',JSON.stringify(s))}catch(_){}}try{if(typeof renderAll==='function')renderAll()}catch(e){}}
 function emailOK(e){return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)}
 function token(){try{return localStorage.getItem(TOKEN_KEY)||sessionStorage.getItem(TOKEN_KEY)||''}catch(e){try{return sessionStorage.getItem(TOKEN_KEY)||''}catch(_){return ''}}}

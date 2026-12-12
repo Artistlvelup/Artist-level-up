@@ -3819,7 +3819,7 @@ async function artistLiveRoute(request, env, session, url) {
     await env.DB.batch([env.DB.prepare("INSERT INTO live_private_messages (id,room_id,sender_user_id,message,attachment_key,attachment_type,created_at) VALUES (?,?,?,?,?,?,?)").bind(id,roomId,session.user_id,storedMessage,attachmentKey||null,attachmentType,now),env.DB.prepare("UPDATE live_private_message_rooms SET updated_at=? WHERE id=?").bind(now,roomId)]);
     return json({ok:true,message:{id,sender_user_id:session.user_id,message:storedMessage,has_attachment:!!attachmentKey,attachment_type:attachmentType,created_at:now}},201,cors);
   }
-  const privateMediaMatch = /^\\/api\\/private-message-rooms\\/([0-9a-f-]{36})\\/media\\/([0-9a-f-]{36})$/.exec(path);
+  const privateMediaMatch = /^\/api\/private-message-rooms\/([0-9a-f-]{36})\/media\/([0-9a-f-]{36})$/.exec(path);
   if (privateMediaMatch && request.method === "GET") {
     const roomId=privateMediaMatch[1],messageId=privateMediaMatch[2];
     const member=await env.DB.prepare("SELECT id FROM live_private_message_rooms WHERE id=? AND status='open' AND (artist_user_id=? OR audience_user_id=?) LIMIT 1").bind(roomId,session.user_id,session.user_id).first();

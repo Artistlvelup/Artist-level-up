@@ -2791,14 +2791,21 @@ async function mediaUploadProxyRoute(request, env, userId, url) {
   const purpose = cleanText(url.searchParams.get("purpose"), 24, true);
   const filename = cleanText(url.searchParams.get("filename"), 180, true);
   const contentType = cleanText(request.headers.get("Content-Type"), 100, true).toLowerCase();
-  if (!["audio", "beat", "beat-master", "thumbnail", "picture", "video", "community-picture", "community-video", "advertising-video", "advertising-thumbnail"].includes(purpose))
+  if (!["audio", "beat", "beat-master", "thumbnail", "picture", "video", "community-picture", "community-video", "advertising-video", "advertising-thumbnail", "private-message-picture"].includes(purpose))
     return json({ error: "INVALID_PURPOSE" }, 400, cors);
   const communityUpload = purpose === "community-picture" || purpose === "community-video";
   const advertisingUpload = purpose === "advertising-video" || purpose === "advertising-thumbnail";
-  const artist = communityUpload || advertisingUpload ? null : await env.DB.prepare(
+  const privateMessageUpload = purpose === "private-message-picture";
+  const privateRoomId = cleanText(url.searchParams.get("room_id"), 36, true);
+  if (privateMessageUpload) {
+    if (!/^[0-9a-f-]{36}$/i.test(privateRoomId)) return json({ error: "PRIVATE_MESSAGE_ROOM_REQUIRED" }, 400, cors);
+    const room = await env.DB.prepare("SELECT id FROM live_private_message_rooms WHERE id=? AND status='open' AND (artist_user_id=? OR audience_user_id=?) LIMIT 1").bind(privateRoomId,userId,userId).first();
+    if (!room) return json({ error: "Private conversation not found." }, 403, cors);
+  }
+  const artist = communityUpload || advertisingUpload || privateMessageUpload ? null : await env.DB.prepare(
     "SELECT id FROM artists WHERE user_id = ? AND suspended = 0 LIMIT 1"
   ).bind(userId).first();
-  if (!communityUpload && !advertisingUpload && !artist)
+  if (!communityUpload && !advertisingUpload && !privateMessageUpload && !artist)
     return json({ error: "Active artist account required" }, 403, cors);
   if (purpose === "audio") return json({ error: "Streaming music uploads are temporarily paused during the launch promotion." }, 403, cors);
   if (purpose === "beat" || purpose === "beat-master") {
@@ -2810,22 +2817,22 @@ async function mediaUploadProxyRoute(request, env, userId, url) {
     return json({ error: "UNSUPPORTED_CONTENT_TYPE" }, 415, cors);
   const declaredSizeHeader = request.headers.get("Content-Length");
   const declaredSize = declaredSizeHeader === null ? null : Number(declaredSizeHeader);
-  const maxBytes = purpose === "audio" || purpose === "beat" || purpose === "beat-master" ? MAX_AUDIO_BYTES : purpose === "community-video" ? 50 * 1024 * 1024 : purpose === "video" || purpose === "advertising-video" ? MAX_VIDEO_BYTES : 10 * 1024 * 1024;
+  const maxBytes = privateMessageUpload ? 4 * 1024 * 1024 : purpose === "audio" || purpose === "beat" || purpose === "beat-master" ? MAX_AUDIO_BYTES : purpose === "community-video" ? 50 * 1024 * 1024 : purpose === "video" || purpose === "advertising-video" ? MAX_VIDEO_BYTES : 10 * 1024 * 1024;
   if (declaredSize !== null && (!Number.isSafeInteger(declaredSize) || declaredSize < 1 || declaredSize > maxBytes))
     return json({ error: "INVALID_FILE_SIZE" }, 413, cors);
   const defaultExtension = purpose === "audio" || purpose === "beat-master" || purpose === "beat" ? "mp3" : purpose === "video" || purpose === "advertising-video" ? "mp4" : "jpg";
   const extension = (filename.includes(".") ? filename.split(".").pop() : defaultExtension).toLowerCase();
   const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
   const privateMaster = purpose === "beat-master";
-  const folder = communityUpload ? "community/" + userId : advertisingUpload ? "advertising/" + userId : purpose === "audio" ? "audio" : privateMaster ? "beats-private" : purpose === "beat" ? "beats" : purpose === "thumbnail" ? "thumbnails" : purpose === "picture" ? "pictures" : "videos";
-  const key = (communityUpload || advertisingUpload ? "" : artist.id + "/") + folder + "/" + crypto.randomUUID() + "-" + (safeName || ("upload." + extension));
+  const folder = privateMessageUpload ? "private-messages/" + privateRoomId + "/" + userId : communityUpload ? "community/" + userId : advertisingUpload ? "advertising/" + userId : purpose === "audio" ? "audio" : privateMaster ? "beats-private" : purpose === "beat" ? "beats" : purpose === "thumbnail" ? "thumbnails" : purpose === "picture" ? "pictures" : "videos";
+  const key = (communityUpload || advertisingUpload || privateMessageUpload ? "" : artist.id + "/") + folder + "/" + crypto.randomUUID() + "-" + (safeName || ("upload." + extension));
   try {
-    const targetBucket = privateMaster ? env.MARKETPLACE_BUCKET : env.MEDIA_BUCKET;
+    const targetBucket = privateMaster || privateMessageUpload ? env.MARKETPLACE_BUCKET : env.MEDIA_BUCKET;
     if (!targetBucket || typeof targetBucket.put !== "function")
       throw new Error(privateMaster ? "MARKETPLACE_PRIVATE_BUCKET_NOT_CONFIGURED" : "R2_BINDING_NOT_CONFIGURED");
     const configuredPublicBase = String(env.R2_PUBLIC_BASE_URL || "");
     const publicBase = configuredPublicBase.endsWith("/") ? configuredPublicBase.slice(0, -1) : configuredPublicBase;
-    if (!privateMaster && !publicBase.startsWith("https://"))
+    if (!privateMaster && !privateMessageUpload && !publicBase.startsWith("https://"))
       throw new Error("R2_PUBLIC_URL_NOT_CONFIGURED");
     if (!request.body) throw new Error("UPLOAD_BODY_MISSING");
     let uploadBody;
@@ -2841,7 +2848,7 @@ async function mediaUploadProxyRoute(request, env, userId, url) {
       uploadBody = request.body;
     }
     await targetBucket.put(key, uploadBody, { httpMetadata: { contentType } });
-    if (privateMaster) return json({ remote: true, path: key, private: true, contentType }, 200, cors);
+    if (privateMaster || privateMessageUpload) return json({ remote: true, path: key, private: true, contentType }, 200, cors);
     const publicUrl = publicBase + "/" + key.split("/").map(awsEncode).join("/");
     return json({ remote: true, path: key, url: publicUrl, contentType }, 200, cors);
   } catch (error) {

@@ -3797,17 +3797,40 @@ async function artistLiveRoute(request, env, session, url) {
     if(session.user_id!==room.artist_user_id&&session.user_id!==room.audience_user_id)return json({error:"You are not a member of this private conversation."},403,cors);
     if(room.status!=="open")return json({error:"This private conversation is closed."},410,cors);
     if(request.method==="GET"){
-      const rows=await env.DB.prepare("SELECT m.id,m.sender_user_id,m.message,m.created_at,COALESCE(NULLIF(a.artist_name,''),NULLIF(p.display_name,''),'Member') AS display_name FROM live_private_messages m LEFT JOIN artists a ON a.user_id=m.sender_user_id LEFT JOIN profiles p ON p.id=m.sender_user_id WHERE m.room_id=? ORDER BY m.created_at DESC LIMIT 100").bind(roomId).all();
+      const rows=await env.DB.prepare("SELECT m.id,m.sender_user_id,m.message,m.created_at,m.attachment_type,CASE WHEN m.attachment_key IS NOT NULL THEN 1 ELSE 0 END AS has_attachment,COALESCE(NULLIF(a.artist_name,''),NULLIF(p.display_name,''),'Member') AS display_name FROM live_private_messages m LEFT JOIN artists a ON a.user_id=m.sender_user_id LEFT JOIN profiles p ON p.id=m.sender_user_id WHERE m.room_id=? ORDER BY m.created_at DESC LIMIT 100").bind(roomId).all();
       return json({messages:(rows.results||[]).reverse()},200,cors);
     }
     const body=await readJson(request);
-    const message=typeof body?.message==="string"?body.message.trim().replace(/[\u0000-\u001f\u007f]/g,"").slice(0,2000):"";
-    if(!message)return json({error:"Type a private message first."},400,cors);
+    const message=typeof body?.message==="string"?body.message.trim().slice(0,2000):"";
+    const attachmentKey=typeof body?.attachment_key==="string"?body.attachment_key.trim():"";
+    let attachmentType=null;
+    if(attachmentKey){
+      const prefix="private-messages/"+roomId+"/"+session.user_id+"/";
+      if(!attachmentKey.startsWith(prefix)||attachmentKey.length>500)return json({error:"Invalid private picture upload."},400,cors);
+      const stored=await env.MARKETPLACE_BUCKET.head(attachmentKey);
+      attachmentType=String(stored?.httpMetadata?.contentType||"").toLowerCase();
+      if(!stored||!IMAGE_TYPES.has(attachmentType))return json({error:"Private picture could not be verified in storage."},400,cors);
+    }
+    const storedMessage=message||(attachmentKey?"Photo":"");
+    if(!storedMessage)return json({error:"Type a private message or attach a picture first."},400,cors);
     const recent=await env.DB.prepare("SELECT id FROM live_private_messages WHERE sender_user_id=? AND created_at>=? ORDER BY created_at DESC LIMIT 1").bind(session.user_id,new Date(Date.now()-900).toISOString()).first();
     if(recent)return json({error:"Please wait a moment before sending another message."},429,cors);
     const id=crypto.randomUUID();
-    await env.DB.batch([env.DB.prepare("INSERT INTO live_private_messages (id,room_id,sender_user_id,message,created_at) VALUES (?,?,?,?,?)").bind(id,roomId,session.user_id,message,now),env.DB.prepare("UPDATE live_private_message_rooms SET updated_at=? WHERE id=?").bind(now,roomId)]);
-    return json({ok:true,message:{id,sender_user_id:session.user_id,message,created_at:now}},201,cors);
+    await env.DB.batch([env.DB.prepare("INSERT INTO live_private_messages (id,room_id,sender_user_id,message,attachment_key,attachment_type,created_at) VALUES (?,?,?,?,?,?,?)").bind(id,roomId,session.user_id,storedMessage,attachmentKey||null,attachmentType,now),env.DB.prepare("UPDATE live_private_message_rooms SET updated_at=? WHERE id=?").bind(now,roomId)]);
+    return json({ok:true,message:{id,sender_user_id:session.user_id,message:storedMessage,has_attachment:!!attachmentKey,attachment_type:attachmentType,created_at:now}},201,cors);
+  }
+  const privateMediaMatch = /^\\/api\\/private-message-rooms\\/([0-9a-f-]{36})\\/media\\/([0-9a-f-]{36})$/.exec(path);
+  if (privateMediaMatch && request.method === "GET") {
+    const roomId=privateMediaMatch[1],messageId=privateMediaMatch[2];
+    const member=await env.DB.prepare("SELECT id FROM live_private_message_rooms WHERE id=? AND status='open' AND (artist_user_id=? OR audience_user_id=?) LIMIT 1").bind(roomId,session.user_id,session.user_id).first();
+    if(!member)return json({error:"You are not a member of this private conversation."},403,cors);
+    const row=await env.DB.prepare("SELECT attachment_key,attachment_type FROM live_private_messages WHERE id=? AND room_id=? LIMIT 1").bind(messageId,roomId).first();
+    if(!row?.attachment_key)return json({error:"Private picture not found."},404,cors);
+    const object=await env.MARKETPLACE_BUCKET.get(row.attachment_key);
+    if(!object)return json({error:"Private picture is no longer available."},404,cors);
+    const bytes=new Uint8Array(await object.arrayBuffer());let binary="";
+    for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+    return json({data_url:"data:"+row.attachment_type+";base64,"+btoa(binary)},200,cors);
   }
   const match = /^\/api\/live\/([0-9a-f-]{36})(?:\/(join|leave|heartbeat|chat|like|gifts))?$/.exec(path);
   if (!match) return null;

@@ -3757,6 +3757,51 @@ async function artistLiveRoute(request, env, session, url) {
     ]);
     return json({ ok: true, ended_at: now }, 200, cors);
   }
+
+  const privateRoomMatch = /^\\/api\\/live\\/([0-9a-f-]{36})\\/private-room$/.exec(path);
+  if (privateRoomMatch && (request.method === "GET" || request.method === "POST")) {
+    const liveId = privateRoomMatch[1];
+    const liveRoom = await env.DB.prepare("SELECT id,artist_id,host_user_id,status FROM live_sessions WHERE id=? LIMIT 1").bind(liveId).first();
+    if (!liveRoom) return json({ error: "LIVE_ROOM_NOT_FOUND" }, 404, cors);
+    if (liveRoom.status !== "live") return json({ error: "This LIVE room has ended." }, 410, cors);
+    if (session.user_id === liveRoom.host_user_id && request.method === "GET") {
+      const rooms = await env.DB.prepare("SELECT r.id,r.audience_user_id,r.updated_at,COALESCE(NULLIF(p.display_name,''),'Audience member') AS audience_name,(SELECT m.message FROM live_private_messages m WHERE m.room_id=r.id ORDER BY m.created_at DESC LIMIT 1) AS last_message FROM live_private_message_rooms r LEFT JOIN profiles p ON p.id=r.audience_user_id WHERE r.live_session_id=? AND r.artist_user_id=? AND r.status='open' ORDER BY r.updated_at DESC LIMIT 100").bind(liveId,session.user_id).all();
+      return json({ rooms: rooms.results || [] }, 200, cors);
+    }
+    if (session.user_id !== liveRoom.host_user_id && request.method === "POST") {
+      const participant = await env.DB.prepare("SELECT id FROM live_participants WHERE live_session_id=? AND user_id=? AND role='viewer' AND left_at IS NULL LIMIT 1").bind(liveId,session.user_id).first();
+      if (!participant) return json({ error: "Join this LIVE before starting a private message." }, 403, cors);
+      let room = await env.DB.prepare("SELECT id,status FROM live_private_message_rooms WHERE live_session_id=? AND audience_user_id=? LIMIT 1").bind(liveId,session.user_id).first();
+      if (!room) {
+        const roomId=crypto.randomUUID();
+        await env.DB.prepare("INSERT OR IGNORE INTO live_private_message_rooms (id,live_session_id,artist_id,artist_user_id,audience_user_id,status,created_at,updated_at) VALUES (?,?,?,?,?,'open',?,?)").bind(roomId,liveId,liveRoom.artist_id,liveRoom.host_user_id,session.user_id,now,now).run();
+        room=await env.DB.prepare("SELECT id,status FROM live_private_message_rooms WHERE live_session_id=? AND audience_user_id=? LIMIT 1").bind(liveId,session.user_id).first();
+      }
+      if (!room || room.status!=="open") return json({ error: "This private conversation is unavailable." }, 409, cors);
+      return json({ room: { id: room.id, audience_user_id: session.user_id, artist_user_id: liveRoom.host_user_id } }, 200, cors);
+    }
+    return json({ error: "You are not allowed to open this private room." }, 403, cors);
+  }
+  const privateMessagesMatch = /^\\/api\\/private-message-rooms\\/([0-9a-f-]{36})\\/messages$/.exec(path);
+  if (privateMessagesMatch && (request.method === "GET" || request.method === "POST")) {
+    const roomId=privateMessagesMatch[1];
+    const room=await env.DB.prepare("SELECT id,artist_user_id,audience_user_id,status FROM live_private_message_rooms WHERE id=? LIMIT 1").bind(roomId).first();
+    if(!room)return json({error:"PRIVATE_ROOM_NOT_FOUND"},404,cors);
+    if(session.user_id!==room.artist_user_id&&session.user_id!==room.audience_user_id)return json({error:"You are not a member of this private conversation."},403,cors);
+    if(room.status!=="open")return json({error:"This private conversation is closed."},410,cors);
+    if(request.method==="GET"){
+      const rows=await env.DB.prepare("SELECT m.id,m.sender_user_id,m.message,m.created_at,COALESCE(NULLIF(a.artist_name,''),NULLIF(p.display_name,''),'Member') AS display_name FROM live_private_messages m LEFT JOIN artists a ON a.user_id=m.sender_user_id LEFT JOIN profiles p ON p.id=m.sender_user_id WHERE m.room_id=? ORDER BY m.created_at DESC LIMIT 100").bind(roomId).all();
+      return json({messages:(rows.results||[]).reverse()},200,cors);
+    }
+    const body=await readJson(request);
+    const message=typeof body?.message==="string"?body.message.trim().replace(/[\\u0000-\\u001f\\u007f]/g,"").slice(0,2000):"";
+    if(!message)return json({error:"Type a private message first."},400,cors);
+    const recent=await env.DB.prepare("SELECT id FROM live_private_messages WHERE sender_user_id=? AND created_at>=? ORDER BY created_at DESC LIMIT 1").bind(session.user_id,new Date(Date.now()-900).toISOString()).first();
+    if(recent)return json({error:"Please wait a moment before sending another message."},429,cors);
+    const id=crypto.randomUUID();
+    await env.DB.batch([env.DB.prepare("INSERT INTO live_private_messages (id,room_id,sender_user_id,message,created_at) VALUES (?,?,?,?,?)").bind(id,roomId,session.user_id,message,now),env.DB.prepare("UPDATE live_private_message_rooms SET updated_at=? WHERE id=?").bind(now,roomId)]);
+    return json({ok:true,message:{id,sender_user_id:session.user_id,message,created_at:now}},201,cors);
+  }
   const match = /^\/api\/live\/([0-9a-f-]{36})(?:\/(join|leave|heartbeat|chat|like|gifts))?$/.exec(path);
   if (!match) return null;
   const liveId = match[1], action = match[2] || "";
@@ -3913,7 +3958,7 @@ var worker_default = {
       return json({ error: "Authentication service is not configured" }, 503, cors);
     }
     try {
-      if (url.pathname === "/api/live/discover" || url.pathname === "/api/me/wallet" || url.pathname === "/api/admin/live/financials" || url.pathname.startsWith("/api/me/live/") || url.pathname.startsWith("/api/live/")) {
+      if (url.pathname === "/api/live/discover" || url.pathname === "/api/me/wallet" || url.pathname === "/api/admin/live/financials" || url.pathname.startsWith("/api/me/live/") || url.pathname.startsWith("/api/live/") || url.pathname.startsWith("/api/private-message-rooms/")) {
         if (url.pathname === "/api/live/discover" && request.method === "GET") {
           const result = await artistLiveRoute(request, env, null, url);
           if (result) return result;

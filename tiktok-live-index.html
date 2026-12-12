@@ -39,15 +39,43 @@
  .chat{max-height:76px;height:auto;min-height:0}
  .nav{position:absolute;left:0;right:0;bottom:0;width:100%;height:calc(62px + env(safe-area-inset-bottom));padding-bottom:calc(4px + env(safe-area-inset-bottom));z-index:8;background:#08090deF;backdrop-filter:blur(12px)}
 }
+
+/* V101 LIVE screen cleanup: remove redundant labels and polish the action rail */
+.tabs{display:none!important}
+#statePill{display:none!important}
+.statusbar{gap:8px}
+.statusbar .pill{backdrop-filter:blur(14px);background:#101116b8;border-color:#ffffff24}
+.statusbar .pill.live{background:linear-gradient(135deg,#ff315f,#e91e52);border-color:#ff6b88}
+.rail{gap:11px;right:12px;bottom:calc(168px + env(safe-area-inset-bottom));}
+.rail-item{min-width:50px;gap:0}
+.rail-item small:not(#likeCount){display:none!important}
+#hostShortName{display:none!important}
+.rail button{width:50px;height:50px;border:1px solid #ffffff45;background:linear-gradient(145deg,#292d39d9,#090a10e8);box-shadow:0 7px 22px #0008,inset 0 1px 0 #ffffff22;backdrop-filter:blur(14px);font-size:23px;transition:transform .16s ease,background .16s ease}
+.rail button:active{transform:scale(.92)}
+.rail button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.rail button.gift{width:56px;height:56px;border:1px solid #ffb2ce;background:linear-gradient(145deg,#ff668d,#e52b78 58%,#863ce0);box-shadow:0 8px 25px #ed347c66,inset 0 1px 0 #ffffff66}
+.rail button.gift svg{width:29px;height:29px}
+#likeCount{font-size:11px;font-weight:900;margin-top:4px;color:#fff}
+.rail .avatar{width:48px;height:48px;border:2px solid #fff;box-shadow:0 5px 18px #0008}
+.bottom .meta{display:none!important}
+.bottom{padding-top:18px}
+.comment input{background:#171820d9;border-color:#ffffff38;backdrop-filter:blur(12px)}
+.send{width:48px;height:48px;flex:0 0 48px;box-shadow:0 5px 18px #fe2c5555}
+@media(max-width:560px){
+ .rail{right:12px;bottom:calc(164px + env(safe-area-inset-bottom));gap:10px}
+ .bottom{padding-right:76px}
+ .statusbar{top:calc(env(safe-area-inset-top) + 58px)}
+}
+
 </style>
 </head>
 <body>
 <div id="app">
  <header class="top"><div class="brand">ARTIST <b>LEVEL UP</b> · LIVE</div><div class="actions"><button class="icon" id="discoverBtn" aria-label="Discover LIVE rooms">⌕</button><button class="icon" id="flipBtn" aria-label="Flip camera" hidden>⇄</button><button class="icon end" id="endBtn" aria-label="End LIVE" title="End LIVE" hidden>⏻</button></div></header>
  <div class="statusbar"><span class="pill live" id="livePill">● LIVE</span><span class="pill">◉ <span id="viewerCount">0 watching</span></span><span class="pill" id="statePill">READY</span></div>
- <div class="tabs"><span>FOR YOU</span><span>FOLLOWING</span><span class="active">LIVE</span></div>
+ 
  <main class="stage"><div id="videoStage"><div class="empty" id="emptyStage"><div class="camera">◉</div><h2>Artist Level Up LIVE</h2><p>Join a live performance or start your own broadcast. Your camera and microphone turn on only when you start.</p></div></div>
-  <aside class="rail"><div class="rail-item"><div class="avatar" id="hostAvatar">AL</div><small id="hostShortName">Artist</small></div><div class="rail-item"><button id="likeBtn" aria-label="Like">♡</button><small id="likeCount">0</small></div><div class="rail-item"><button id="focusCommentBtn" aria-label="Comments">▤</button><small>Chat</small></div><div class="rail-item"><button id="shareBtn" aria-label="Share LIVE">↗</button><small>Share</small></div><div class="rail-item"><button type="button" class="gift" id="giftBtn" aria-label="Open LIVE gifts" title="Open LIVE gifts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10h18v11H3zM2 6h20v4H2zM12 6v15M12 6H7.5a2.5 2.5 0 1 1 2.5-2.5C10 5 12 6 12 6Zm0 0h4.5A2.5 2.5 0 1 0 14 3.5C14 5 12 6 12 6Z"/></svg></button><small>Gift</small></div></aside>
+  <aside class="rail"><div class="rail-item"><div class="avatar" id="hostAvatar">AL</div><small id="hostShortName">Artist</small></div><div class="rail-item"><button id="likeBtn" aria-label="Like">♡</button><small id="likeCount">0</small></div><div class="rail-item"><button id="focusCommentBtn" aria-label="Open comments" title="Comments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-4.5a2.5 2.5 0 0 1-1-2z"/></svg></button><small>Chat</small></div><div class="rail-item"><button id="shareBtn" aria-label="Share LIVE" title="Share LIVE"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m0 0L7 8m5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></button><small>Share</small></div><div class="rail-item"><button type="button" class="gift" id="giftBtn" aria-label="Open LIVE gifts" title="Open LIVE gifts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10h18v11H3zM2 6h20v4H2zM12 6v15M12 6H7.5a2.5 2.5 0 1 1 2.5-2.5C10 5 12 6 12 6Zm0 0h4.5A2.5 2.5 0 1 0 14 3.5C14 5 12 6 12 6Z"/></svg></button><small>Gift</small></div></aside>
  </main>
  <section class="bottom"><div class="hostline"><span id="hostName">Artist Level Up</span><span class="verified">✓</span></div><div class="streamtitle" id="streamTitle">Live performances, music and conversations.</div><div class="meta" id="roomMeta">Discover artists who are live now.</div><div class="chat" id="chatList" aria-live="polite"></div><div class="comment"><input id="commentInput" maxlength="500" placeholder="Comment as a member…" autocomplete="off"><button class="send" id="sendBtn" aria-label="Send comment">➤</button></div></section>
  <nav class="nav"><button class="active" id="homeNav"><i>⌂</i>Home</button><button id="discoverNav"><i>⌕</i>Discover</button><button id="goLiveNav"><i class="plus">+</i>Go LIVE</button><button id="inboxNav"><i>✉</i>Inbox</button><button id="profileNav"><i>♙</i>Profile</button></nav>

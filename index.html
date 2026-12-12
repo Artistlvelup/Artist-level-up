@@ -7236,7 +7236,7 @@ async function createCloudflareArtist(details){
   throw createError;
  }
 }
-async function uploadMediaToCloudflare(file,purpose){
+async function uploadMediaToCloudflare(file,purpose,extra){
  var t=token();if(!t)throw new Error('Your Cloudflare session expired. Please sign in again.');
  if(purpose==='audio'){
   var subscription=await api('/api/me/artist-pro/status','GET',null,t);
@@ -7246,13 +7246,13 @@ async function uploadMediaToCloudflare(file,purpose){
  var safe=String(file.name||'upload.bin').replace(/[^a-zA-Z0-9._-]+/g,'_').slice(-120);
  var raw=String(file.type||'').toLowerCase(),ext=(safe.match(/\.([a-zA-Z0-9]+)$/)?.[1]||'').toLowerCase();
  var byExt={mp3:'audio/mpeg',wav:'audio/wav',m4a:'audio/mp4',aac:'audio/aac',ogg:'audio/ogg',oga:'audio/ogg',flac:'audio/flac',opus:'audio/opus',mp4:'video/mp4',mov:'video/quicktime',webm:(purpose==='video'||purpose==='community-video')?'video/webm':'image/webp',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp'};
- var fallback=(purpose==='video'||purpose==='community-video')?'video/mp4':(purpose==='thumbnail'||purpose==='picture'||purpose==='community-picture')?'image/jpeg':'audio/mpeg';
+ var fallback=(purpose==='video'||purpose==='community-video')?'video/mp4':(purpose==='thumbnail'||purpose==='picture'||purpose==='community-picture'||purpose==='private-message-picture')?'image/jpeg':'audio/mpeg';
  var contentType=raw&&raw!=='application/octet-stream'?raw:(byExt[ext]||fallback);
- if(purpose==='audio'||purpose==='beat'||purpose==='beat-master'||purpose==='thumbnail'||purpose==='picture'||purpose==='video'||purpose==='community-picture'||purpose==='community-video'||purpose==='advertising-video'||purpose==='advertising-thumbnail'){
-  var response=await fetch(API+'/api/me/media/upload?purpose='+encodeURIComponent(purpose)+'&filename='+encodeURIComponent(safe),{method:'POST',headers:{'Content-Type':contentType,Authorization:'Bearer '+t},body:file,cache:'no-store',credentials:'omit'});
+ if(purpose==='audio'||purpose==='beat'||purpose==='beat-master'||purpose==='thumbnail'||purpose==='picture'||purpose==='video'||purpose==='community-picture'||purpose==='community-video'||purpose==='advertising-video'||purpose==='advertising-thumbnail'||purpose==='private-message-picture'){
+  var uploadQuery='?purpose='+encodeURIComponent(purpose)+'&filename='+encodeURIComponent(safe);if(purpose==='private-message-picture'&&extra?.roomId)uploadQuery+='&room_id='+encodeURIComponent(extra.roomId);var response=await fetch(API+'/api/me/media/upload'+uploadQuery,{method:'POST',headers:{'Content-Type':contentType,Authorization:'Bearer '+t},body:file,cache:'no-store',credentials:'omit'});
   var result=await response.json().catch(function(){return {error:'Invalid Cloudflare upload response'}});
   if(!response.ok)throw new Error(result.error||('Cloudflare upload failed ('+response.status+')'));
-  if(!result.path||(purpose==='beat-master'?result.private!==true:!result.url))throw new Error('Cloudflare did not confirm the stored file.');
+  if(!result.path||((purpose==='beat-master'||purpose==='private-message-picture')?result.private!==true:!result.url))throw new Error('Cloudflare did not confirm the stored file.');
   return {remote:true,path:result.path,url:result.url||null,private:result.private===true,contentType:contentType};
  }
  var intent;

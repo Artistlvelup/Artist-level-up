@@ -3841,7 +3841,7 @@ async function artistLiveRoute(request, env, session, url) {
     if(!Number.isSafeInteger(totalCoins)||totalCoins<=0||totalCoins%5!==0)return json({error:"This gift cannot be split exactly under the approved revenue allocation."},409,cors);
     const subscription=await env.DB.prepare("SELECT plan,status,starts_at,expires_at FROM artist_pro_subscriptions WHERE user_id=? LIMIT 1").bind(live.host_user_id).first();
     const subscriptionActive=!!subscription&&subscription.status==="active"&&["Monthly","Yearly"].includes(subscription.plan)&&Date.parse(subscription.starts_at)<=Date.now()&&Date.parse(subscription.expires_at)>Date.now();
-    const campaign=await env.DB.prepare("SELECT c.id FROM ad_campaigns c WHERE c.user_id=? AND c.status IN ('active','completed','paused') AND EXISTS (SELECT 1 FROM ad_campaign_payments p WHERE p.campaign_id=c.id AND p.user_id=c.user_id AND p.status='paid') LIMIT 1").bind(live.host_user_id).first();
+    const campaign=await env.DB.prepare("SELECT c.id FROM ad_campaigns c WHERE c.user_id=? AND c.status IN ('approved','completed') AND EXISTS (SELECT 1 FROM ad_campaign_payments p WHERE p.campaign_id=c.id AND p.user_id=c.user_id AND p.status='paid') AND EXISTS (SELECT 1 FROM ad_campaign_events e WHERE e.campaign_id=c.id AND e.event_type='impression') LIMIT 1").bind(live.host_user_id).first();
     const artistEligible=subscriptionActive&&!!campaign;
     const artistShare=artistEligible?Math.floor(totalCoins*0.40):0;
     const reserveShare=Math.floor(totalCoins*0.20);

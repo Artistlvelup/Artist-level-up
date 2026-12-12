@@ -67,7 +67,8 @@ jobs:
             "platformShareBps!==6000",
             "allocation_percentages:{eligible_artist:40,operating_reserve:20,owner:40,ineligible_artist:0,ineligible_reserve:20,ineligible_owner:80}",
             "artistEligible=subscriptionActive&&!!campaign",
-            "status IN ('active','completed','paused')",
+            "ad_campaign_events e WHERE e.campaign_id=c.id",
+            "status IN ('approved','completed')",
             "platform:live-operating-reserve",
             "platform:live-owner-share",
             "bank_transfers_enabled:false"

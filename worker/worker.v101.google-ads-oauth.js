@@ -3758,7 +3758,7 @@ async function artistLiveRoute(request, env, session, url) {
     return json({ ok: true, ended_at: now }, 200, cors);
   }
 
-  const privateRoomMatch = /^\\/api\\/live\\/([0-9a-f-]{36})\\/private-room$/.exec(path);
+  const privateRoomMatch = /^\/api\/live\/([0-9a-f-]{36})\/private-room$/.exec(path);
   if (privateRoomMatch && (request.method === "GET" || request.method === "POST")) {
     const liveId = privateRoomMatch[1];
     const liveRoom = await env.DB.prepare("SELECT id,artist_id,host_user_id,status FROM live_sessions WHERE id=? LIMIT 1").bind(liveId).first();
@@ -3782,7 +3782,7 @@ async function artistLiveRoute(request, env, session, url) {
     }
     return json({ error: "You are not allowed to open this private room." }, 403, cors);
   }
-  const privateMessagesMatch = /^\\/api\\/private-message-rooms\\/([0-9a-f-]{36})\\/messages$/.exec(path);
+  const privateMessagesMatch = /^\/api\/private-message-rooms\/([0-9a-f-]{36})\/messages$/.exec(path);
   if (privateMessagesMatch && (request.method === "GET" || request.method === "POST")) {
     const roomId=privateMessagesMatch[1];
     const room=await env.DB.prepare("SELECT id,artist_user_id,audience_user_id,status FROM live_private_message_rooms WHERE id=? LIMIT 1").bind(roomId).first();
@@ -3794,7 +3794,7 @@ async function artistLiveRoute(request, env, session, url) {
       return json({messages:(rows.results||[]).reverse()},200,cors);
     }
     const body=await readJson(request);
-    const message=typeof body?.message==="string"?body.message.trim().replace(/[\\u0000-\\u001f\\u007f]/g,"").slice(0,2000):"";
+    const message=typeof body?.message==="string"?body.message.trim().replace(/[\u0000-\u001f\u007f]/g,"").slice(0,2000):"";
     if(!message)return json({error:"Type a private message first."},400,cors);
     const recent=await env.DB.prepare("SELECT id FROM live_private_messages WHERE sender_user_id=? AND created_at>=? ORDER BY created_at DESC LIMIT 1").bind(session.user_id,new Date(Date.now()-900).toISOString()).first();
     if(recent)return json({error:"Please wait a moment before sending another message."},429,cors);

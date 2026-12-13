@@ -906,7 +906,7 @@ async function monthlyTop20Route(request,env,userId,url){
  if(request.method!=="GET")return json({error:"Method not allowed"},405,cors);
  let candidates=[];
  if(competition.top20_frozen_at){
-  const rows=await env.DB.prepare("SELECT c.artist_id,c.artist_name_snapshot AS artist_name,c.avatar_url_snapshot AS avatar_url,c.qualified_streams,c.follower_count,c.qualification_score,c.qualification_rank,c.featured_song_title,COUNT(v.id) AS vote_count FROM monthly_artist_competition_candidates c LEFT JOIN monthly_artist_competition_votes v ON v.month_key=c.month_key AND v.artist_id=c.artist_id AND v.debit_applied=1 WHERE c.month_key=? GROUP BY c.artist_id ORDER BY vote_count DESC,c.qualification_rank ASC").bind(monthKey).all();
+  const rows=await env.DB.prepare("SELECT c.artist_id,c.artist_name_snapshot AS artist_name,c.avatar_url_snapshot AS avatar_url,c.qualified_streams,c.follower_count,c.qualification_score,c.qualification_rank,c.featured_song_title,COUNT(v.id) AS vote_count FROM monthly_artist_competition_candidates c LEFT JOIN monthly_artist_competition_votes v ON v.month_key=c.month_key AND v.artist_id=c.artist_id AND v.debit_applied=1 WHERE c.month_key=? GROUP BY c.artist_id ORDER BY c.qualification_rank ASC").bind(monthKey).all();
   candidates=rows.results||[];
  }else{
   const rows=await monthlyTop20Rankings(env,monthStart,qualificationEnd);

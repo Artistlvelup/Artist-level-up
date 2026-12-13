@@ -844,7 +844,15 @@ async function artistCommunityRoute(request,env,userId,url){
   await env.DB.prepare("DELETE FROM artist_community_members WHERE community_id=? AND user_id=?").bind(communityId,userId).run();
   return json({ok:true},200,cors);
  }
- const member=await env.DB.prepare("SELECT 1 AS ok FROM artist_community_members WHERE community_id=? AND user_id=?").bind(communityId,userId).first();
+  if(action==="vote"){
+  const pollId=cleanText(b.poll_id,64,true),index=Number(b.option_index);
+  if(!Number.isInteger(index)||index<0)return json({error:"Choose a valid poll option."},400,cors);
+  const poll=await env.DB.prepare("SELECT options_json FROM artist_community_polls WHERE id=? AND community_id=?").bind(pollId,communityId).first();
+  if(!poll||index>=JSON.parse(poll.options_json||"[]").length)return json({error:"Poll option not found."},404,cors);
+  try{await env.DB.prepare("INSERT INTO artist_community_votes(poll_id,user_id,option_index,created_at) VALUES(?,?,?,?)").bind(pollId,userId,index,now).run()}catch(e){return json({error:"You have already voted in this poll."},409,cors)}
+  return json({ok:true},200,cors);
+ }
+const member=await env.DB.prepare("SELECT 1 AS ok FROM artist_community_members WHERE community_id=? AND user_id=?").bind(communityId,userId).first();
  if(!member)return json({error:"Join this artist community first."},403,cors);
  if(action==="post"){
   const body=cleanText(b.body,1000,true);if(!body)return json({error:"Write a community message first."},400,cors);
@@ -857,14 +865,6 @@ async function artistCommunityRoute(request,env,userId,url){
   if(!question||options.length<2||options.length>5)return json({error:"Add a question and between 2 and 5 options."},400,cors);
   const id=crypto.randomUUID();await env.DB.prepare("INSERT INTO artist_community_polls(id,community_id,user_id,question,options_json,ends_at,created_at) VALUES(?,?,?,?,?,?,?)").bind(id,communityId,userId,question,JSON.stringify(options),null,now).run();
   return json({ok:true,id},201,cors);
- }
- if(action==="vote"){
-  const pollId=cleanText(b.poll_id,64,true),index=Number(b.option_index);
-  if(!Number.isInteger(index)||index<0)return json({error:"Choose a valid poll option."},400,cors);
-  const poll=await env.DB.prepare("SELECT options_json FROM artist_community_polls WHERE id=? AND community_id=?").bind(pollId,communityId).first();
-  if(!poll||index>=JSON.parse(poll.options_json||"[]").length)return json({error:"Poll option not found."},404,cors);
-  try{await env.DB.prepare("INSERT INTO artist_community_votes(poll_id,user_id,option_index,created_at) VALUES(?,?,?,?)").bind(pollId,userId,index,now).run()}catch(e){return json({error:"You have already voted in this poll."},409,cors)}
-  return json({ok:true},200,cors);
  }
  return json({error:"Unknown community action."},400,cors);
 }

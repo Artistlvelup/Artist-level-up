@@ -812,7 +812,7 @@ __name(memberStreamingRoyaltiesRoute, "memberStreamingRoyaltiesRoute");
 async function artistFollowRoute(request,env,userId){
  const cors=corsHeaders(request,env);
  if(request.method==="GET"){
-  const rows=await env.DB.prepare("SELECT a.id AS artist_id,a.artist_name,p.avatar_url,(SELECT COUNT(*) FROM artist_follows f WHERE f.artist_id=a.id) AS follower_count,EXISTS(SELECT 1 FROM artist_follows mine WHERE mine.artist_id=a.id AND mine.user_id=?) AS is_following FROM artists a LEFT JOIN profiles p ON p.id=a.user_id WHERE a.status='approved' AND a.suspended=0 ORDER BY follower_count DESC,a.artist_name COLLATE NOCASE LIMIT 200").bind(userId).all();
+  const rows=await env.DB.prepare("SELECT a.id AS artist_id,a.artist_name,p.avatar_url,(SELECT COUNT(*) FROM artist_follows f WHERE f.artist_id=a.id) AS follower_count,EXISTS(SELECT 1 FROM artist_follows mine WHERE mine.artist_id=a.id AND mine.user_id=?) AS is_following FROM artists a LEFT JOIN profiles p ON p.id=a.user_id WHERE a.status='approved' AND a.suspended=0 ORDER BY follower_count DESC,a.artist_name COLLATE NOCASE LIMIT 200").bind(userId||"").all();
   return json({artists:rows.results||[]},200,cors);
  }
  if(request.method!=="POST")return json({error:"Method not allowed"},405,cors);
@@ -4409,6 +4409,7 @@ var worker_default = {
           return result;
         return json({ error: "Method not allowed" }, 405, cors);
       }
+      if (url.pathname === "/api/public/artist-follows" && request.method === "GET") { const session=await validateSession(request,env); return await artistFollowRoute(request,env,session?.user_id||null); }
       if (url.pathname === "/api/artist-follows") { const session=await validateSession(request,env); if(!session)return json({error:"Invalid or expired session"},401,cors); return await artistFollowRoute(request,env,session.user_id); }
       if (url.pathname === "/api/monthly-top20") { const session=await validateSession(request,env); if(request.method==="POST"&&!session)return json({error:"Invalid or expired session"},401,cors); return await monthlyTop20Route(request,env,session?.user_id||null,url); }
       if (url.pathname === "/api/admin/monthly-top20/revenue") { const session=await validateSession(request,env); if(!session)return json({error:"Invalid or expired session"},401,cors); if(session.role!=="admin")return json({error:"Admin access required"},403,cors); return await monthlyTop20RevenueRoute(request,env,session,url); }

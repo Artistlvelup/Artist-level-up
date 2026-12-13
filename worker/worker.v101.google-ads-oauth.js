@@ -913,7 +913,12 @@ async function monthlyTop20Route(request,env,userId,url){
   candidates=rows.map((a,i)=>({...a,qualification_score:Number(a.qualified_streams||0)*Number(a.follower_count||0),qualification_rank:i+1,vote_count:0}));
  }
  const totals=await env.DB.prepare("SELECT COUNT(*) AS total_votes,COALESCE(SUM(coins_spent),0) AS total_coins_used FROM monthly_artist_competition_votes WHERE month_key=? AND debit_applied=1").bind(monthKey).first();
- return json({ok:true,month_key:monthKey,status:competition.status,qualification_start:monthStart,qualification_end:qualificationEnd,voting_start:competition.voting_start||null,voting_end:votingEnd,top20_frozen:!!competition.top20_frozen_at,candidates,total_votes:Number(totals?.total_votes||0),total_coins_used:Number(totals?.total_coins_used||0),winners:competition.status==="closed"?candidates.slice(0,5):[]},200,cors);
+ let winners=[];
+ if(competition.status==="closed"){
+  const result=await env.DB.prepare("SELECT c.artist_id,c.artist_name_snapshot AS artist_name,c.avatar_url_snapshot AS avatar_url,c.qualified_streams,c.follower_count,c.qualification_score,c.qualification_rank,c.featured_song_title,COUNT(v.id) AS vote_count FROM monthly_artist_competition_candidates c LEFT JOIN monthly_artist_competition_votes v ON v.month_key=c.month_key AND v.artist_id=c.artist_id AND v.debit_applied=1 WHERE c.month_key=? GROUP BY c.artist_id ORDER BY vote_count DESC,c.qualification_rank ASC LIMIT 5").bind(monthKey).all();
+  winners=result.results||[];
+ }
+ return json({ok:true,month_key:monthKey,status:competition.status,qualification_start:monthStart,qualification_end:qualificationEnd,voting_start:competition.voting_start||null,voting_end:votingEnd,top20_frozen:!!competition.top20_frozen_at,candidates,total_votes:Number(totals?.total_votes||0),total_coins_used:Number(totals?.total_coins_used||0),winners},200,cors);
 }
 async function monthlyTop20RevenueRoute(request,env,session,url){
  const cors=corsHeaders(request,env);

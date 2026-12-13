@@ -8835,3 +8835,65 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
   },true);
 })();
 </script>
+
+<script id="aluMonthlyTop20V101">
+(function(){
+ const status=document.getElementById('top20Status'),grid=document.getElementById('top20Grid'),winners=document.getElementById('top20Winners');
+ if(!status||!grid)return;
+ const escTop20=v=>String(v??'').replace(/[&<>'"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[m]));
+ const fmtTop20=v=>Number(v||0).toLocaleString('en-NG');
+ const apiBase=()=>String(window.ALU_CLOUDFLARE_API_BASE||window.location.origin).replace(/\/$/,'');
+ async function load(){
+  status.textContent='Loading the monthly leaderboard…';grid.replaceChildren();winners.replaceChildren();
+  try{
+   const response=await fetch(apiBase()+'/api/monthly-top20',{cache:'no-store'});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok||!data.ok)throw new Error(data.error||'Could not load the monthly leaderboard.');
+   status.textContent=data.status==='qualifying'?'Qualification is running from the 1st to the 20th. This list is provisional until the Top 20 is confirmed.':data.status==='voting'?'The qualified Top 20 are confirmed. Voting is open until '+new Date(data.voting_end).toLocaleDateString('en-NG')+'.':'This month’s voting has closed. The final five are shown below.';
+   const rows=data.candidates||[];
+   if(!rows.length){grid.innerHTML='<div class="top20-card">No artists have qualified yet. Artists need both qualified streams and real platform followers to appear here.</div>';return;}
+   grid.innerHTML=rows.map(a=>'<article class="top20-card"><div class="top20-video-frame">'+(a.avatar_url?'<img src="'+escTop20(a.avatar_url)+'" alt="'+escTop20(a.artist_name)+'">':'<div style="height:100%;display:grid;place-items:center;color:#ffd21c;font-size:48px;font-weight:900">'+escTop20(String(a.artist_name||'A').slice(0,1).toUpperCase())+'</div>')+'<span class="top20-rank">#'+String(a.qualification_rank).padStart(2,'0')+'</span><div class="top20-video-copy"><b>'+escTop20(a.artist_name)+'</b><small>MONTHLY TOP 20 ARTIST</small></div></div><div class="top20-stats"><span>🎧 '+fmtTop20(a.qualified_streams)+' streams</span><span>👥 '+fmtTop20(a.follower_count)+' followers</span></div><div class="top20-song">🎵 Most-streamed song: '+escTop20(a.featured_song_title||'Not available')+'</div><div class="top20-votes">🗳️ '+fmtTop20(a.vote_count)+' votes</div>'+(data.status==='voting'?'<button class="top20-vote-btn" type="button" data-top20-vote="'+escTop20(a.artist_id)+'">Vote · 25 coins</button>':'<button class="top20-vote-btn" type="button" disabled>Voting opens after the 20th</button>')+'</article>').join('');
+   if(data.status==='closed'&&data.winners?.length){winners.innerHTML='<h2>🏆 This Month’s Top 5 Winners</h2>'+data.winners.slice(0,5).map((a,i)=>'<p><b>#'+(i+1)+' '+escTop20(a.artist_name)+'</b> · '+fmtTop20(a.vote_count)+' votes</p>').join('')}
+   grid.querySelectorAll('[data-top20-vote]').forEach(btn=>btn.addEventListener('click',()=>castVote(btn.dataset.top20Vote,btn)));
+  }catch(e){status.textContent=e.message||'Could not load the monthly leaderboard.'}
+ }
+ async function castVote(artistId,btn){
+  const gate=window.ALU_MEMBER_GATE_V101;
+  if(!gate||typeof gate.request!=='function'){try{gate?.open?.('login')}catch(e){}status.textContent='Sign in to vote for a qualified artist.';return}
+  btn.disabled=true;btn.textContent='Submitting vote…';
+  try{
+   const month=new Date().toISOString().slice(0,7),requestKey=crypto.randomUUID();
+   const result=await gate.request('/api/monthly-top20','POST',{action:'vote',month_key:month,artist_id:artistId,request_key:requestKey});
+   status.textContent='Your 25-coin vote was recorded. Wallet balance: '+fmtTop20(result.balance_coins)+' coins.';
+   await load();
+  }catch(e){status.textContent=e?.message||'Vote could not be completed.';btn.disabled=false;btn.textContent='Vote · 25 coins'}
+ }
+ document.getElementById('top20RefreshBtn')?.addEventListener('click',load);
+ window.ALU_MONTHLY_TOP20={load};
+ document.addEventListener('click',e=>{const b=e.target.closest?.('[data-go="monthlyTop20Page"]');if(b)setTimeout(load,100)});
+ window.addEventListener('load',()=>setTimeout(load,700));
+})();
+</script>
+<script id="aluPlatformArtistFollowsV101">
+(function(){
+ async function refresh(){
+  try{
+   const base=String(window.ALU_CLOUDFLARE_API_BASE||window.location.origin).replace(/\/$/,'');
+   const response=await fetch(base+'/api/public/artist-follows',{cache:'no-store'});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok||!Array.isArray(data.artists))return;
+   window.ALU_PLATFORM_ARTIST_FOLLOW_ROWS=data.artists;
+   if(typeof state!=='undefined'&&state){
+    state.artistFollows=state.artistFollows||{};
+    state.artistFollowerCounts=state.artistFollowerCounts||{};
+    data.artists.forEach(a=>{const id=String(a.artist_id||'');if(!id)return;state.artistFollows[id]=!!a.is_following;state.artistFollowerCounts[id]=Number(a.follower_count||0)});
+    try{renderArtists()}catch(e){}
+   }
+  }catch(e){console.warn('Platform artist follow stats are not ready yet.',e)}
+ }
+ window.ALU_REFRESH_ARTIST_FOLLOWS=refresh;
+ window.addEventListener('load',()=>setTimeout(refresh,800));
+ window.addEventListener('alu:cloudflare-connection',()=>refresh());
+ try{if(window.ALU_MEMBER_RESTORE_PROMISE)Promise.resolve(window.ALU_MEMBER_RESTORE_PROMISE).then(refresh).catch(()=>{})}catch(e){}
+})();
+</script>

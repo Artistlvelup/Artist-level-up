@@ -808,6 +808,122 @@ async function memberStreamingRoyaltiesRoute(request, env, userId) {
   return json({ royalties: rows.results || [] }, 200, cors);
 }
 __name(memberStreamingRoyaltiesRoute, "memberStreamingRoyaltiesRoute");
+
+async function artistFollowRoute(request,env,userId){
+ const cors=corsHeaders(request,env);
+ if(request.method==="GET"){
+  const rows=await env.DB.prepare("SELECT a.id AS artist_id,a.artist_name,p.avatar_url,(SELECT COUNT(*) FROM artist_follows f WHERE f.artist_id=a.id) AS follower_count,EXISTS(SELECT 1 FROM artist_follows mine WHERE mine.artist_id=a.id AND mine.user_id=?) AS is_following FROM artists a LEFT JOIN profiles p ON p.id=a.user_id WHERE a.status='approved' AND a.suspended=0 ORDER BY follower_count DESC,a.artist_name COLLATE NOCASE LIMIT 200").bind(userId).all();
+  return json({artists:rows.results||[]},200,cors);
+ }
+ if(request.method!=="POST")return json({error:"Method not allowed"},405,cors);
+ const body=await readJson(request);
+ const artistId=cleanText(body?.artist_id,64,true);
+ const action=String(body?.action||"");
+ if(!/^[0-9a-f-]{36}$/i.test(artistId)||!["follow","unfollow"].includes(action))return json({error:"Choose a valid artist and follow action."},400,cors);
+ const artist=await env.DB.prepare("SELECT id,user_id FROM artists WHERE id=? AND status='approved' AND suspended=0 LIMIT 1").bind(artistId).first();
+ if(!artist)return json({error:"Artist not found or unavailable."},404,cors);
+ if(artist.user_id===userId)return json({error:"You cannot follow your own artist profile."},400,cors);
+ const now=new Date().toISOString();
+ if(action==="follow")await env.DB.prepare("INSERT OR IGNORE INTO artist_follows(artist_id,user_id,created_at) VALUES(?,?,?)").bind(artistId,userId,now).run();
+ else await env.DB.prepare("DELETE FROM artist_follows WHERE artist_id=? AND user_id=?").bind(artistId,userId).run();
+ const [count,mine]=await Promise.all([
+  env.DB.prepare("SELECT COUNT(*) AS follower_count FROM artist_follows WHERE artist_id=?").bind(artistId).first(),
+  env.DB.prepare("SELECT 1 AS following FROM artist_follows WHERE artist_id=? AND user_id=? LIMIT 1").bind(artistId,userId).first()
+ ]);
+ return json({ok:true,artist_id:artistId,follower_count:Number(count?.follower_count||0),is_following:!!mine},200,cors);
+}
+async function monthlyTop20Rankings(env,monthStart,qualificationEnd){
+ const rows=await env.DB.prepare(`SELECT ranked.* FROM (
+  SELECT a.id AS artist_id,a.artist_name,p.avatar_url,
+   (SELECT COUNT(*) FROM stream_listen_events e WHERE e.artist_id=a.id AND e.qualified_at IS NOT NULL AND e.qualified_at>=? AND e.qualified_at<=?) AS qualified_streams,
+   (SELECT COUNT(*) FROM artist_follows f WHERE f.artist_id=a.id) AS follower_count,
+   (SELECT s.title FROM songs s WHERE s.artist_id=a.id AND s.status IN ('approved','published') ORDER BY (SELECT COUNT(*) FROM stream_listen_events se WHERE se.song_id=s.id AND se.qualified_at IS NOT NULL AND se.qualified_at>=? AND se.qualified_at<=?) DESC,s.created_at ASC LIMIT 1) AS featured_song_title
+  FROM artists a LEFT JOIN profiles p ON p.id=a.user_id
+  WHERE a.status='approved' AND a.suspended=0
+ ) ranked
+ WHERE ranked.qualified_streams>0 AND ranked.follower_count>0
+ ORDER BY (ranked.qualified_streams*ranked.follower_count) DESC,ranked.qualified_streams DESC,ranked.follower_count DESC,ranked.artist_name COLLATE NOCASE ASC
+ LIMIT 20`).bind(monthStart,qualificationEnd,monthStart,qualificationEnd).all();
+ return rows.results||[];
+}
+async function finalizeMonthlyTop20(env,monthKey,monthStart,qualificationEnd,votingEnd,now){
+ const existing=await env.DB.prepare("SELECT top20_frozen_at,status FROM monthly_artist_competitions WHERE month_key=? LIMIT 1").bind(monthKey).first();
+ if(existing?.top20_frozen_at)return existing;
+ const ranked=await monthlyTop20Rankings(env,monthStart,qualificationEnd);
+ const statements=ranked.map((a,i)=>env.DB.prepare("INSERT OR IGNORE INTO monthly_artist_competition_candidates(month_key,artist_id,artist_name_snapshot,avatar_url_snapshot,qualified_streams,follower_count,qualification_score,qualification_rank,featured_song_title) VALUES(?,?,?,?,?,?,?,?,?)").bind(monthKey,a.artist_id,a.artist_name,a.avatar_url||null,Number(a.qualified_streams||0),Number(a.follower_count||0),Number(a.qualified_streams||0)*Number(a.follower_count||0),i+1,a.featured_song_title||null));
+ statements.push(env.DB.prepare("UPDATE monthly_artist_competitions SET status=?,voting_start=?,top20_frozen_at=?,closed_at=?,updated_at=? WHERE month_key=? AND top20_frozen_at IS NULL").bind(ranked.length?"voting":"closed",ranked.length?now:null,now,ranked.length?null:now,now,monthKey));
+ await env.DB.batch(statements);
+ return await env.DB.prepare("SELECT top20_frozen_at,status FROM monthly_artist_competitions WHERE month_key=? LIMIT 1").bind(monthKey).first();
+}
+async function monthlyTop20Route(request,env,userId,url){
+ const cors=corsHeaders(request,env);
+ const body=request.method==="POST"?await readJson(request):null;
+ const monthKey=String(body?.month_key||url.searchParams.get("month")||new Date().toISOString().slice(0,7));
+ if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(monthKey))return json({error:"Month must use YYYY-MM format."},400,cors);
+ const now=new Date(),nowIso=now.toISOString(),currentMonth=nowIso.slice(0,7);
+ if(monthKey>currentMonth)return json({error:"This competition month has not started yet."},400,cors);
+ const [yy,mm]=monthKey.split("-").map(Number);
+ const monthStart=new Date(Date.UTC(yy,mm-1,1)).toISOString();
+ const qualificationEnd=new Date(Date.UTC(yy,mm-1,20,23,59,59,999)).toISOString();
+ const votingEnd=new Date(Date.UTC(yy,mm,0,23,59,59,999)).toISOString();
+ let competition=await env.DB.prepare("SELECT * FROM monthly_artist_competitions WHERE month_key=? LIMIT 1").bind(monthKey).first();
+ if(!competition&&monthKey!==currentMonth)return json({error:"No saved competition exists for that month."},404,cors);
+ if(!competition){
+  await env.DB.prepare("INSERT OR IGNORE INTO monthly_artist_competitions(month_key,qualification_start,qualification_end,voting_end,status,created_at,updated_at) VALUES(?,?,?,?,'qualifying',?,?)").bind(monthKey,monthStart,qualificationEnd,votingEnd,nowIso,nowIso).run();
+  competition=await env.DB.prepare("SELECT * FROM monthly_artist_competitions WHERE month_key=? LIMIT 1").bind(monthKey).first();
+ }
+ if(!competition.top20_frozen_at&&nowIso>qualificationEnd){
+  await finalizeMonthlyTop20(env,monthKey,monthStart,qualificationEnd,votingEnd,nowIso);
+  competition=await env.DB.prepare("SELECT * FROM monthly_artist_competitions WHERE month_key=? LIMIT 1").bind(monthKey).first();
+ }
+ if(competition.top20_frozen_at&&competition.status==="voting"&&nowIso>votingEnd){
+  await env.DB.prepare("UPDATE monthly_artist_competitions SET status='closed',closed_at=?,updated_at=? WHERE month_key=? AND status='voting'").bind(nowIso,nowIso,monthKey).run();
+  competition=await env.DB.prepare("SELECT * FROM monthly_artist_competitions WHERE month_key=? LIMIT 1").bind(monthKey).first();
+ }
+ if(request.method==="POST"){
+  if(!userId)return json({error:"Sign in before voting."},401,cors);
+  const artistId=cleanText(body?.artist_id,64,true),requestKey=cleanText(body?.request_key,128,true);
+  if(body?.action!=="vote"||!/^[0-9a-f-]{36}$/i.test(artistId)||!requestKey||requestKey.length<16)return json({error:"A valid artist and vote request are required."},400,cors);
+  if(competition.status!=="voting"||!competition.top20_frozen_at||nowIso>votingEnd)return json({error:"Voting is not open for this competition."},403,cors);
+  const candidate=await env.DB.prepare("SELECT artist_id FROM monthly_artist_competition_candidates WHERE month_key=? AND artist_id=? LIMIT 1").bind(monthKey,artistId).first();
+  if(!candidate)return json({error:"This artist is not in the qualified Top 20."},400,cors);
+  const accountKey="user:"+userId,id=crypto.randomUUID(),ledgerId=crypto.randomUUID();
+  await env.DB.batch([
+   env.DB.prepare("INSERT OR IGNORE INTO live_gift_wallets(account_key,account_type,owner_user_id,balance_coins,created_at,updated_at) VALUES(?,'user',?,0,?,?)").bind(accountKey,userId,nowIso,nowIso),
+   env.DB.prepare("INSERT OR IGNORE INTO monthly_artist_competition_votes(id,month_key,artist_id,voter_user_id,request_key,coins_spent,debit_applied,created_at) SELECT ?,?,?,?,?,25,0,? WHERE EXISTS(SELECT 1 FROM monthly_artist_competitions WHERE month_key=? AND status='voting' AND top20_frozen_at IS NOT NULL) AND EXISTS(SELECT 1 FROM monthly_artist_competition_candidates WHERE month_key=? AND artist_id=?) AND EXISTS(SELECT 1 FROM live_gift_wallets WHERE account_key=? AND balance_coins>=25)").bind(id,monthKey,artistId,userId,requestKey,nowIso,monthKey,monthKey,artistId,accountKey),
+   env.DB.prepare("UPDATE live_gift_wallets SET balance_coins=balance_coins-25,updated_at=? WHERE account_key=? AND balance_coins>=25 AND EXISTS(SELECT 1 FROM monthly_artist_competition_votes WHERE request_key=? AND voter_user_id=? AND debit_applied=0)").bind(nowIso,accountKey,requestKey,userId),
+   env.DB.prepare("UPDATE monthly_artist_competition_votes SET debit_applied=1 WHERE request_key=? AND voter_user_id=? AND debit_applied=0").bind(requestKey,userId),
+   env.DB.prepare("INSERT OR IGNORE INTO monthly_competition_coin_ledger(id,vote_id,month_key,voter_user_id,artist_id,coins_spent,created_at) SELECT ?,id,month_key,voter_user_id,artist_id,coins_spent,created_at FROM monthly_artist_competition_votes WHERE request_key=? AND voter_user_id=? AND debit_applied=1").bind(ledgerId,requestKey,userId)
+  ]);
+  const [vote,wallet]=await Promise.all([
+   env.DB.prepare("SELECT id,artist_id,coins_spent,debit_applied,created_at FROM monthly_artist_competition_votes WHERE request_key=? AND voter_user_id=? LIMIT 1").bind(requestKey,userId).first(),
+   env.DB.prepare("SELECT balance_coins FROM live_gift_wallets WHERE account_key=? LIMIT 1").bind(accountKey).first()
+  ]);
+  if(!vote)return json({error:Number(wallet?.balance_coins||0)<25?"You need at least 25 coins to vote.":"The vote could not be recorded. Please try again."},402,cors);
+  if(!vote.debit_applied)return json({error:"The coin debit could not be confirmed. Please contact support before retrying."},409,cors);
+  return json({ok:true,duplicate:vote.created_at!==nowIso,vote:{id:vote.id,artist_id:vote.artist_id,coins_spent:25},balance_coins:Number(wallet?.balance_coins||0)},200,cors);
+ }
+ if(request.method!=="GET")return json({error:"Method not allowed"},405,cors);
+ let candidates=[];
+ if(competition.top20_frozen_at){
+  const rows=await env.DB.prepare("SELECT c.artist_id,c.artist_name_snapshot AS artist_name,c.avatar_url_snapshot AS avatar_url,c.qualified_streams,c.follower_count,c.qualification_score,c.qualification_rank,c.featured_song_title,COUNT(v.id) AS vote_count FROM monthly_artist_competition_candidates c LEFT JOIN monthly_artist_competition_votes v ON v.month_key=c.month_key AND v.artist_id=c.artist_id AND v.debit_applied=1 WHERE c.month_key=? GROUP BY c.artist_id ORDER BY vote_count DESC,c.qualification_rank ASC").bind(monthKey).all();
+  candidates=rows.results||[];
+ }else{
+  const rows=await monthlyTop20Rankings(env,monthStart,qualificationEnd);
+  candidates=rows.map((a,i)=>({...a,qualification_score:Number(a.qualified_streams||0)*Number(a.follower_count||0),qualification_rank:i+1,vote_count:0}));
+ }
+ const totals=await env.DB.prepare("SELECT COUNT(*) AS total_votes,COALESCE(SUM(coins_spent),0) AS total_coins_used FROM monthly_artist_competition_votes WHERE month_key=? AND debit_applied=1").bind(monthKey).first();
+ return json({ok:true,month_key:monthKey,status:competition.status,qualification_start:monthStart,qualification_end:qualificationEnd,voting_start:competition.voting_start||null,voting_end:votingEnd,top20_frozen:!!competition.top20_frozen_at,candidates,total_votes:Number(totals?.total_votes||0),total_coins_used:Number(totals?.total_coins_used||0),winners:competition.status==="closed"?candidates.slice(0,5):[]},200,cors);
+}
+async function monthlyTop20RevenueRoute(request,env,session,url){
+ const cors=corsHeaders(request,env);
+ const monthKey=String(url.searchParams.get("month")||new Date().toISOString().slice(0,7));
+ if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(monthKey))return json({error:"Month must use YYYY-MM format."},400,cors);
+ const totals=await env.DB.prepare("SELECT COUNT(*) AS total_votes,COALESCE(SUM(coins_spent),0) AS total_coins_used FROM monthly_competition_coin_ledger WHERE month_key=?").bind(monthKey).first();
+ const coins=Number(totals?.total_coins_used||0),coinValue=Number(env.MONTHLY_VOTE_COIN_VALUE_NGN||0);
+ return json({ok:true,month_key:monthKey,total_votes:Number(totals?.total_votes||0),total_coins_used:coins,coin_value_ngn:coinValue>0?coinValue:null,revenue_ngn:coinValue>0?coins*coinValue:null,conversion_required:!(coinValue>0)},200,cors);
+}
+
 async function artistCommunityRoute(request,env,userId,url){
  const cors=corsHeaders(request,env);
  const now=new Date().toISOString();
@@ -4293,6 +4409,9 @@ var worker_default = {
           return result;
         return json({ error: "Method not allowed" }, 405, cors);
       }
+      if (url.pathname === "/api/artist-follows") { const session=await validateSession(request,env); if(!session)return json({error:"Invalid or expired session"},401,cors); return await artistFollowRoute(request,env,session.user_id); }
+      if (url.pathname === "/api/monthly-top20") { const session=await validateSession(request,env); if(request.method==="POST"&&!session)return json({error:"Invalid or expired session"},401,cors); return await monthlyTop20Route(request,env,session?.user_id||null,url); }
+      if (url.pathname === "/api/admin/monthly-top20/revenue") { const session=await validateSession(request,env); if(!session)return json({error:"Invalid or expired session"},401,cors); if(session.role!=="admin")return json({error:"Admin access required"},403,cors); return await monthlyTop20RevenueRoute(request,env,session,url); }
       if (url.pathname === "/api/artist-communities") { const session=await validateSession(request,env); if(!session)return json({error:"Invalid or expired session"},401,cors); return await artistCommunityRoute(request,env,session.user_id,url); }
       if (url.pathname === "/api/community/posts") { const session=await validateSession(request,env); if(!session)return json({error:"Invalid or expired session"},401,cors); return await communityPostsRoute(request,env,session.user_id); }
       if (url.pathname === "/api/me/media/upload") {

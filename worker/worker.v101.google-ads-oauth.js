@@ -4077,6 +4077,25 @@ async function artistLiveRoute(request, env, session, url) {
 }
 
 var worker_default = {
+  async scheduled(controller, env) {
+    const now = new Date(controller?.scheduledTime || Date.now());
+    const nowIso = now.toISOString();
+    const pad = n => String(n).padStart(2,"0");
+    if (now.getUTCDate() === 21) {
+      const monthKey = now.getUTCFullYear()+"-"+pad(now.getUTCMonth()+1);
+      const y=now.getUTCFullYear(),m=now.getUTCMonth();
+      const monthStart=new Date(Date.UTC(y,m,1)).toISOString();
+      const qualificationEnd=new Date(Date.UTC(y,m,20,23,59,59,999)).toISOString();
+      const votingEnd=new Date(Date.UTC(y,m+1,0,23,59,59,999)).toISOString();
+      await env.DB.prepare("INSERT OR IGNORE INTO monthly_artist_competitions(month_key,qualification_start,qualification_end,voting_end,status,created_at,updated_at) VALUES(?,?,?,?,'qualifying',?,?)").bind(monthKey,monthStart,qualificationEnd,votingEnd,nowIso,nowIso).run();
+      await finalizeMonthlyTop20(env,monthKey,monthStart,qualificationEnd,votingEnd,nowIso);
+    }
+    if (now.getUTCDate() === 1) {
+      const previous = new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),0));
+      const previousKey=previous.getUTCFullYear()+"-"+pad(previous.getUTCMonth()+1);
+      await env.DB.prepare("UPDATE monthly_artist_competitions SET status='closed',closed_at=?,updated_at=? WHERE month_key=? AND status='voting'").bind(nowIso,nowIso,previousKey).run();
+    }
+  },
   async fetch(request, env) {
     const cors = corsHeaders(request, env);
     const origin = request.headers.get("Origin");

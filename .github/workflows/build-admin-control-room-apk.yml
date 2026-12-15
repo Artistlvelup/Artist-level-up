@@ -62,14 +62,21 @@ jobs:
           ls -lh android/Artist-Level-Up-Admin-Control-Room.apk
           sha256sum android/Artist-Level-Up-Admin-Control-Room.apk
 
+      - name: Upload Admin APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Artist-Level-Up-Admin-Control-Room-APK
+          path: admin-android-wrapper/android/Artist-Level-Up-Admin-Control-Room.apk
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Publish separate Admin APK release asset
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: v101-admin-control-room-${{ github.run_number }}
         run: |
-          gh release view v101-admin-control-room-android-latest >/dev/null 2>&1 || gh release create v101-admin-control-room-android-latest --title "Artist Level Up Admin Control Room Android" --notes "Standalone Admin Control Room APK for Artist Level Up V101. Requires an authorized owner-admin account."
-          gh release upload v101-admin-control-room-android-latest android/Artist-Level-Up-Admin-Control-Room.apk --clobber
+          gh release create "$RELEASE_TAG" android/Artist-Level-Up-Admin-Control-Room.apk --title "Artist Level Up Admin Control Room Android" --notes "Standalone Admin Control Room APK for Artist Level Up V101. Requires an authorized owner-admin account."
 
-      - name: Upload Admin APK build artifact
         uses: actions/upload-artifact@v4
         with:
           name: Artist-Level-Up-Admin-Control-Room-APK

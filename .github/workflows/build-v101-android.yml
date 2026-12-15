@@ -33,7 +33,7 @@ jobs:
         run: node scripts/validate-v101.mjs
 
       - name: Validate live V101 Worker JavaScript syntax
-        run: node --input-type=module --check < ../worker/worker.v101.snapshot.js
+        run: node --input-type=module --check < ../worker/worker.v101.google-ads-oauth.js
 
       - name: Set up Node.js
         uses: actions/setup-node@v4

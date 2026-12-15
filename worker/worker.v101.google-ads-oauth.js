@@ -859,7 +859,7 @@ async function monthlyTop20Route(request,env,userId,url){
  const cors=corsHeaders(request,env);
  const body=request.method==="POST"?await readJson(request):null;
  const monthKey=String(body?.month_key||url.searchParams.get("month")||new Date().toISOString().slice(0,7));
- if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(monthKey))return json({error:"Month must use YYYY-MM format."},400,cors);
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey))return json({error:"Month must use YYYY-MM format."},400,cors);
  const now=new Date(),nowIso=now.toISOString(),currentMonth=nowIso.slice(0,7);
  if(monthKey>currentMonth)return json({error:"This competition month has not started yet."},400,cors);
  const [yy,mm]=monthKey.split("-").map(Number);
@@ -923,8 +923,8 @@ async function monthlyTop20Route(request,env,userId,url){
 async function monthlyTop20RevenueRoute(request,env,session,url){
  const cors=corsHeaders(request,env);
  const monthKey=String(url.searchParams.get("month")||new Date().toISOString().slice(0,7));
- if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(monthKey))return json({error:"Month must use YYYY-MM format."},400,cors);
- const totals=await env.DB.prepare("SELECT COUNT(*) AS total_votes,COALESCE(SUM(coins_spent),0) AS total_coins_used FROM monthly_competition_coin_ledger WHERE month_key=?").bind(monthKey).first();
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey))return json({error:"Month must use YYYY-MM format."},400,cors);
+ const totals=await env.DB.prepare("SELECT COUNT(*) AS total_votes,COALESCE(SUM(coins_spent),0) AS total_coins_used FROM monthly_artist_competition_votes WHERE month_key=? AND debit_applied=1").bind(monthKey).first();
  const votes=Number(totals?.total_votes||0),coins=Number(totals?.total_coins_used||0);
  return json({ok:true,month_key:monthKey,total_votes:votes,coins_per_vote:25,total_coins_used:coins},200,cors);
 }

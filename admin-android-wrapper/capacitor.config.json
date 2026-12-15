@@ -1,0 +1,18 @@
+{
+  "appId": "com.artistlevelup.admin",
+  "appName": "Artist Level Up Admin",
+  "webDir": "www",
+  "android": {
+    "adjustMarginsForEdgeToEdge": "auto"
+  },
+  "server": {
+    "url": "https://artist-level-up-owner-admin-preview.onrender.com",
+    "cleartext": false,
+    "allowNavigation": [
+      "artist-level-up-owner-admin-preview.onrender.com",
+      "artistlevelup.com.ng",
+      "www.artistlevelup.com.ng",
+      "*.artistlevelup.com.ng"
+    ]
+  }
+}

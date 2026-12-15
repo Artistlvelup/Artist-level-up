@@ -1,0 +1,22 @@
+{
+  "name": "artist-level-up-admin-android",
+  "version": "101.0.1",
+  "private": true,
+  "description": "Standalone Android wrapper for the V101 Owner Admin Control Room",
+  "scripts": {
+    "android:add": "cap add android",
+    "android:sync": "cap sync android",
+    "android:icons": "node scripts/generate-admin-icons.mjs",
+    "validate": "node scripts/validate-admin.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "7.4.3",
+    "@capacitor/core": "7.4.3",
+    "@capacitor/app": "7.0.1",
+    "@capacitor/browser": "7.0.1",
+    "sharp": "0.34.5"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "7.4.3"
+  }
+}

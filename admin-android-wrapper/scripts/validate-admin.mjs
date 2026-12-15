@@ -3,11 +3,11 @@ import vm from 'node:vm';
 
 const html = readFileSync(new URL('../../admin-control/index.html', import.meta.url), 'utf8');
 const config = JSON.parse(readFileSync(new URL('../capacitor.config.json', import.meta.url), 'utf8'));
-const scriptTags = [...html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)];
+const scriptTags = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
 const failures = [];
 for (let i = 0; i < scriptTags.length; i++) {
   const [, attributes, source] = scriptTags[i];
-  if (/application\\/ld\\+json/i.test(attributes)) continue;
+  if (/application\/ld\+json/i.test(attributes)) continue;
   try { new vm.Script(source, { filename: 'admin-control/index.html:inline-script-' + (i + 1) }); }
   catch (error) { failures.push(error.stack || String(error)); }
 }

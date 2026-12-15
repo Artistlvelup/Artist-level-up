@@ -1,0 +1,78 @@
+name: Build Artist Level Up Admin Control Room APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "admin-android-wrapper/**"
+      - "admin-control/index.html"
+      - ".github/workflows/build-admin-control-room-apk.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-admin-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin-android-wrapper
+    steps:
+      - name: Checkout V101 source
+        uses: actions/checkout@v4
+
+      - name: Validate Admin Control Room scripts and owner gate
+        run: node scripts/validate-admin.mjs
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Capacitor
+        run: npm install
+
+      - name: Generate standalone Admin Android project
+        run: npx cap add android
+
+      - name: Generate dedicated Admin launcher icon
+        run: npm run android:icons
+
+      - name: Sync Admin Control Room Android app
+        run: npx cap sync android
+
+      - name: Build Admin Control Room APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon clean assembleDebug
+
+      - name: Verify Admin APK
+        run: |
+          test -s android/app/build/outputs/apk/debug/app-debug.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk android/Artist-Level-Up-Admin-Control-Room.apk
+          ls -lh android/Artist-Level-Up-Admin-Control-Room.apk
+          sha256sum android/Artist-Level-Up-Admin-Control-Room.apk
+
+      - name: Publish separate Admin APK release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v101-admin-control-room-android-latest >/dev/null 2>&1 || gh release create v101-admin-control-room-android-latest --title "Artist Level Up Admin Control Room Android" --notes "Standalone Admin Control Room APK for Artist Level Up V101. Requires an authorized owner-admin account."
+          gh release upload v101-admin-control-room-android-latest android/Artist-Level-Up-Admin-Control-Room.apk --clobber
+
+      - name: Upload Admin APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Artist-Level-Up-Admin-Control-Room-APK
+          path: admin-android-wrapper/android/Artist-Level-Up-Admin-Control-Room.apk
+          if-no-files-found: error
+          retention-days: 30

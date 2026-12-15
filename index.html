@@ -2222,6 +2222,8 @@ const KEY='alu_full_v1';
 const seedSongs=[];
 let state=JSON.parse(localStorage.getItem(KEY)||'null')||{profile:{name:'',email:'',country:'Nigeria',pin:'',saved:false,avatar:''},songs:seedSongs,campaigns:[],transactions:[],recent:[],playlists:['My Vibes'],followers:0,balance:0,pro:{active:false,plan:'',price:0,activatedAt:''},notifications:[],notificationSettings:{enabled:true,push:false}};
 window.state=state; // Expose the existing V101 state to the Cloudflare member restore bridge.
+// V101: follower totals are authoritative server data, never locally simulated values.
+state.followers=0;
 /* V101 recovery safeguard: never clear a member's saved music, videos, profile, or account data on page load. */
 /* V101 recovery safeguard: never clear a member's saved music, videos, profile, or account data on page load. */state.pro=state.pro||{active:false,plan:'',price:0,activatedAt:'',expiresAt:'',status:'Inactive'};
 if(typeof state.pro.expiresAt==='undefined')state.pro.expiresAt='';
@@ -2462,7 +2464,7 @@ else if(a==='deleteAccount'||a==='proceedDelete'||a==='forgotDeletePin'||a==='co
  document.getElementById('modalBody').innerHTML='<span class="pill">ACCOUNT PROTECTION</span><h2>Account deletion is not available here yet</h2><p class="muted">This website does not yet have a secure server-side account deletion process. We have disabled the old local-data wipe so it cannot accidentally clear your phone data while leaving your Cloudflare account untouched.</p><p class="muted">Your account and artist records have not been deleted.</p><button class="btn primary full" data-action="closeModal">Close</button>';
  document.getElementById('modal').classList.add('show');
 }
-else if(a==='follow'){state.followers++;save();toast('Artist followed ❤️')}
+else if(a==='follow'){toast('Follower counts update only when another signed-in user follows your artist profile.')}
 else if(a==='reset'){if(confirm('Reset all local test data?')){localStorage.removeItem(KEY);location.reload()}}
 else if(a==='language'||a==='currency'){toast('Setting saved ✓')}else if(a==='notifications'){state.notificationSettings.enabled=!state.notificationSettings.enabled;save();toast(state.notificationSettings.enabled?'Notifications turned on 🔔':'Notifications turned off 🔕');updateNotificationUI();}}
 function fmt(n){return n>=1000000?(n/1000000).toFixed(1)+'M':n>=1000?(n/1000).toFixed(1)+'K':String(n)}function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]))}
@@ -8903,7 +8905,12 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
     state.artistFollows=state.artistFollows||{};
     state.artistFollowerCounts=state.artistFollowerCounts||{};
     data.artists.forEach(a=>{const id=String(a.artist_id||'');if(!id)return;state.artistFollows[id]=!!a.is_following;state.artistFollowerCounts[id]=Number(a.follower_count||0)});
-    try{renderArtists()}catch(e){}
+    const ownName=String(state.profile?.name||'').trim().toLowerCase();
+    const ownArtist=data.artists.find(a=>String(a.artist_name||'').trim().toLowerCase()===ownName);
+    state.followers=ownArtist?Number(ownArtist.follower_count||0):0;
+    const profileCount=document.getElementById('profileFollowers');
+    if(profileCount)profileCount.textContent=fmt(state.followers);
+    try{renderAll();renderArtists()}catch(e){}
    }
   }catch(e){console.warn('Platform artist follow stats are not ready yet.',e)}
  }

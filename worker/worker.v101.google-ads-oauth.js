@@ -925,8 +925,8 @@ async function monthlyTop20RevenueRoute(request,env,session,url){
  const monthKey=String(url.searchParams.get("month")||new Date().toISOString().slice(0,7));
  if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(monthKey))return json({error:"Month must use YYYY-MM format."},400,cors);
  const totals=await env.DB.prepare("SELECT COUNT(*) AS total_votes,COALESCE(SUM(coins_spent),0) AS total_coins_used FROM monthly_competition_coin_ledger WHERE month_key=?").bind(monthKey).first();
- const votes=Number(totals?.total_votes||0),coins=Number(totals?.total_coins_used||0),votePriceNgn=25;
- return json({ok:true,month_key:monthKey,total_votes:votes,total_coins_used:coins,vote_price_ngn:votePriceNgn,revenue_ngn:votes*votePriceNgn},200,cors);
+ const votes=Number(totals?.total_votes||0),coins=Number(totals?.total_coins_used||0);
+ return json({ok:true,month_key:monthKey,total_votes:votes,coins_per_vote:25,total_coins_used:coins},200,cors);
 }
 
 async function artistCommunityRoute(request,env,userId,url){

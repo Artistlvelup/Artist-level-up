@@ -1,508 +1,186 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Artist Level Up — Owner Admin</title>
-<meta name="robots" content="noindex,nofollow">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Artist Level Up — V101 Owner Control Room</title>
 <style>
-:root{color-scheme:dark;--bg:#08090d;--panel:#151720;--panel2:#1d202b;--line:#2c3040;--text:#f7f8fc;--muted:#9da4b7;--gold:#ffd21c;--green:#44d69a;--red:#ff6878;--blue:#7cb8ff}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#171a27 0,#08090d 48%);color:var(--text);font:15px Inter,system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
-button,input{font:inherit}button{cursor:pointer;border:0;border-radius:12px;padding:12px 15px;font-weight:800;background:var(--panel2);color:var(--text)}button:disabled{opacity:.45;cursor:not-allowed}.primary{background:var(--gold);color:#111}.quiet{border:1px solid var(--line)}.danger{background:#411d28;color:#ffd7dd}.shell{max-width:1200px;margin:auto;padding:22px}.brand{display:flex;align-items:center;gap:12px}.logo{display:grid;place-items:center;width:46px;height:46px;background:var(--gold);color:#111;border-radius:14px;font-size:23px;font-weight:1000}.brand h1{font-size:18px;margin:0}.brand p{margin:4px 0 0;color:var(--muted);font-size:12px}.top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:20px}.status{font-size:12px;color:var(--muted)}.status b{color:var(--green)}.login{max-width:460px;margin:10vh auto;background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:26px;box-shadow:0 22px 80px #0008}.login h2{font-size:25px;margin:18px 0 8px}.muted{color:var(--muted);line-height:1.55}.login label{display:block;font-size:12px;margin:18px 0 7px;color:var(--muted)}input{width:100%;background:#0b0c12;border:1px solid var(--line);border-radius:12px;padding:14px;color:white;outline:none}input:focus{border-color:var(--gold)}.password-field{display:flex;align-items:stretch;gap:8px}.password-field input{flex:1;min-width:0}.password-toggle{min-width:76px;padding:10px;border:1px solid var(--line);background:#252938;color:var(--text);border-radius:12px;font-weight:800}.full{width:100%;margin-top:12px}.notice{padding:12px 14px;border-radius:12px;background:#202332;color:#cdd5e7;font-size:12px;line-height:1.5;margin-top:16px}.hidden{display:none!important}.welcome{padding:24px 0}.welcome h2{font-size:30px;margin:10px 0}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}.stat,.panel{background:linear-gradient(145deg,#181b26,#11131a);border:1px solid var(--line);border-radius:18px;padding:17px;min-width:0}.stat span{font-size:12px;color:var(--muted)}.stat strong{display:block;font-size:28px;margin:8px 0 2px;overflow-wrap:anywhere}.stat small{color:var(--muted)}.tabs{display:flex;gap:8px;overflow-x:auto;padding:5px 0 15px}.tabs button{white-space:nowrap;border:1px solid var(--line)}.tabs button.active{background:var(--gold);color:#111;border-color:var(--gold)}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.panel h3{margin:0;font-size:17px}.table-wrap{overflow:auto;margin-top:14px}table{border-collapse:collapse;width:100%;min-width:620px;font-size:13px}th,td{text-align:left;padding:12px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:700}td{overflow-wrap:anywhere}.empty{padding:28px;text-align:center;color:var(--muted)}.foot{padding:22px 0;color:var(--muted);font-size:11px;text-align:center}.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#f4f4f4;color:#111;padding:12px 18px;border-radius:999px;font-weight:800;box-shadow:0 8px 30px #0008;max-width:90%;z-index:10}.pill{display:inline-block;padding:5px 9px;border-radius:99px;background:#26362f;color:#9af0c5;font-size:11px;font-weight:800}.actions{display:flex;gap:8px;flex-wrap:wrap}@media(max-width:760px){.shell{padding:15px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stat strong{font-size:24px}.welcome h2{font-size:25px}.login{margin:5vh 15px;padding:21px}}@media(max-width:380px){.grid{gap:8px}.stat{padding:12px}.stat strong{font-size:21px}}
-@media(max-width:760px){.tabs{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible!important;position:sticky;top:0;z-index:5;background:#0a0b11;padding:8px 0}.tabs button{white-space:normal;min-width:0;padding:10px 4px;font-size:12px}.table-wrap{overflow:visible!important}table,tbody,tr,td{display:block;width:100%}table{min-width:0!important;table-layout:fixed}thead{display:none}tbody{display:grid;gap:9px}tr{border:1px solid var(--line);border-radius:13px;padding:7px 10px;background:#0e1018}td{display:grid;grid-template-columns:minmax(86px,35%) minmax(0,1fr);gap:8px;padding:8px 2px;font-size:12px;overflow-wrap:anywhere;word-break:break-word}td:before{content:attr(data-label);color:var(--muted);font-size:11px;font-weight:700}td:last-child{border-bottom:0}.top .actions{display:flex;flex-wrap:wrap}.top .actions button{padding:9px;font-size:12px}}@media(max-width:1050px){.tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:380px){.shell{padding:9px}.panel{padding:10px}.tabs button{font-size:11px}}\n
+:root{color-scheme:dark;--bg:#081426;--panel:#10233d;--line:#244466;--ink:#eef6ff;--muted:#9bb2ca;--gold:#ffd36a;--blue:#42a5f5;--red:#ff7676}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(135deg,#071426,#102e50);color:var(--ink);font:15px/1.5 system-ui,Arial,sans-serif}main{max-width:1180px;margin:auto;padding:24px 16px 60px}header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:24px}h1{font-size:clamp(24px,4vw,36px);margin:0;color:var(--gold)}h2{margin:0 0 12px}p{color:var(--muted)}.panel,.stat{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin:14px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.stat strong{display:block;font-size:28px;color:var(--gold)}button,input,select{font:inherit;border-radius:10px;padding:11px 13px}input,select{background:#07182c;color:var(--ink);border:1px solid var(--line);width:100%;margin:5px 0 12px}button{border:0;background:var(--gold);color:#18263a;font-weight:700;cursor:pointer;margin:3px}button.secondary{background:#244466;color:white}button.danger{background:#8f313d;color:white}button:disabled{opacity:.5;cursor:wait}.tabs{display:flex;flex-wrap:wrap;gap:5px}.tabs button{background:#193a5c;color:#eaf4ff}.tabs button.active{background:var(--gold);color:#17263a}.hidden{display:none!important}.muted{color:var(--muted)}.status{padding:4px 9px;border-radius:99px;background:#1b466b;font-size:12px}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:left;padding:11px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--gold)}td small{display:block;color:var(--muted);overflow-wrap:anywhere;max-width:300px}.notice{padding:12px;border-radius:10px;background:#173655;color:#dceeff;margin:12px 0}.error{color:#ffaaaa}.login{max-width:440px;margin:9vh auto}.login button{width:100%}a{color:#91d0ff}
 
-/* Member profile photos: make account identity visible at a glance */
-.member-profile-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;padding:3px}
-.member-profile-card{display:flex;align-items:center;gap:15px;min-width:0;padding:16px;border:1px solid #2b5683;border-radius:18px;background:linear-gradient(135deg,#102746,#09172b);box-shadow:0 9px 22px #0002}
-.member-avatar-wrap{position:relative;flex:0 0 70px;width:70px;height:70px}
-.member-avatar{display:block;width:70px;height:70px;object-fit:cover;border-radius:50%;border:3px solid #ffd65a;background:#152c48;box-shadow:0 0 0 4px #ffd65a1c}
-.member-avatar-fallback{display:none;place-items:center;width:70px;height:70px;border-radius:50%;background:linear-gradient(135deg,#ffe36c,#ffb91c);color:#111b2c;font-size:23px;font-weight:950}
-.member-profile-info{min-width:0;flex:1}
-.member-profile-name{font-size:16px;font-weight:900;color:#fff;overflow-wrap:anywhere;line-height:1.3}
-.member-profile-role{display:inline-flex;margin-top:7px;padding:4px 9px;border-radius:999px;background:#123d43;border:1px solid #1aa88e;color:#8dffe1;font-size:11px;font-weight:850;text-transform:uppercase;letter-spacing:.4px}
-.member-profile-meta{margin-top:7px;color:#a9c4e5;font-size:11px;overflow-wrap:anywhere}
-.member-profile-meta a{color:#83c7ff}
-@media(max-width:430px){.member-profile-list{grid-template-columns:1fr}.member-profile-card{padding:13px}.member-avatar-wrap,.member-avatar,.member-avatar-fallback{width:62px;height:62px}.member-avatar-wrap{flex-basis:62px}}
-
-/* Owner dashboard visual polish — additive overrides, preserving existing behaviour */
-:root{--bg:#061021;--panel:#0b1a31;--panel2:#102440;--line:#21456b;--text:#f5f8ff;--muted:#b1c4df;--gold:#ffd65a;--green:#20dfa1;--red:#ff5277;--blue:#22a7ff}
-body{background:radial-gradient(ellipse at 12% 0%,#112b59 0%,#071326 43%,#030914 100%);font-size:16px;line-height:1.5}
-.shell{max-width:1240px;padding:22px}
-.top{padding:0 0 20px;border-color:#24486d}
-.logo{background:linear-gradient(135deg,#ffe889,#f5a900);box-shadow:0 7px 24px #ffc83b25;border-radius:16px}
-.brand h1{font-size:clamp(19px,2.5vw,25px);font-weight:900;letter-spacing:.2px}
-.brand p{font-size:14px;color:#c1d6f4}
-.status{font-size:13px}
-button{min-height:44px;border-radius:13px;padding:12px 16px;font-size:14px;transition:transform .15s ease,filter .15s ease,border-color .15s ease;box-shadow:0 4px 12px #0002}
-button:hover{filter:brightness(1.12);transform:translateY(-1px)}
-button:focus-visible{outline:3px solid #73caff;outline-offset:2px}
-.primary{background:linear-gradient(135deg,#ffd95d,#ffb91c);color:#172033}
-.quiet{background:linear-gradient(135deg,#102642,#0a1930);border:1px solid #2b5683}
-.danger{background:linear-gradient(135deg,#ff456b,#c91f51);color:white}
-.welcome{padding:26px 0 12px}
-.welcome .pill{padding:8px 13px;background:linear-gradient(90deg,#063b3b,#0d334a);border:1px solid #16d6b0;color:#71ffe0;font-size:12px;letter-spacing:.6px}
-.welcome h2{font-size:clamp(27px,4vw,36px);line-height:1.18;font-weight:900;letter-spacing:-.4px}
-.welcome .muted{max-width:760px;font-size:16px;color:#c1d1e7}
-.grid{gap:14px;margin:18px 0 22px}
-.stat{position:relative;overflow:hidden;padding:19px 20px;background:linear-gradient(145deg,#122b50,#0a1830 85%);border:1px solid #2b5888;border-radius:19px;box-shadow:0 10px 26px #0002}
-.stat:nth-child(1){background:linear-gradient(140deg,#3425a7,#111b52);border-color:#6e65ff}
-.stat:nth-child(2){background:linear-gradient(140deg,#087c61,#06372f);border-color:#12d69b}
-.stat:nth-child(3){background:linear-gradient(140deg,#a84c07,#502409);border-color:#ff9d21}
-.stat:nth-child(4){background:linear-gradient(140deg,#096bc7,#07376f);border-color:#219dff}
-.stat span{display:block;font-size:13px;color:#e1edff;font-weight:800;letter-spacing:.25px;text-transform:uppercase}
-.stat strong{font-size:clamp(31px,4vw,39px);font-weight:950;line-height:1.1;margin:10px 0 4px}
-.stat small{font-size:13px;color:#e0eaff}
-.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:12px;margin:8px 0 20px;border:1px solid #234b76;border-radius:20px;background:#07152a;box-shadow:inset 0 1px #ffffff08}
-.tabs button{white-space:normal;min-width:0;min-height:58px;text-align:left;display:flex;align-items:center;justify-content:flex-start;gap:8px;padding:12px 13px;background:linear-gradient(135deg,#132a4a,#0a1a32);border:1px solid #244e7c;border-radius:14px;font-size:14px;font-weight:850;line-height:1.25}
-.tabs button.active{background:linear-gradient(135deg,#ffe36c,#ffbd22);border-color:#ffe36c;color:#101b2c;box-shadow:0 5px 18px #ffc72d24}
-.panel{padding:22px;background:linear-gradient(150deg,#0b1d37,#071327);border:1px solid #28537f;border-radius:22px;box-shadow:0 12px 32px #0003}
-.panel h3{font-size:clamp(20px,2.5vw,25px);font-weight:900;letter-spacing:-.2px}
-.panel-head .muted{font-size:14px!important;color:#b6cae5}
-#tableStatus{display:inline-flex;align-items:center;min-height:36px;padding:7px 12px;border:1px solid #234b75;border-radius:11px;background:#0a1a31;color:#d8e9ff;font-size:13px;font-weight:750}
-.table-wrap{margin-top:16px}
-table{font-size:14px;border-spacing:0 9px;border-collapse:separate;min-width:650px}
-thead th{padding:10px 13px;color:#a9c4e5;font-size:12px;text-transform:uppercase;letter-spacing:.55px;border:0}
-tbody tr{background:linear-gradient(115deg,#0d203b,#08162b);outline:1px solid #234b72;border-radius:15px;overflow:hidden}
-tbody td{padding:14px 13px;border-bottom:1px solid #1a3555;color:#e8f1ff;font-size:14px;line-height:1.45}
-tbody td:first-child{font-weight:850;color:#fff}
-tbody td:last-child{border-bottom:0}
-.actions{gap:8px}
-.actions button{min-height:42px;padding:10px 13px;font-size:13px}
-.notice{background:linear-gradient(110deg,#0b2342,#0a182d);border:1px solid #224a74;color:#d2e4fb;border-radius:15px;padding:15px 17px;font-size:13px}
-.foot{font-size:13px;color:#9eb7d8;padding:24px 0}
-.pill{font-size:12px}
-.status-chip{display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border-radius:999px;background:#172a43;border:1px solid #385778;color:#e1edff;font-size:12px;font-weight:900;text-transform:uppercase;letter-spacing:.25px;white-space:nowrap}
-.status-chip:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
-.status-chip.is-approved,.status-chip.is-published,.status-chip.is-active{background:#063c31;border-color:#0f9e78;color:#65f3c0}
-.status-chip.is-rejected,.status-chip.is-archived,.status-chip.is-cancelled,.status-chip.is-hidden{background:#45172a;border-color:#b62a53;color:#ff9eb6}
-.status-chip.is-pending,.status-chip.is-draft{background:#422a0c;border-color:#b87516;color:#ffd88b}
-.state-chip{display:inline-flex;padding:6px 10px;border-radius:999px;font-size:12px;font-weight:900;white-space:nowrap;border:1px solid}
-.state-chip.yes{background:#45172a;border-color:#b62a53;color:#ff9eb6}
-.state-chip.no{background:#073a31;border-color:#138c6e;color:#6cf1c3}
-a{color:#83c7ff;font-weight:750}
-.empty{border:1px dashed #315b85;border-radius:15px;background:#09182c;padding:30px 18px;color:#c0d3eb;font-size:15px}
-@media(min-width:761px){.tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.tabs button{font-size:15px}tbody tr:hover{outline-color:#4d8ac1;box-shadow:0 5px 20px #0003}tbody td{max-width:280px}}
-@media(max-width:760px){
- .shell{padding:14px}
- .top{align-items:flex-start;gap:13px}
- .top .brand{align-items:flex-start}
- .top .brand h1{font-size:19px;line-height:1.25}
- .top .brand p{font-size:13px}
- .top .actions{width:100%;gap:7px}
- .top .actions button{flex:1;padding:10px 8px;font-size:12px;min-height:42px}
- #signedAs{width:100%;padding:5px 0;font-size:13px}
- .welcome{padding:22px 0 10px}
- .welcome h2{font-size:27px;margin:13px 0 8px}
- .welcome .muted{font-size:15px}
- .grid{gap:10px;margin:16px 0 19px}
- .stat{padding:15px 13px;border-radius:16px}
- .stat span{font-size:11px;line-height:1.35}
- .stat strong{font-size:30px;margin:9px 0 3px}
- .stat small{font-size:12px}
- .tabs{grid-template-columns:repeat(3,minmax(0,1fr));padding:9px;gap:8px;border-radius:17px;position:relative}
- .tabs button{min-height:58px;padding:9px 6px;text-align:center;justify-content:center;font-size:12px;line-height:1.25;border-radius:12px}
- .panel{padding:15px 12px;border-radius:18px}
- .panel-head{align-items:stretch}
- .panel-head>div:first-child{width:100%}
- .panel h3{font-size:22px}
- .panel-head .actions{width:100%}
- .panel-head .actions button{flex:1;min-width:0;padding:10px 8px;font-size:12px}
- .table-wrap{overflow:visible!important;margin-top:12px}
- table,tbody,tr,td{display:block;width:100%}
- table{min-width:0!important;table-layout:fixed;border-spacing:0}
- thead{display:none}
- tbody{display:grid;gap:13px}
- tbody tr{display:block;border:1px solid #28537f;outline:0;border-radius:17px;padding:8px 12px 11px;background:linear-gradient(145deg,#102746,#08162a);box-shadow:0 8px 20px #0002;position:relative}
- tbody tr:before{content:"";position:absolute;left:0;top:13px;bottom:13px;width:4px;border-radius:0 5px 5px 0;background:linear-gradient(#35caff,#8b68ff)}
- tbody td{display:grid;grid-template-columns:minmax(100px,34%) minmax(0,1fr);align-items:start;gap:10px;padding:10px 2px;border-bottom:1px solid #1c3a5c;font-size:14px;overflow-wrap:anywhere;word-break:break-word}
- tbody td:before{content:attr(data-label);color:#a9c3e3;font-size:12px;font-weight:850;letter-spacing:.2px;line-height:1.4}
- tbody td:first-child{font-size:16px;font-weight:900}
- tbody td:last-child{padding-top:13px;border-bottom:0}
- tbody td:last-child:before{align-self:center}
- tbody td:last-child .actions{display:flex;gap:7px;flex-wrap:wrap}
- tbody td:last-child .actions button{flex:1;min-width:105px}
- .status-chip,.state-chip{font-size:11px;padding:6px 8px;white-space:normal}
- .notice{font-size:12px;padding:13px;border-radius:14px}
- .foot{font-size:12px;padding:19px 0}
-}
-@media(max-width:390px){
- .shell{padding:10px}
- .grid{gap:8px}
- .stat{padding:13px 10px}
- .stat span{font-size:10px}
- .stat strong{font-size:27px}
- .tabs{gap:6px;padding:7px}
- .tabs button{font-size:11px;min-height:54px;padding:8px 3px}
- .panel{padding:12px 9px}
- tbody tr{padding:7px 10px 10px}
- tbody td{grid-template-columns:minmax(88px,32%) minmax(0,1fr);gap:8px;font-size:13px}
- tbody td:before{font-size:11px}
-}
-
-
-/* Admin control room: grouped work areas instead of one long row of controls */
-.tabs.admin-room-layout{
- display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;
- align-items:stretch;padding:0;margin:16px 0 22px;border:0;background:transparent;
- box-shadow:none;overflow:visible;position:static;
-}
-.admin-room-group{
- min-width:0;padding:16px;border:1px solid #2b5683;border-radius:20px;
- background:linear-gradient(155deg,#102746 0%,#09162a 78%);box-shadow:0 12px 28px #0003;
-}
-.admin-room-group-head{margin:0 0 13px;padding:0 0 12px;border-bottom:1px solid #24486d}
-.admin-room-group-head h4{margin:0;color:#f4f8ff;font-size:15px;font-weight:900;letter-spacing:.2px}
-.admin-room-group-head p{margin:5px 0 0;color:#a9c4e5;font-size:12px;line-height:1.45}
-.admin-room-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-.tabs.admin-room-layout .admin-room-buttons button{
- display:flex;align-items:center;justify-content:flex-start;gap:7px;text-align:left;
- min-width:0;min-height:54px;padding:11px 10px;white-space:normal;
- overflow-wrap:anywhere;line-height:1.25;font-size:13px;border-radius:13px;
- background:linear-gradient(145deg,#173455,#0b1c33);border:1px solid #2c5784;
-}
-.tabs.admin-room-layout .admin-room-buttons button.active{
- background:linear-gradient(135deg,#ffe36c,#ffbd22);border-color:#ffe36c;color:#101b2c;
-}
-.tabs.admin-room-layout .admin-room-buttons button:focus-visible{outline:3px solid #73caff;outline-offset:2px}
-@media(max-width:1050px){
- .tabs.admin-room-layout{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
-@media(max-width:650px){
- .tabs.admin-room-layout{grid-template-columns:minmax(0,1fr);gap:12px;margin:14px 0 18px}
- .admin-room-group{padding:14px;border-radius:17px}
- .admin-room-group-head h4{font-size:15px}
- .admin-room-buttons{gap:8px}
- .tabs.admin-room-layout .admin-room-buttons button{min-height:50px;font-size:13px;padding:10px}
-}
-@media(max-width:350px){
- .admin-room-buttons{grid-template-columns:minmax(0,1fr)}
-}
-
-
-/* Click-through admin rooms: landing page plus one room at a time */
-[hidden]{display:none!important}
-.admin-room-landing{padding:8px 0 22px}
-.admin-room-welcome{padding:18px 2px 12px}
-.admin-room-eyebrow{display:inline-flex;padding:6px 10px;border-radius:999px;border:1px solid #28766f;background:#08372f;color:#79f3d2;font-size:11px;font-weight:900;letter-spacing:1px}
-.admin-room-welcome h2{margin:13px 0 7px;font-size:clamp(27px,4vw,36px);font-weight:950;line-height:1.15}
-.admin-room-welcome p{margin:0;color:#b9cce5;max-width:700px}
-.admin-room-card-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:18px}
-.admin-room-entry{display:flex;flex-direction:column;align-items:flex-start;min-width:0;min-height:260px;padding:22px;border:1px solid #2b5683;border-radius:22px;background:linear-gradient(150deg,#12345a,#09172c 78%);box-shadow:0 14px 30px #0003}
-.admin-room-entry:nth-child(2){background:linear-gradient(150deg,#26366b,#101a37 78%);border-color:#555ea0}
-.admin-room-entry:nth-child(3){background:linear-gradient(150deg,#124b4c,#091e2d 78%);border-color:#277c79}
-.admin-room-entry-icon{display:grid;place-items:center;width:58px;height:58px;border-radius:17px;background:#ffffff12;border:1px solid #ffffff20;font-size:29px}
-.admin-room-entry h3{margin:18px 0 8px;font-size:21px;font-weight:950;line-height:1.2}
-.admin-room-entry p{margin:0;color:#c0d3eb;font-size:14px;line-height:1.55;flex:1}
-.admin-room-entry-count{margin:16px 0 14px;color:#9ebbe0;font-size:12px;font-weight:850}
-.admin-room-enter{width:100%;min-height:48px;text-align:center}
-.admin-room-bar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:16px 0 10px;padding:14px;border:1px solid #234b76;border-radius:18px;background:#08172b}
-.admin-room-current{min-width:0;flex:1}
-.admin-room-current h2{margin:0;font-size:clamp(21px,3vw,28px);font-weight:950}
-.admin-room-current p{margin:4px 0 0;color:#b4c9e5;font-size:13px}
-.tabs.admin-room-tabs{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:12px;margin:10px 0 18px;border:1px solid #234b76;border-radius:18px;background:#07152a;box-shadow:none;overflow:visible;position:static}
-.tabs.admin-room-tabs button{min-width:0;white-space:normal;text-align:center;justify-content:center;line-height:1.25}
-@media(max-width:900px){.admin-room-card-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.tabs.admin-room-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:600px){.admin-room-card-grid{grid-template-columns:minmax(0,1fr);gap:12px}.admin-room-entry{min-height:0;padding:18px;border-radius:18px}.admin-room-entry h3{margin-top:13px;font-size:20px}.admin-room-entry-count{margin:12px 0}.admin-room-bar{align-items:stretch;flex-direction:column}.admin-room-bar>button{width:100%}.tabs.admin-room-tabs{grid-template-columns:repeat(2,minmax(0,1fr));padding:9px;gap:8px}.tabs.admin-room-tabs button{font-size:12px;padding:10px 7px}}
-
-/* Clean owner workspace: room actions first, no explanatory filler */
-.brand p,.welcome,.grid,.foot,#tableDesc,#adminRoomDesc,.admin-room-welcome p,.admin-room-eyebrow,.admin-room-entry p,.admin-room-entry-count{display:none!important}
-.admin-room-landing{padding:0 0 110px!important}
-.admin-room-card-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
-.admin-room-entry{min-height:0;padding:18px 14px;align-items:center;text-align:center;gap:0}
-.admin-room-entry-icon{width:54px;height:54px}
-.admin-room-entry h3{margin:12px 0 14px;font-size:17px}
-.admin-room-enter{margin-top:0}
-.admin-room-bar{margin:10px 0;padding:10px;gap:10px}
-.admin-room-current h2{font-size:20px}
-.admin-room-current p{display:none!important}
-.admin-room-shortcuts{position:fixed;z-index:20;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px max(12px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));background:#061326f5;border-top:1px solid #28537f;backdrop-filter:blur(14px)}
-.admin-room-shortcut{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:58px;padding:7px 4px;border:1px solid #28537f;border-radius:13px;background:#102440;color:#f5f8ff;font-size:11px;line-height:1.2;box-shadow:none}
-.admin-room-shortcut span:first-child{font-size:21px}
-.admin-room-shortcut.active{background:linear-gradient(135deg,#ffe36c,#ffbd22);border-color:#ffe36c;color:#101b2c}
-#appView{padding-bottom:85px}
-@media(max-width:650px){.admin-room-card-grid{grid-template-columns:1fr;gap:10px}.admin-room-entry{display:grid;grid-template-columns:52px minmax(0,1fr);grid-template-rows:auto auto;column-gap:12px;text-align:left;padding:13px;align-items:center}.admin-room-entry-icon{grid-row:1/3;width:48px;height:48px;font-size:24px}.admin-room-entry h3{margin:0 0 8px;font-size:16px}.admin-room-enter{grid-column:2;width:100%;min-height:42px}.admin-room-shortcut{font-size:10px}.admin-room-bar{align-items:center}}
-</style>
-<style>
-/* Keep room shortcuts out of the login screen; reveal only after owner authentication */
-body:not(.owner-authenticated) .admin-room-shortcuts,body:not(.owner-authenticated) #adminRoomLanding{display:none!important}
-</style>
-</head>
-<body>
-<div id="loginView" class="login">
-  <div class="brand"><div class="logo">♫</div><div><h1>ARTIST LEVEL UP</h1><p>PRIVATE OWNER ADMIN</p></div></div>
-  <h2>Owner Admin 🔐</h2>
-  <p class="muted">Enter your owner password. Your authorized account is checked securely in the background, and this device can remember your session.</p>
-  <form id="loginForm" autocomplete="off"><label for="ownerPassword">Owner password</label><div class="password-field"><input id="ownerPassword" name="owner_access_v101" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" minlength="10" required placeholder="Enter your owner password"><button class="password-toggle" type="button" data-password-toggle="ownerPassword" aria-label="Show password">Show</button></div><button class="primary full" id="loginBtn">Sign in securely</button></form>
-  <form id="resetForm" class="hidden">
-    <label for="resetPassword">New password (at least 10 characters)</label><div class="password-field"><input id="resetPassword" type="password" autocomplete="new-password" minlength="10" required placeholder="Create a new private password"><button class="password-toggle" type="button" data-password-toggle="resetPassword" aria-label="Show password">Show</button></div>
-    <label for="resetConfirmPassword">Confirm new password</label><div class="password-field"><input id="resetConfirmPassword" type="password" autocomplete="new-password" minlength="10" required placeholder="Enter it again"><button class="password-toggle" type="button" data-password-toggle="resetConfirmPassword" aria-label="Show password">Show</button></div>
-    <button class="primary full" id="resetPasswordBtn">Save new password</button>
-  </form>
-  <button class="quiet full" id="showSetupBtn" type="button">First time? Create owner password</button>
-  <form id="setupForm" class="hidden">
-    <label for="setupEmail">Authorized Gmail</label><input id="setupEmail" type="email" value="Otunbacashmonnie1@gmail.com" readonly>
-    <label for="newPin">Create a strong password (at least 10 characters)</label><div class="password-field"><input id="newPin" type="password" autocomplete="new-password" minlength="10" required placeholder="Create your private password"><button class="password-toggle" type="button" data-password-toggle="newPin" aria-label="Show password">Show</button></div>
-    <label for="confirmPin">Confirm password</label><div class="password-field"><input id="confirmPin" type="password" autocomplete="new-password" minlength="10" required placeholder="Enter the same password again"><button class="password-toggle" type="button" data-password-toggle="confirmPin" aria-label="Show password">Show</button></div>
-    <button class="primary full" id="setupBtn">Create owner account</button>
-    <button class="quiet full" id="cancelSetupBtn" type="button">Back to sign in</button>
-  </form>
-  <button class="quiet full" id="forgotPasswordBtn" type="button">Forgot password? Email me a reset link</button>
-  <div id="loginMsg" class="notice" role="status">Only the authorized owner Gmail can access this Control Room. Never share your password.</div>
-  <p class="muted" style="font-size:12px;margin-top:18px">Secure owner access · Remembered session on this device · Sign out to lock this device</p>
+/* V101 owner control room compact layout */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:12px 0}.stat{padding:11px!important;margin:0!important;border-radius:12px}.stat span{font-size:12px}.stat strong{font-size:25px}.finance{display:flex;gap:15px;flex-wrap:wrap;padding:8px 2px;color:var(--muted);font-size:12px}.finance b{color:var(--ink);font-size:14px}.record-list{display:grid;gap:9px}.record-card{display:grid;grid-template-columns:58px minmax(0,1fr) auto;gap:11px;align-items:center;background:#15283e;border:1px solid var(--line);border-radius:12px;padding:10px}.record-thumb{width:58px;height:58px;border-radius:9px;object-fit:cover;background:#081426}.record-name{font-weight:750;font-size:15px;overflow-wrap:anywhere}.record-meta{font-size:12px;color:var(--muted);margin-top:3px;overflow-wrap:anywhere}.record-links{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;margin-top:5px}.record-actions{display:flex;gap:5px;align-items:center}.record-actions select{max-width:125px;background:#081426;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}.record-actions button{padding:8px 10px}.empty-state{padding:20px;text-align:center;color:var(--muted);background:#15283e;border-radius:12px}.market-sale-card{display:block;background:#15283e;border:1px solid #355779;border-radius:16px;padding:18px;margin:14px 0}.market-sale-title{font-size:22px;font-weight:800;line-height:1.25;color:var(--gold);overflow-wrap:anywhere}.market-sale-meta{font-size:15px;color:var(--muted);margin-top:8px;line-height:1.55}.market-sale-amounts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}.market-sale-amount{background:#0b1c30;border:1px solid #355779;border-radius:12px;padding:13px;min-width:0}.market-sale-amount span{display:block;color:var(--muted);font-size:13px;line-height:1.35}.market-sale-amount strong{display:block;color:var(--ink);font-size:clamp(18px,2.5vw,25px);line-height:1.25;margin-top:7px;overflow-wrap:anywhere}.market-sale-amount.commission strong{color:var(--gold)}.market-sale-amount.payout strong{color:#8ee0b0}@media(max-width:640px){.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.stat strong{font-size:23px}.record-card{grid-template-columns:46px minmax(0,1fr);gap:8px;padding:9px}.record-thumb{width:46px;height:46px}.record-actions{grid-column:2;justify-content:flex-start}.record-actions select{max-width:145px}}
+/* V101 owner room redesign */
+body{background:#071321;color:#f2f6fc}
+main{max-width:1240px;padding:22px 18px 64px}
+header{padding:15px 18px;margin:0 0 18px;background:#10243a;border:1px solid #29445f;border-radius:16px}
+header h1{font-size:clamp(23px,3vw,31px);letter-spacing:-.4px}
+#app{display:grid;gap:16px}
+#app>.notice{margin:0}
+.section-block{display:grid;gap:10px}
+.section-heading{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:3px 2px}
+.section-heading h2{font-size:19px;margin:0}
+.section-heading p{font-size:13px;margin:2px 0 0}
+.connection-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.connection-grid>.panel{margin:0;height:100%}
+.panel{background:#102238;border-color:#29445f;border-radius:15px;padding:17px}
+.panel h2{font-size:17px}
+.stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0}
+.stat{background:#102238;border-color:#29445f;padding:14px!important;min-height:88px}
+.stat span{display:block;color:#b8c9da;font-size:13px}
+.stat strong{font-size:27px;line-height:1.2;margin:6px 0 3px}
+.stat small{color:#9bb2ca}
+.finance{background:#102238;border:1px solid #29445f;border-radius:13px;padding:12px 15px;gap:12px 22px;font-size:13px}
+.finance span{display:flex;gap:6px;align-items:center}
+.finance b{font-size:15px}
+#recentMarketplaceSales{margin:0}
+#recentMarketplaceSales>h2{font-size:18px}
+#recentMarketplaceSales>.market-sale-card{margin:10px 0 0}
+.management-panel{margin:0}
+.management-intro{margin:0 0 12px;font-size:13px}
+.tabs{display:flex;gap:7px;padding:5px;background:#091a2b;border:1px solid #29445f;border-radius:12px}
+.tabs button{flex:1 1 auto;min-height:42px;padding:9px 12px;background:transparent;border:1px solid transparent;border-radius:9px;font-size:13px;white-space:nowrap}
+.tabs button.active{background:#ffd36a;color:#17263a}
+.tabs button:disabled{opacity:.45}
+#beatMasterSecurity{margin:12px 0!important}
+#viewTitle{font-size:19px;margin:0}
+#records{margin-top:10px}
+.record-card{background:#0c1d30}
+@media(max-width:760px){main{padding:12px 10px 40px}header{padding:13px;margin-bottom:12px}.connection-grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.tabs button{white-space:normal;min-height:44px}.section-heading{align-items:start;flex-direction:column}.panel{padding:14px}}
+@media(min-width:761px){.tabs{flex-wrap:wrap}.tabs button{flex:0 1 auto}}
+/* App-style rooms with fixed bottom shortcut dock */
+.room{min-height:55vh}
+.room-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 14px}
+.room-toolbar h2{margin:0;font-size:20px}
+.bottom-nav{position:fixed;z-index:1000;left:0;right:0;bottom:0;display:flex;gap:5px;align-items:stretch;overflow-x:auto;overscroll-behavior-x:contain;padding:8px max(8px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));background:rgba(5,16,30,.97);border-top:1px solid #355779;box-shadow:0 -8px 24px #0007;backdrop-filter:blur(14px);scrollbar-width:none}
+.bottom-nav::-webkit-scrollbar{display:none}
+.bottom-nav button{flex:0 0 66px;min-width:66px;min-height:56px;margin:0;padding:5px 3px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:transparent;color:#b8cce0;border:1px solid transparent;border-radius:11px}
+.bottom-nav button span{font-size:21px;line-height:1.15}
+.bottom-nav button small{font-size:10px;white-space:nowrap}
+.bottom-nav button.active{background:#ffd36a;color:#14243a;border-color:#ffe39b}
+.bottom-nav button:disabled{opacity:.35}
+body{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+#app{padding-bottom:12px}
+@media(min-width:900px){.bottom-nav{left:50%;right:auto;transform:translateX(-50%);width:min(100%,1000px);border:1px solid #355779;border-bottom:0;border-radius:16px 16px 0 0}.bottom-nav button{flex:1 1 0}}
+</style></head>
+<body><main>
+<header><div><h1>Artist Level Up</h1><div class="muted">V101 · Cloudflare Owner Control Room</div></div><button id="logout" class="secondary hidden">Sign out</button></header>
+<section id="login" class="panel login"><h2>Owner sign in 🔐</h2><p>Sign in using the authorized owner Gmail. Authentication is handled securely by the V101 Cloudflare service.</p>
+<label>Authorized Gmail</label><input id="email" type="email" autocomplete="username" value="Otunbacashmonnie1@gmail.com" readonly>
+<label>Owner password</label><input id="password" type="password" autocomplete="current-password" placeholder="Enter your owner password">
+<button id="signin">Sign in securely</button><p><a href="#" id="showSetupLink">First time? Create owner account</a> · <a href="#" id="forgotLink">Forgot your password?</a></p><p id="loginMsg" class="muted"></p></section>
+<section id="setup" class="panel login hidden"><h2>Create owner account</h2><p>Only the authorized owner Gmail can become the V101 administrator. A verification email is required before sign-in.</p><label>Authorized Gmail</label><input id="setupEmail" type="email" value="Otunbacashmonnie1@gmail.com" readonly><label>Create a strong password (at least 12 characters)</label><input id="setupPassword" type="password" autocomplete="new-password" minlength="12" placeholder="Create your private password"><label>Confirm password</label><input id="setupConfirm" type="password" autocomplete="new-password" minlength="12" placeholder="Enter the same password again"><button id="createOwner">Create owner account</button><button id="setupBack" class="secondary">Back to sign in</button><p id="setupMsg" class="muted" aria-live="polite"></p></section>
+<section id="resetRequest" class="panel login hidden"><h2>Reset your password</h2><p>Enter the Gmail address on your V101 account. We’ll email a one-time reset link if the account is eligible.</p><label>Email</label><input id="resetEmail" type="email" autocomplete="email" placeholder="Your account email"><button id="sendReset">Send reset link</button><button id="backToLogin" class="secondary">Back to sign in</button><p id="resetRequestMsg" class="muted"></p></section>
+<section id="resetFinish" class="panel login hidden"><h2>Choose a new password</h2><p>Use at least 12 characters. This reset link can only be used once and expires after 30 minutes.</p><label>New password</label><input id="newPassword" type="password" autocomplete="new-password" minlength="12" placeholder="At least 12 characters"><label>Confirm new password</label><input id="confirmPassword" type="password" autocomplete="new-password" minlength="12" placeholder="Repeat new password"><button id="savePassword">Update password</button><p id="resetFinishMsg" class="muted"></p></section>
+<section id="app" class="hidden">
+<div id="homeRoom" class="room">
+<div id="welcome" class="notice">Owner access verified. Your V101 dashboard is ready.</div>
+<section class="section-block">
+ <div class="section-heading"><div><h2>Platform overview</h2><p>Quick totals from the V101 production database.</p></div></div>
+ <div class="stats" id="stats"></div><div class="finance" id="finance"></div>
+</section>
+<div class="panel" id="recentMarketplaceSales" aria-live="polite"><h2>Recent Marketplace Sales</h2><p class="muted">Paid producer-beat orders will appear here after customer checkout is verified.</p></div>
 </div>
-<div id="appView" class="hidden">
- <div class="shell">
-  <header class="top"><div class="brand"><div class="logo">♫</div><div><h1>ARTIST LEVEL UP <span style="color:var(--gold)">/ ADMIN</span></h1><p>Owner Control Room · V101 companion app</p></div></div><div class="actions"><span class="status" id="signedAs"></span><button class="quiet" id="changePinBtn">Change password</button><button class="quiet" id="refreshBtn">↻ Refresh</button><button class="danger" id="signOutBtn">Sign out</button></div></header>
-  <section class="welcome"><span class="pill">OWNER ACCESS VERIFIED</span><h2>Good to see you, Owner.</h2><p class="muted">Manage the platform from one private place. Records are loaded from the shared Artist Level Up backend.</p></section>
-  <div class="grid">
-   <div class="stat"><span>Artist records</span><strong id="artistCount">—</strong><small>Shared backend</small></div>
-   <div class="stat"><span>Music submissions</span><strong id="songCount">—</strong><small>Uploaded tracks</small></div>
-   <div class="stat"><span>Promotion records</span><strong id="promoCount">—</strong><small>Campaigns</small></div>
-   <div class="stat"><span>Marketplace orders</span><strong id="orderCount">—</strong><small>Payment records</small></div>
-  </div>
-  <section class="panel" id="uploadFeeRevenuePanel" style="margin:0 0 18px">
-   <div class="panel-head"><div><h3>💰 Upload Fee Revenue</h3><p class="muted" style="font-size:12px;margin:5px 0 0">Payment records for song uploads · separate owner-only control room</p></div><div class="actions"><button class="quiet" id="refreshUploadFeeRevenueBtn" type="button">↻ Refresh revenue</button><a href="https://dashboard.paystack.com/" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;padding:10px 13px;border:1px solid #2b5683;border-radius:12px;background:#102642;text-decoration:none">Open Paystack</a></div></div>
-   <div class="grid" style="margin-top:14px">
-    <div class="stat"><span>Recorded paid fees</span><strong id="paidUploadFees">—</strong><small id="paidUploadFeeCount">Awaiting secure data</small></div>
-    <div class="stat"><span>Pending attempts</span><strong id="pendingUploadFees">—</strong><small id="pendingUploadFeeCount">Not counted as paid</small></div>
-   </div>
-   <div class="notice" id="uploadFeeRevenueStatus" role="status">Sign in to load upload-fee payment records. Recorded payments do not by themselves confirm Paystack settlement.</div>
-  </section>
-  <nav class="tabs" aria-label="Admin sections">
-   <button class="active" data-table="artists">🎤 Artists</button><button data-table="songs">🎵 Music</button><button data-table="artist_videos">🎬 Videos</button><button data-table="marketplace_beats">🎹 Beats</button><button data-table="promotions">📣 Promotions</button><button data-table="marketplace_orders">🛒 Orders</button><button data-table="withdrawals">💸 Withdrawals</button><button data-table="picture_posts">🖼️ Picture Preview</button><button data-table="profiles">👤 Profiles</button><button id="bankSettingsBtn" type="button">🏦 Receiving Bank</button>
-  </nav>
-  <section class="panel" id="recordsPanel"><div class="panel-head"><div><h3 id="tableTitle">Artist records</h3><p id="tableDesc" class="muted" style="font-size:12px;margin:5px 0 0">Artist records currently available to the authorised admin account.</p></div><div class="actions"><button class="quiet" id="exportBtn">Export CSV</button><button class="primary" id="loadBtn">Load records</button></div></div><div id="tableStatus" class="status" style="margin-top:14px">Waiting for data…</div><div class="table-wrap" id="tableWrap"><div class="empty">Loading your private workspace…</div></div></section>
-  <section class="panel hidden" id="bankSettingsPanel" style="margin-top:14px">
-   <div class="panel-head"><div><h3>🏦 Receiving Bank Details</h3><p class="muted" style="font-size:12px;margin:5px 0 0">One secure setting powers the Academy course and campaign bank-transfer instructions in the main app.</p></div></div>
-   <div class="grid" style="margin-top:14px">
-    <label>Bank name<input id="ownerBankName" autocomplete="off" placeholder="e.g. Access Bank"></label>
-    <label>Account name<input id="ownerBankAccountName" autocomplete="off" placeholder="Name on the account"></label>
-    <label>10-digit account number<input id="ownerBankAccountNumber" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="0123456789"></label>
-   </div>
-   <div class="actions" style="margin-top:14px"><button class="primary" id="saveBankSettingsBtn" type="button">Save Receiving Bank</button><span id="bankSettingsStatus" class="status">Sign in to load the saved bank details.</span></div>
-   <div class="notice" id="paymentReadinessStatus" style="margin-top:12px">Checking Paystack configuration…</div>
-   <p class="muted" style="font-size:12px;margin-top:12px">Only an owner with a verified Admin Control PIN session can change these details. The public app can only read the receiving account for payment instructions. A live key alone does not prove a successful payment; run a small end-to-end transaction before launch.</p>
-  </section>
-  <div class="foot">Artist Level Up · Separate owner dashboard · Built on V101 foundation</div>
+<div id="connectionsRoom" class="room hidden">
+<section class="section-block">
+ <div class="section-heading"><div><h2>Connections</h2><p>Manage the Google Ads and YouTube accounts linked to Artist Level Up.</p></div></div>
+ <div class="connection-grid">
+<div class="panel"><h2>Google Ads connection</h2><p id="googleAdsStatus" class="muted">Checking Google connection…</p><button id="googleAdsConnect">Connect Google Ads</button><p class="muted">Google Ads connection status for Artist Level Up.</p><button id="verifyGoogleAds">Verify Google Ads account</button><p id="googleAdsAccounts" class="muted">Account verification has not been run yet.</p><button id="googleAdsProfile" class="secondary">Check Google Ads account profile</button><p id="googleAdsProfileResult" class="muted">Profile check is read-only. It will not create ads or spend money.</p></div>
+<div class="panel"><h2>YouTube channel connection</h2><p id="youtubeStatus" class="muted">Checking YouTube channel…</p><button id="youtubeConnect">Connect YouTube channel</button><p class="muted">Read-only channel verification only. This does not publish videos, launch adverts or spend money.</p></div>
  </div>
+</section>
 </div>
-<div id="toast" class="toast hidden" role="status"></div>
+<div id="managementRoom" class="room hidden">
+<div class="panel management-panel">
+<div id="beatMasterSecurity" class="notice hidden" style="margin:12px 0"><strong>🔒 Secure existing beat masters</strong><p class="muted">Move legacy paid master files into private storage. Each file is copied and verified before its old public master is deleted. Preview audio stays public.</p><button id="secureBeatMasters" type="button">🔒 Secure Existing Beat Masters</button><p id="beatMasterSecurityStatus" class="muted" aria-live="polite">Admin verification required.</p></div>
+<div class="room-toolbar"><h2 id="viewTitle">Music submissions</h2><button id="refresh" class="secondary">Refresh</button></div><div id="message" class="muted"></div><div class="tablewrap" id="records"></div>
+</div>
+</div>
+<nav class="bottom-nav" id="tabs" aria-label="Admin room shortcuts">
+<button data-view="home" class="active"><span>⌂</span><small>Home</small></button>
+<button data-view="connections"><span>◎</span><small>Connect</small></button>
+<button data-view="songs"><span>♫</span><small>Music</small></button>
+<button data-view="videos"><span>▶</span><small>Videos</small></button>
+<button data-view="beats"><span>♬</span><small>Beats</small></button>
+<button data-view="pictures"><span>▧</span><small>Pictures</small></button>
+<button data-view="withdrawals"><span>↗</span><small>Withdraw</small></button>
+<button data-view="campaignDeliveries"><span>◉</span><small>Campaigns</small></button>
+<button data-view="payments"><span>₦</span><small>Paystack</small></button>
+<button data-view="liveFinancials"><span>♥</span><small>LIVE</small></button>
+<button data-view="distribution" disabled aria-disabled="true" title="Coming soon"><span>☁</span><small>Distribute</small></button>
+</nav>
+</section></main>
 <script>
-(function(){
- const API='https://wmtddmaxwulypvhjjntz.supabase.co/functions/v1/owner-pin-admin';
- const PUBLISHABLE_KEY='sb_publishable_Nyf4sJQHvTIQSBQXbV2Rtw_VSbZjia8';
- const $=id=>document.getElementById(id);
- let sessionToken=localStorage.getItem('alu_owner_auth_access')||'', refreshToken=localStorage.getItem('alu_owner_auth_refresh')||'', activeTable='artists', currentRows=[];
- const labels={artists:['Artist management','Review artists, suspend or restore access'],songs:['Music review & publishing','Preview tracks, approve, publish or archive music'],artist_videos:['Video review & publishing','Preview video submissions and approve or publish them'],marketplace_beats:['Marketplace beats','Preview beats and publish, hide or reject listings'],promotions:['Promotion campaigns','Manage music and video campaigns'],marketplace_orders:['Marketplace orders','Review order and payment records'],withdrawals:['Withdrawals','Review payout requests'],profiles:['Member profiles','Account profiles in the shared backend'],picture_posts:['Picture & widget posts','Preview posts and publish or hide them']};
- function toast(msg){$('toast').textContent=msg;$('toast').classList.remove('hidden');setTimeout(()=>$('toast').classList.add('hidden'),3200)}
- function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
- const AUTH='https://wmtddmaxwulypvhjjntz.supabase.co/auth/v1';
- const OWNER_EMAIL='Otunbacashmonnie1@gmail.com';
- function saveAuth(data){sessionToken=data.access_token||'';refreshToken=data.refresh_token||'';if(sessionToken)localStorage.setItem('alu_owner_auth_access',sessionToken);if(refreshToken)localStorage.setItem('alu_owner_auth_refresh',refreshToken)}
- function clearAuth(){sessionToken='';refreshToken='';localStorage.removeItem('alu_owner_auth_access');localStorage.removeItem('alu_owner_auth_refresh')}
- async function authRequest(path,body){const res=await fetch(AUTH+path,{method:'POST',headers:{'Content-Type':'application/json','apikey':PUBLISHABLE_KEY},body:JSON.stringify(body)});let out={};try{out=await res.json()}catch{}if(!res.ok)throw new Error(out.msg||out.message||out.error_description||out.error||'Authentication request failed.');return out}
- function showResetForm(token){sessionToken=token||'';refreshToken='';localStorage.removeItem('alu_owner_auth_refresh');if(sessionToken)localStorage.setItem('alu_owner_auth_access',sessionToken);$('loginForm').classList.add('hidden');$('setupForm').classList.add('hidden');$('showSetupBtn').classList.add('hidden');$('forgotPasswordBtn').classList.add('hidden');$('resetForm').classList.remove('hidden');$('loginMsg').textContent='Create a new password for your owner account.'}
- async function handleRecoveryLink(){const hp=new URLSearchParams(window.location.hash.replace(/^#/,'') );const qp=new URLSearchParams(window.location.search);const type=hp.get('type')||qp.get('type');let token=hp.get('access_token')||qp.get('access_token');if(type==='recovery'&&token){showResetForm(token);window.history.replaceState(null,'',window.location.pathname);return}const tokenHash=qp.get('token_hash');if(type==='recovery'&&tokenHash){try{const out=await authRequest('/verify',{token_hash:tokenHash,type:'recovery'});if(out.access_token){showResetForm(out.access_token);window.history.replaceState(null,'',window.location.pathname);return}}catch(err){$('loginMsg').textContent=err.message||'This reset link is invalid or expired. Request a new one.'}}}
+(()=>{'use strict';
+const API='https://artistlevelup.com.ng', $=id=>document.getElementById(id);
+let token=sessionStorage.getItem('alu_v101_owner_token')||'', view='home', rows=[];
+const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function request(path,{method='GET',body}={}){const res=await fetch(API+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});let data={};try{data=await res.json()}catch{}if(!res.ok)throw new Error(data.error||data.message||'Request failed ('+res.status+')');return data}
+function signedIn(){ $('login').classList.add('hidden');$('app').classList.remove('hidden');$('logout').classList.remove('hidden');$('welcome').textContent='Owner access verified. Dashboard records are being loaded from the V101 production Cloudflare database.';}
+function signedOut(msg=''){token='';sessionStorage.removeItem('alu_v101_owner_token');$('app').classList.add('hidden');$('logout').classList.add('hidden');$('login').classList.remove('hidden');$('loginMsg').textContent=msg;}
+async function login(){ $('signin').disabled=true;$('loginMsg').textContent='Signing in…';try{const d=await request('/auth/login',{method:'POST',body:{email:$('email').value.trim(),password:$('password').value}});token=d.token;if(!token)throw new Error('Cloudflare did not return a session.');sessionStorage.setItem('alu_v101_owner_token',token);const s=await request('/api/admin/session');if(!s.isAdmin)throw new Error('This account does not have V101 owner-admin access.');signedIn();await loadStats();await loadYoutubeStatus();await loadView(view);await verifyPaystackSandboxReturn();}catch(e){signedOut(e.message)}finally{$('signin').disabled=false;}}
+ async function createOwnerAccount(){const p=$('setupPassword').value,q=$('setupConfirm').value,b=$('createOwner');if(p.length<12){$('setupMsg').textContent='Use a password with at least 12 characters.';return;}if(p!==q){$('setupMsg').textContent='The passwords do not match.';return;}b.disabled=true;$('setupMsg').textContent='Creating your secure owner account…';try{const d=await request('/auth/register',{method:'POST',body:{email:$('setupEmail').value.trim(),password:p,account_type:'member'}});$('setupMsg').textContent=d.message||'Account request received. Check the authorized Gmail inbox and spam folder for the verification link. Verify your email, then return here to sign in.';$('setupPassword').value='';$('setupConfirm').value='';}catch(e){$('setupMsg').textContent=e.message||'Could not create the owner account. If it already exists, use Forgot your password.';}finally{b.disabled=false;}}
+ $('showSetupLink').addEventListener('click',e=>{e.preventDefault();showLoginPanel('setup');$('setupMsg').textContent='';});$('setupBack').addEventListener('click',()=>showLoginPanel('login'));$('createOwner').addEventListener('click',createOwnerAccount);
+async function verifyPaystackSandboxReturn(){const u=new URL(location.href);if(u.searchParams.get('alu_paystack_test')!=='1')return;const ref=u.searchParams.get('reference')||u.searchParams.get('trxref')||'';history.replaceState({},'',u.pathname+u.hash);if(view!=='payments')await loadView('payments');const out=$('paystackSandboxStatus');if(!out)return;if(!ref.startsWith('ALU-TEST-')){out.textContent='Returned from Paystack, but no valid sandbox reference was supplied.';return;}out.textContent='Verifying sandbox card payment…';try{const d=await request('/api/admin/paystack/test/verify',{method:'POST',body:{reference:ref}});out.textContent='Sandbox verification: '+String(d.status||'unknown')+' · '+String(d.currency||'')+' · ₦'+(Number(d.amount_kobo||0)/100).toFixed(2)+'. No live funds were used.';}catch(e){out.textContent='Sandbox verification failed: '+e.message;}}
+async function loadGoogleAdsStatus(){try{const d=await request('/api/admin/google-ads/oauth/status');$('googleAdsStatus').textContent=d.connected?'Connected to '+(d.connection.google_email||'Google account')+'.':'Not connected yet.';$('googleAdsConnect').textContent=d.connected?'Google Ads connected':'Connect Google Ads';$('googleAdsConnect').disabled=!!d.connected;}catch(e){$('googleAdsStatus').textContent='Google connection status could not be checked: '+e.message;}}
+async function loadYoutubeStatus(){try{const d=await request('/api/admin/youtube/oauth/status');$('youtubeStatus').textContent=d.connected?'Connected: '+(d.connection.channel_title||'YouTube channel')+' ('+(d.connection.google_email||'Google account')+').' : 'YouTube channel not connected yet.';$('youtubeConnect').textContent=d.connected?'Reconnect YouTube channel':'Connect YouTube channel';}catch(e){$('youtubeStatus').textContent='YouTube connection setup is awaiting backend activation.';}}
 
- async function refreshAuth(){if(!refreshToken)throw new Error('Please sign in again.');const out=await authRequest('/token?grant_type=refresh_token',{refresh_token:refreshToken});saveAuth(out);return out}
- async function api(action,body={},retry=true){const headers={'Content-Type':'application/json','apikey':PUBLISHABLE_KEY};if(sessionToken)headers.Authorization='Bearer '+sessionToken;let res=await fetch(API,{method:'POST',headers,body:JSON.stringify({action,...body})});if(res.status===401&&retry&&refreshToken){await refreshAuth();return api(action,body,false)}let out;try{out=await res.json()}catch{throw new Error('Server response could not be read.')}if(!res.ok||!out.ok)throw new Error(out.error||'Request failed.');return out}
- function showLogin(msg){document.body.classList.remove('owner-authenticated');$('loginView').classList.remove('hidden');$('appView').classList.add('hidden');if(msg)$('loginMsg').textContent=msg}
- function showApp(){document.body.classList.add('owner-authenticated');$('loginView').classList.add('hidden');$('appView').classList.remove('hidden');$('signedAs').textContent='Gmail verified owner'}
- handleRecoveryLink();
-  document.querySelectorAll('[data-password-toggle]').forEach(btn=>btn.addEventListener('click',()=>{const field=$(btn.dataset.passwordToggle);const reveal=field.type==='password';field.type=reveal?'text':'password';btn.textContent=reveal?'Hide':'Show';btn.setAttribute('aria-label',reveal?'Hide password':'Show password')}));
- $('showSetupBtn').addEventListener('click',()=>{$('setupForm').classList.remove('hidden');$('loginForm').classList.add('hidden');$('showSetupBtn').classList.add('hidden');$('forgotPasswordBtn').classList.add('hidden');$('loginMsg').textContent='Create a password for the authorized Gmail. Check your Gmail for a verification link if requested.'});
- $('cancelSetupBtn').addEventListener('click',()=>{$('setupForm').classList.add('hidden');$('loginForm').classList.remove('hidden');$('showSetupBtn').classList.remove('hidden');$('forgotPasswordBtn').classList.remove('hidden');$('loginMsg').textContent='Sign in with your authorized Gmail and password.'});
- $('setupForm').addEventListener('submit',async e=>{e.preventDefault();const password=$('newPin').value,confirmPassword=$('confirmPin').value;if(password!==confirmPassword){$('loginMsg').textContent='The passwords do not match.';return}if(password.length<10){$('loginMsg').textContent='Use at least 10 characters.';return}const b=$('setupBtn');b.disabled=true;b.textContent='Creating secure account…';try{const out=await authRequest('/signup',{email:OWNER_EMAIL,password});if(out.access_token){saveAuth(out);showApp();await loadStats();await loadTable(activeTable);await loadBankSettings()}else{$('loginMsg').textContent='Account request received. Check '+OWNER_EMAIL+' for a verification email, then sign in.';$('setupForm').classList.add('hidden');$('loginForm').classList.remove('hidden');$('showSetupBtn').classList.remove('hidden');$('forgotPasswordBtn').classList.remove('hidden')}}catch(err){$('loginMsg').textContent=err.message||'Could not create owner account.'}finally{b.disabled=false;b.textContent='Create owner account'}});
- $('loginForm').addEventListener('submit',async e=>{e.preventDefault();const b=$('loginBtn');b.disabled=true;b.textContent='Signing in securely…';try{const out=await authRequest('/token?grant_type=password',{email:OWNER_EMAIL,password:$('ownerPassword').value});saveAuth(out);$('ownerPassword').value='';await api('stats');showApp();try{await loadStats();await loadTable(activeTable);await loadBankSettings()}catch(loadErr){const msg='Signed in, but dashboard data could not load: '+(loadErr.message||'Tap Refresh to retry.');$('tableStatus').textContent=msg;toast(msg)}}catch(err){clearAuth();showLogin(/invalid login credentials|invalid_credentials/i.test(err.message||'')?'Email or password is incorrect. Tap “Forgot password?” to set a new password.':(err.message||'Sign-in failed. Please try again.'))}finally{b.disabled=false;b.textContent='Sign in securely'}});
- $('resetForm').addEventListener('submit',async e=>{e.preventDefault();const password=$('resetPassword').value;if(password.length<10){$('loginMsg').textContent='Use at least 10 characters.';return}if(password!==$('resetConfirmPassword').value){$('loginMsg').textContent='The passwords do not match.';return}const b=$('resetPasswordBtn');b.disabled=true;b.textContent='Saving password…';try{if(!sessionToken)throw new Error('Reset session missing. Request a fresh reset link.');const res=await fetch(AUTH+'/user',{method:'PUT',headers:{'Content-Type':'application/json','apikey':PUBLISHABLE_KEY,'Authorization':'Bearer '+sessionToken},body:JSON.stringify({password})});let out={};try{out=await res.json()}catch{}if(!res.ok)throw new Error(out.msg||out.message||out.error_description||out.error||'Could not save the new password.');clearAuth();$('resetForm').classList.add('hidden');$('loginForm').classList.remove('hidden');$('forgotPasswordBtn').classList.remove('hidden');$('loginMsg').textContent='Password updated. Sign in with your new password.';$('resetPassword').value='';$('resetConfirmPassword').value=''}catch(err){$('loginMsg').textContent=err.message||'Could not update password.'}finally{b.disabled=false;b.textContent='Save new password'}});
- $('forgotPasswordBtn').addEventListener('click',async()=>{const b=$('forgotPasswordBtn');b.disabled=true;b.textContent='Sending reset email…';$('loginMsg').textContent='Requesting a password reset for the authorized owner Gmail…';try{const redirectTo=window.location.origin+window.location.pathname;await authRequest('/recover?redirect_to='+encodeURIComponent(redirectTo),{email:OWNER_EMAIL});$('loginMsg').textContent='Reset request sent. Check '+OWNER_EMAIL+' Inbox and Spam. If no email arrives, check the Supabase Auth email/SMTP settings.'}catch(err){$('loginMsg').textContent='Reset request failed: '+(err.message||'Authentication service did not respond.')}finally{b.disabled=false;b.textContent='Forgot password? Email me a reset link'}});
- async function loadStats(){const out=await api('stats');for(const [key,id] of [['artistCount','artistCount'],['songCount','songCount'],['promoCount','promoCount'],['orderCount','orderCount']])$(id).textContent=out.stats[key]===null?'—':String(out.stats[key]??0)}
- async function loadUploadFeeRevenue(){
-  const status=$('uploadFeeRevenueStatus');
-  status.textContent='Loading recorded upload-fee payments securely…';
-  try{
-   if(!sessionToken)throw new Error('Sign in again to load owner revenue.');
-   const res=await fetch('https://wmtddmaxwulypvhjjntz.supabase.co/functions/v1/owner-dashboard',{method:'POST',headers:{'Content-Type':'application/json','apikey':PUBLISHABLE_KEY,'Authorization':'Bearer '+sessionToken},body:'{}'});
-   const out=await res.json();
-   if(!res.ok||!out.ok)throw new Error(out.error||'Could not load upload-fee records.');
-   const st=out.stats||{},money=v=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:0}).format(Number(v||0));
-   $('paidUploadFees').textContent=money(st.paidUploadFees);
-   $('paidUploadFeeCount').textContent=String(st.paidUploadFeeCount||0)+' payment(s) recorded as paid';
-   $('pendingUploadFees').textContent=money(st.pendingUploadFees);
-   $('pendingUploadFeeCount').textContent=String(st.pendingUploadFeeCount||0)+' pending attempt(s) · excluded from paid total';
-   status.textContent='Loaded from payment records. Paystack settlement/bank balance must be checked separately in Paystack.';
-  }catch(err){
-   status.textContent=err.message||'Revenue records could not be loaded. Use Refresh after signing in.';
-   $('paidUploadFees').textContent='—';$('paidUploadFeeCount').textContent='Not available';
-   $('pendingUploadFees').textContent='—';$('pendingUploadFeeCount').textContent='Not available';
-  }
+async function loadStats(){const d=await request('/api/admin/dashboard');const s=d.stats||{};const cards=[['Music',s.totalMusic,s.pendingMusic+' pending'],['Videos',s.totalVideos,s.pendingVideos+' pending'],['Pictures',s.totalPictures,s.pendingPictures+' pending'],['Users',s.totalUsers,'Active accounts']];$('stats').innerHTML=cards.map(x=>'<div class="stat"><span>'+x[0]+'</span><strong>'+Number(x[1]||0).toLocaleString('en-NG')+'</strong><small>'+x[2]+'</small></div>').join('');const bits=[];if(Number(s.totalSales||0)>0)bits.push(['Sales','₦'+Number(s.totalSales).toLocaleString('en-NG')]);if(Number(s.platformCommission||0)>0)bits.push(['Commission','₦'+Number(s.platformCommission).toLocaleString('en-NG')]);if(Number(s.producerPayouts||0)>0)bits.push(['Producer payouts','₦'+Number(s.producerPayouts).toLocaleString('en-NG')]);if(Number(s.totalOrders||0)>0)bits.push(['Orders',s.totalOrders]);$('finance').innerHTML=bits.length?bits.map(x=>'<span>'+x[0]+' <b>'+x[1]+'</b></span>').join(''):'Marketplace sales and orders have not started yet.';
+const recentSales=Array.isArray(d.recentSales)?d.recentSales:[];
+const salesPanel=$('recentMarketplaceSales');
+if(salesPanel){
+ const cash=v=>'₦'+Number(v||0).toLocaleString('en-NG');
+ salesPanel.innerHTML='<h2>Recent Marketplace Sales</h2><p class="muted">Latest confirmed paid producer-beat orders from the V101 production database.</p>'+(recentSales.length?recentSales.map(r=>'<article class="market-sale-card"><div class="market-sale-title">'+esc(r.beat_title||'Beat purchase')+'</div><div class="market-sale-meta"><strong>Producer:</strong> '+esc(r.producer_name||'—')+'<br><strong>Paid:</strong> '+esc(r.paid_at?new Date(r.paid_at).toLocaleString('en-NG'):'Date unavailable')+'</div><div class="market-sale-amounts"><div class="market-sale-amount"><span>Customer payment</span><strong>'+cash(r.amount_ngn)+'</strong></div><div class="market-sale-amount commission"><span>ALU commission</span><strong>'+cash(r.platform_fee_ngn)+'</strong></div><div class="market-sale-amount payout"><span>Producer payout</span><strong>'+cash(r.producer_payout_ngn)+'</strong></div></div></article>').join(''):'<div class="empty-state">No confirmed paid marketplace beat sales to display yet. Pending or unpaid orders are not counted as sales.</div>');
+}
+await loadGoogleAdsStatus();}
+const cfg={
+ songs:{title:'Music submissions',path:'/api/admin/songs',key:'songs',actions:['approved','published','rejected','archived']},
+ videos:{title:'Artist videos',path:'/api/admin/videos',key:'videos',actions:['approved','published','rejected']},
+ beats:{title:'Marketplace beats',path:'/api/admin/marketplace/beats',key:'beats',actions:['approved','rejected','archived']},
+ pictures:{title:'Picture posts',path:'/api/admin/pictures',key:'pictures',actions:['approved','published','rejected','hidden']},
+ withdrawals:{title:'Withdrawal requests',path:'/api/admin/withdrawals',key:'withdrawals',actions:[]},
+ campaignDeliveries:{title:'Campaign delivery tracking',path:'/api/admin/campaign-deliveries',key:'deliveries',actions:['queued','active','paused','failed','completed','cancelled']}
+};
+function displayRows(items){rows=items||[];const box=$('records');box.className='record-list';if(!rows.length){box.innerHTML=view==='campaignDeliveries'?'<div class="empty-state"><strong>Campaign delivery is ready for tracking.</strong><p>No paid campaign orders or delivery records have been created yet.</p><p>When an artist places a paid campaign order, it will appear here with its platform, package, artist, payment details and delivery status. You can then update the status and add delivery evidence.</p><p><strong>Checkout is still safely closed.</strong> No campaign payment will be accepted until promotion delivery is fully configured and tested.</p></div>':'<div class="empty-state">No records in this section yet.</div>';return;}const c=cfg[view]||{};box.innerHTML=rows.map((r,i)=>{let name='',meta='',img='',links=[];if(view==='songs'){name=r.title||'Untitled music';meta=[r.artist_name,r.genre,r.created_at?new Date(r.created_at).toLocaleString('en-NG'):''].filter(Boolean).join(' · ');img=r.cover_url;links=[['Listen to audio',r.audio_url],['Open artwork',r.cover_url]];}else if(view==='videos'){name=r.title||'Artist video';meta=[r.artist_name,r.status].filter(Boolean).join(' · ');img=r.thumbnail_url;links=[['Open video',r.video_url]];}else if(view==='beats'){name=r.title||'Marketplace beat';meta=[r.producer_name,r.genre,r.status].filter(Boolean).join(' · ');img=r.cover_url;links=[['Preview audio',r.audio_preview_url||r.audio_file_url]];}else if(view==='pictures'){name=r.caption||'Picture post';meta=[r.artist_name,r.status].filter(Boolean).join(' · ');img=r.image_url;links=[['Open picture',r.image_url]];}else if(view==='campaignDeliveries'){name=(r.promotion_title||'Campaign')+' · '+(r.platform||'platform');meta=[r.artist_name||r.display_name,r.package_key,'Order '+r.order_status,'₦'+Number(r.total_amount_ngn||0).toLocaleString('en-NG'),r.paid_at?'Paid '+new Date(r.paid_at).toLocaleString('en-NG'):'Not paid'].filter(Boolean).join(' · ');const info=(()=>{try{return JSON.parse(r.response_json||'{}')}catch{return {}}})();const updates=Array.isArray(info.admin_updates)?info.admin_updates:[];links=[];img='';r._deliveryNote=updates.length?updates[updates.length-1].note||'': '';}else if(view==='withdrawals'){name=r.account_name||'Withdrawal request';meta=[r.bank_name,r.account_number?'Account ending '+String(r.account_number).slice(-4):'',r.status].filter(Boolean).join(' · ');}else{name=r.release_title||r.title||'Distribution request';meta=[r.artist_name,r.status].filter(Boolean).join(' · ');}const thumb=img&&/^https?:/i.test(String(img))?'<img class="record-thumb" src="'+esc(img)+'" alt="">':'<div class="record-thumb" style="display:grid;place-items:center">♪</div>';const linkHtml=links.filter(x=>x[1]&&/^https?:/i.test(String(x[1]))).map(x=>'<a href="'+esc(x[1])+'" target="_blank" rel="noopener">'+x[0]+'</a>').join('');const actions=(cfg[view]?.actions||[]);const actionHtml=actions.length?'<div class="record-actions"><select data-status="'+i+'">'+['<option value="" selected disabled>Change status…</option>'].concat(actions.map(st=>'<option value="'+st+'">'+st+'</option>')).join('')+'</select>'+(view==='campaignDeliveries'?'<input data-note="'+i+'" maxlength="500" placeholder="Delivery note / evidence" value="'+esc(r._deliveryNote||'')+'">':'')+'<button class="secondary" data-row="'+i+'">Save</button>'+(view==='beats'?'<button data-row="'+i+'" data-publish="1">Approve &amp; Publish</button>':'')+'</div>':'';return '<article class="record-card">'+thumb+'<div><div class="record-name">'+esc(name)+'</div><div class="record-meta">'+esc(meta)+'</div><div class="record-links">'+linkHtml+'</div><div class="record-meta">Status: '+esc(r.status||'—')+'</div></div>'+actionHtml+'</article>';}).join('');}
+async function loadView(next=view){view=next;const room= view==='home'?'homeRoom':view==='connections'?'connectionsRoom':'managementRoom';document.querySelectorAll('.room').forEach(r=>r.classList.toggle('hidden',r.id!==room));$('viewTitle').textContent=cfg[view]?.title||({distribution:'Music distribution requests',payments:'Paystack configuration',liveFinancials:'LIVE financial allocations',songs:'Music submissions',videos:'Artist videos',beats:'Marketplace beats',pictures:'Picture posts',withdrawals:'Withdrawals',campaignDeliveries:'Campaign delivery'}[view]||view);document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('beatMasterSecurity').classList.toggle('hidden',view!=='beats');if(view==='home'){return;}if(view==='connections'){await loadGoogleAdsStatus();await loadYoutubeStatus();return;}$('message').textContent='Loading from Cloudflare…';$('records').innerHTML='';
+try{
+ if(cfg[view]){const d=await request(cfg[view].path+(view==='withdrawals'?'?limit=100':'?limit=100'));displayRows(d[cfg[view].key]||[]);}
+ else if(view==='distribution'){const d=await request('/api/admin/distribution',{method:'POST',body:{operation:'admin_list'}});displayRows(d.requests||[]);}
+ else if(view==='payments'){const d=await request('/api/payments/health');$('records').innerHTML='<div class="notice">Paystack secret configured: <strong>'+ (d.paystack_configured?'Yes':'No') +'</strong>. A live transaction and webhook still need a real end-to-end test.</div><div class="panel"><h2>Paystack card checkout test</h2><p class="muted">Admin-only ₦100 sandbox transaction. Uses the separate Paystack test key. It does not charge a real card or create a customer order.</p><button id="startPaystackSandbox">Start ₦100 sandbox card test</button><p id="paystackSandboxStatus" class="muted" aria-live="polite">Sandbox test is separate from live payments.</p></div>';rows=[];}
+ else if(view==='liveFinancials'){
+   const d=await request('/api/admin/live/financials');
+   const t=d.gift_totals||{},fmt=v=>'₦'+Number(v||0).toLocaleString('en-NG'),coins=v=>Number(v||0).toLocaleString('en-NG')+' coins';
+   const unspent=Number(d.unspent_viewer_coins||0),alloc=d.allocation_percentages||{};
+   const cards=[
+    ['Gift value recorded',fmt(t.gift_value_ngn),'Based on gifts actually sent'],
+    ['Artists · '+Number(alloc.artist||60)+'%',fmt(t.artist_value_ngn),coins(t.artist_coins)],
+    ['LIVE operating reserve · '+Number(alloc.operating_reserve||20)+'%',fmt(t.reserve_value_ngn),coins(t.reserve_coins)],
+    ['Owner share · '+Number(alloc.owner||20)+'%',fmt(t.owner_value_ngn),coins(t.owner_coins)]
+   ];
+   $('records').innerHTML='<div class="notice"><strong>Admin-only financial control.</strong> These are accounting allocations, not bank transfers. The 20% operating reserve is intended for the separate Wema account. Existing Access Bank/Paystack settlement settings are unchanged.</div><div class="grid">'+cards.map(c=>'<div class="stat"><span>'+esc(c[0])+'</span><strong>'+esc(c[1])+'</strong><small>'+esc(c[2])+'</small></div>').join('')+'</div><div class="panel"><h2>Viewer coin obligations</h2><p>Unspent viewer wallet balance: <strong>'+esc(coins(unspent))+'</strong></p><p>Value backing those unspent coins: <strong>'+esc(fmt(d.unspent_viewer_value_ngn))+'</strong></p><p class="muted">Unspent coin value is not counted as gift revenue or owner profit.</p></div><div class="panel"><h2>Bank transfer status</h2><p>Automatic bank transfers: <strong>Disabled</strong></p><p>Bank destination configured: <strong>No</strong></p><p class="muted">No money has been transferred to Wema or any personal account. Transfer functionality requires a separately approved, secure bank integration.</p></div><p class="muted">Approved allocation: 60% artists · 20% operating reserve · 20% owner share. Coin valuation: ₦15 per coin. Totals update from recorded LIVE gifts.</p>';rows=[];
  }
- $('refreshUploadFeeRevenueBtn').addEventListener('click',loadUploadFeeRevenue);
- async function loadPaymentReadiness(){try{const r=await fetch('https://wmtddmaxwulypvhjjntz.supabase.co/functions/v1/global-payments-health',{method:'POST',headers:{'Content-Type':'application/json','apikey':PUBLISHABLE_KEY},body:'{}'});const h=await r.json(),el=$('paymentReadinessStatus');if(!r.ok||!h.ok)throw new Error('Payment health check unavailable');el.textContent=h.paystack_mode==='live'?'Paystack: LIVE secret detected. A successful real transaction and webhook confirmation are still required before public launch.':h.paystack_mode==='test'?'Paystack: TEST key detected — live payments are not enabled yet.':h.paystack_mode==='missing'?'Paystack: secret key missing — checkout cannot initialize.':'Paystack: key is configured, but its mode could not be confirmed.';}catch(e){$('paymentReadinessStatus').textContent='Paystack status could not be checked. Do not assume live payments are ready.';}}
- async function loadBankSettings(){const out=await api('get_bank_settings'),b=out.bankSettings||{};$('ownerBankName').value=b.bankName||'';$('ownerBankAccountName').value=b.accountName||'';$('ownerBankAccountNumber').value=b.accountNumber||'';$('bankSettingsStatus').textContent=(b.bankName&&b.accountName&&b.accountNumber)?'Saved bank details loaded ✓':'No receiving bank details saved yet.';await loadPaymentReadiness();}
- $('bankSettingsBtn').addEventListener('click',async()=>{document.querySelectorAll('[data-table]').forEach(b=>b.classList.remove('active'));$('bankSettingsBtn').classList.add('active');$('recordsPanel').classList.add('hidden');$('bankSettingsPanel').classList.remove('hidden');try{await loadBankSettings()}catch(err){$('bankSettingsStatus').textContent=err.message||'Could not load bank details.'}});
- $('saveBankSettingsBtn').addEventListener('click',async()=>{const bankName=$('ownerBankName').value.trim(),accountName=$('ownerBankAccountName').value.trim(),accountNumber=$('ownerBankAccountNumber').value.replace(/\D/g,'');if(!bankName||!accountName||!/^\d{10}$/.test(accountNumber)){$('bankSettingsStatus').textContent='Enter bank name, account name and exactly 10 digits.';return}const b=$('saveBankSettingsBtn');b.disabled=true;b.textContent='Saving securely…';try{const out=await api('save_bank_settings',{bankName,accountName,accountNumber});$('bankSettingsStatus').textContent=out.message||'Receiving bank details saved ✓';$('ownerBankAccountNumber').value=accountNumber;toast('Receiving bank details saved ✓')}catch(err){$('bankSettingsStatus').textContent=err.message||'Could not save bank details.'}finally{b.disabled=false;b.textContent='Save Receiving Bank'}});
- function prettyKey(k){return k.replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase())}
- function actionBtn(op,id,label,kind='quiet'){return '<button class="'+kind+'" data-admin-action="'+op+'" data-id="'+esc(id)+'">'+label+'</button>'}
- function rowActions(row){
-  if(activeTable==='artists'){let out='';if(row.status==='pending')out+=actionBtn('approve',row.id,'Approve','primary')+actionBtn('reject',row.id,'Reject','danger');out+=row.suspended?actionBtn('restore',row.id,'Restore','primary'):actionBtn('suspend',row.id,'Suspend','danger');return out}
-  if(activeTable==='songs'){let out='';if(['pending','draft','approved'].includes(row.status))out+=actionBtn('approve',row.id,'Approve','primary');if(row.status!=='published')out+=actionBtn('publish',row.id,'Publish','primary');if(row.status!=='archived')out+=actionBtn('archive',row.id,'Archive');return out}
-  if(activeTable==='artist_videos'){let out='';if(row.status==='pending')out+=actionBtn('approve',row.id,'Approve','primary');if(row.status!=='published')out+=actionBtn('publish',row.id,'Publish','primary');if(row.status!=='rejected')out+=actionBtn('reject',row.id,'Reject','danger');return out}
-  if(activeTable==='marketplace_beats'){let out='';if(row.status!=='published')out+=actionBtn('publish',row.id,'Publish','primary');if(row.status!=='hidden')out+=actionBtn('hide',row.id,'Hide');if(row.status!=='rejected')out+=actionBtn('reject',row.id,'Reject','danger');return out}
-  if(activeTable==='picture_posts')return row.status==='hidden'?actionBtn('publish',row.id,'Publish','primary'):actionBtn('hide',row.id,'Hide','danger');
-  if(activeTable==='promotions'&&['pending','active'].includes(row.status))return (row.status==='pending'?actionBtn('activate',row.id,'Activate','primary'):'')+actionBtn('cancel',row.id,'Cancel','danger');
-  if(activeTable==='withdrawals'&&row.status==='pending')return actionBtn('approve',row.id,'Approve','primary')+actionBtn('reject',row.id,'Reject','danger');
-  if(activeTable==='withdrawals'&&row.status==='approved')return actionBtn('paid',row.id,'Mark paid','primary');
-  return '<span class="muted">—</span>'}
- async function performAdminAction(operation,id,button){const config={artists:{approve:'approved',reject:'rejected',suspend:'suspended',restore:'approved'},songs:{approve:'approved',publish:'published',archive:'archived'},artist_videos:{approve:'approved',publish:'published',reject:'rejected'},marketplace_beats:{publish:'published',hide:'hidden',reject:'rejected'},promotions:{activate:'active',cancel:'cancelled'},picture_posts:{publish:'published',hide:'hidden'},withdrawals:{approve:'approved',reject:'rejected',paid:'paid'}};const status=config[activeTable]?.[operation];if(!status||!id)return;if(!confirm('Confirm '+operation+' for this '+activeTable.slice(0,-1)+'?'))return;button.disabled=true;try{await api('update',{table:activeTable,id,operation,status});toast('Done — status updated');await loadTable(activeTable);await loadStats()}catch(err){toast(err.message||'Action failed');button.disabled=false}}
- function renderCell(k,v){
-  if(v&&typeof v==='object')v=JSON.stringify(v);
-  if(k==='status'&&v!==null&&v!==undefined){const s=String(v).toLowerCase().replace(/[^a-z0-9_-]/g,'');return '<span class="status-chip is-'+esc(s)+'">'+esc(v)+'</span>'}
-  if(k==='suspended'){const yes=v===true||String(v).toLowerCase()==='true';return '<span class="state-chip '+(yes?'yes':'no')+'">'+(yes?'Suspended':'Active')+'</span>'}
-  if(typeof v==='string'&&(v.startsWith('https://')||v.startsWith('http://'))){
-   const safe=esc(v);
-   if(/audio|music|preview/i.test(k))return '<audio controls preload="none" style="width:180px;max-width:100%" src="'+safe+'"></audio><div><a target="_blank" rel="noopener" href="'+safe+'">Open audio</a></div>';
-   if(/video/i.test(k))return '<video controls preload="metadata" playsinline style="width:200px;max-width:100%;border-radius:8px" src="'+safe+'"></video><div><a target="_blank" rel="noopener" href="'+safe+'">Open video</a></div>';
-   if(activeTable==='picture_posts'&&/image|picture|photo|media|attachment|asset/i.test(k))return '<a target="_blank" rel="noopener" href="'+safe+'" aria-label="Open picture preview"><img src="'+safe+'" alt="Picture post preview" loading="lazy" style="width:220px;max-width:100%;max-height:220px;object-fit:contain;border-radius:10px;border:1px solid #2c3040;background:#08090d" onerror="this.remove()"></a><div><a target="_blank" rel="noopener" href="'+safe+'">Open picture</a></div>';
-   if(/avatar|profile|photo|picture/i.test(k))return '<a target="_blank" rel="noopener" href="'+safe+'" aria-label="Open member profile photo"><img src="'+safe+'" alt="Member profile photo" loading="lazy" style="width:72px;height:72px;object-fit:cover;border-radius:50%;border:3px solid #ffd65a;background:#152c48;box-shadow:0 0 0 4px #ffd65a1c" onerror="this.style.display=\'none\'"></a>';
-   if(/image|cover|thumbnail/i.test(k))return '<a target="_blank" rel="noopener" href="'+safe+'"><img src="'+safe+'" alt="" loading="lazy" style="width:56px;height:56px;object-fit:cover;border-radius:8px"></a><div><a target="_blank" rel="noopener" href="'+safe+'">Open media</a></div>';
-  }
-  return esc(v===null?'—':v)
- }
- function renderRows(rows){
-  currentRows=rows||[];const wrap=$('tableWrap');
-  if(!currentRows.length){wrap.innerHTML='<div class="empty">No records returned for this section, or the table is empty.</div>';return}
-  if(activeTable==='profiles'){
-   const pick=(row,patterns)=>{for(const pattern of patterns){const key=Object.keys(row).find(k=>pattern.test(k));if(key&&row[key]!==null&&row[key]!==undefined&&String(row[key]).trim()!=='')return row[key]}return ''};
-   const avatarFor=row=>{const key=Object.keys(row).find(k=>/avatar|profile.*(url|image|photo|picture)|photo_url|picture_url|image_url/i.test(k)&&typeof row[k]==='string'&&/^https?:\/\//i.test(row[k]));return key?row[key]:''};
-   wrap.innerHTML='<div class="member-profile-list">'+currentRows.map(row=>{
-    const name=pick(row,[/^display_name$/i,/^full_name$/i,/^artist_name$/i,/^username$/i,/^name$/i,/^handle$/i,/^email$/i])||'Unnamed member';
-    const role=pick(row,[/^role$/i,/^account_type$/i,/^user_type$/i,/^type$/i])||'member';
-    const id=pick(row,[/^id$/i,/^user_id$/i,/^profile_id$/i]);
-    const created=pick(row,[/^created_at$/i,/^updated_at$/i]);
-    const avatar=avatarFor(row);const safe=esc(avatar);const initial=esc(String(name).trim().charAt(0).toUpperCase()||'M');
-    const picture=avatar?'<a href="'+safe+'" target="_blank" rel="noopener" aria-label="Open '+esc(name)+' profile photo"><img class="member-avatar" src="'+safe+'" alt="'+esc(name)+' profile photo" loading="lazy" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'grid\'"><span class="member-avatar-fallback">'+initial+'</span></a>':'<span class="member-avatar-fallback" style="display:grid">'+initial+'</span>';
-    return '<article class="member-profile-card"><div class="member-avatar-wrap">'+picture+'</div><div class="member-profile-info"><div class="member-profile-name">'+esc(name)+'</div><span class="member-profile-role">'+esc(role)+'</span>'+(id?'<div class="member-profile-meta">ID: '+esc(id)+'</div>':'')+(created?'<div class="member-profile-meta">Updated/created: '+esc(created)+'</div>':'')+'</div></article>'
-   }).join('')+'</div>';
-   return;
-  }
-  const allKeys=[...new Set(currentRows.flatMap(r=>Object.keys(r)))];const priority=['artist_name','title','status','suspended','audio_url','audio_preview_url','video_url','thumbnail_url','image_url','cover_url','price_ngn','amount_ngn','created_at','id'];const keys=[...priority.filter(k=>allKeys.includes(k)),...allKeys.filter(k=>!priority.includes(k))].slice(0,5);wrap.innerHTML='<table><thead><tr>'+keys.map(k=>'<th>'+esc(prettyKey(k))+'</th>').join('')+'<th>Admin actions</th></tr></thead><tbody>'+currentRows.map(row=>'<tr>'+keys.map(k=>{let v=row[k];if(v&&typeof v==='object')v=JSON.stringify(v);if(typeof v==='string'&&v.length>180)v=v.slice(0,177)+'…';return '<td data-label="'+esc(prettyKey(k))+'">'+renderCell(k,v)+'</td>'}).join('')+'<td data-label="Admin actions"><div class="actions">'+rowActions(row)+'</div></td></tr>').join('')+'</tbody></table>'
- }
- async function loadTable(table){activeTable=table;$('tableTitle').textContent=labels[table][0];$('tableDesc').textContent=labels[table][1];$('tableStatus').textContent='Loading…';$('tableWrap').innerHTML='<div class="empty">Fetching records securely…</div>';document.querySelectorAll('[data-table]').forEach(b=>b.classList.toggle('active',b.dataset.table===table));try{const out=await api('list',{table});renderRows(out.rows);$('tableStatus').textContent+='';
- $('tableStatus').textContent=currentRows.length+' records loaded · Showing up to 100'}catch(err){currentRows=[];$('tableStatus').textContent='Could not load records.';$('tableWrap').innerHTML='<div class="empty">'+esc(err.message||'Request failed.')+'</div>'}}
- $('tableWrap').addEventListener('click',e=>{const b=e.target.closest('[data-admin-action]');if(b)performAdminAction(b.dataset.adminAction,b.dataset.id,b)});
- $('loadBtn').addEventListener('click',()=>loadTable(activeTable));$('refreshBtn').addEventListener('click',async()=>{try{await loadStats();await loadUploadFeeRevenue();await loadTable(activeTable);toast('Dashboard refreshed')}catch(err){toast(err.message||'Refresh failed')}});
- document.querySelectorAll('[data-table]').forEach(b=>b.addEventListener('click',()=>{ $('recordsPanel').classList.remove('hidden'); $('bankSettingsPanel').classList.add('hidden'); $('bankSettingsBtn').classList.remove('active'); b.classList.add('active'); loadTable(b.dataset.table); }));
- $('exportBtn').addEventListener('click',()=>{if(!currentRows.length){toast('No records to export yet');return}const keys=[...new Set(currentRows.flatMap(r=>Object.keys(r)))];const cell=v=>'"'+String(v==null?'':typeof v==='object'?JSON.stringify(v):v).replace(/"/g,'""')+'"';const csv=[keys.map(cell).join(','),...currentRows.map(r=>keys.map(k=>cell(r[k])).join(','))].join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));const a=document.createElement('a');a.href=url;a.download='artist-level-up-'+activeTable+'.csv';a.click();URL.revokeObjectURL(url)});
- $('changePinBtn').addEventListener('click',async()=>{const password=prompt('Enter a new password (at least 10 characters).');if(password===null)return;if(password.length<10){toast('Use at least 10 characters');return}const confirmPassword=prompt('Enter the new password again.');if(confirmPassword===null)return;if(password!==confirmPassword){toast('Passwords do not match');return}try{const res=await fetch(AUTH+'/user',{method:'PUT',headers:{'Content-Type':'application/json','apikey':PUBLISHABLE_KEY,Authorization:'Bearer '+sessionToken},body:JSON.stringify({password})});const out=await res.json();if(!res.ok)throw new Error(out.msg||out.message||'Password could not be changed');toast('Password changed successfully')}catch(err){toast(err.message||'Could not change password')}});
- $('signOutBtn').addEventListener('click',async()=>{try{if(sessionToken)await fetch(AUTH+'/logout',{method:'POST',headers:{'apikey':PUBLISHABLE_KEY,Authorization:'Bearer '+sessionToken}})}catch{}clearAuth();showLogin('You have signed out of Owner Admin.')});
- if(sessionToken||refreshToken){showApp();api('stats').then(async()=>{await loadStats();await loadUploadFeeRevenue();await loadTable(activeTable);await loadBankSettings()}).catch(err=>{const detail=err&&err.message?err.message:'connection error';const expired=!refreshToken||/refresh token|invalid jwt|jwt expired|session expired|invalid token/i.test(detail);if(expired){clearAuth();showLogin('Your saved owner session has expired. Enter your owner password once to reconnect.')}else{const msg='Could not reconnect right now: '+detail+'. Your saved session is kept. Tap Refresh to retry.';const status=$('tableStatus');if(status)status.textContent=msg;const loginMsg=$('loginMsg');if(loginMsg)loginMsg.textContent=msg;}})}
-})();</script>
+ $('message').textContent='Loaded from V101 Cloudflare backend.';
+ }catch(e){$('message').textContent=e.message;$('records').innerHTML='<div class="notice error">'+esc(e.message)+'</div>';if(/session|admin access|expired/i.test(e.message))signedOut(e.message);}
+}
+async function verifyGoogleAdsAccounts(){const b=$('verifyGoogleAds'),out=$('googleAdsAccounts');b.disabled=true;out.textContent='Checking the connected Google Ads account…';try{const d=await request('/api/admin/google-ads/accounts');if(!d.connected)throw new Error(d.error||'Google Ads is not connected.');const accounts=d.accounts||[];out.textContent=accounts.length?'Verified. '+accounts.length+' accessible Google Ads account(s): '+accounts.map(a=>a.customer_id).join(', ')+'. API version '+(d.api_version||'')+'. No ads were created and no money was spent.':'Google Ads authorization worked, but no accessible customer accounts were returned. Check that the connected Google account has access to a Google Ads account.';}catch(e){out.textContent=e.message;}finally{b.disabled=false;}}
+$('verifyGoogleAds').addEventListener('click',verifyGoogleAdsAccounts);
+async function checkGoogleAdsProfile(){const b=$('googleAdsProfile'),out=$('googleAdsProfileResult');b.disabled=true;out.textContent='Reading Google Ads account profile…';try{const d=await request('/api/admin/google-ads/customer-profile?customer_id=6704118535');const a=d.customer||{};out.textContent='Account: '+(a.descriptive_name||'Name not set')+' | ID: '+a.customer_id+' | Currency: '+a.currency_code+' | Time zone: '+a.time_zone+' | Type: '+(a.manager?'Manager account':'Customer account')+' | '+(a.test_account?'Test account':'Production account')+'. Read-only check; no ads created and no money spent.';}catch(e){out.textContent=e.message;}finally{b.disabled=false;}}
+$('googleAdsProfile').addEventListener('click',checkGoogleAdsProfile);
 
-<script id="aluAdminRoomGroups">
-(function(){
- 'use strict';
- var nav=document.querySelector('nav.tabs[aria-label="Admin sections"]');
- var app=document.getElementById('appView');
- if(!nav||!app||nav.dataset.roomsReady==='1')return;
- var groups=[
-  {id:'artists',icon:'🎤',title:'Artist & Accounts',items:[['artists','🎤 Artists'],['profiles','👤 Profiles']]},
-  {id:'creative',icon:'🎨',title:'Creative Library',items:[['songs','🎵 Music'],['artist_videos','🎬 Videos'],['marketplace_beats','🎹 Beats'],['picture_posts','🖼️ Picture Preview']]},
-  {id:'business',icon:'💼',title:'Business & Finance',items:[['promotions','📣 Promotions'],['marketplace_orders','🛒 Orders'],['withdrawals','💸 Withdrawals'],['bankSettingsBtn','🏦 Receiving Bank']]}
- ];
- var landing=document.createElement('section');
- landing.id='adminRoomLanding';landing.className='admin-room-landing';
- landing.innerHTML='<div class="admin-room-card-grid"></div>';
- var cardGrid=landing.querySelector('.admin-room-card-grid');
- groups.forEach(function(group){
-  var card=document.createElement('article');card.className='admin-room-entry';
-  var icon=document.createElement('div');icon.className='admin-room-entry-icon';icon.textContent=group.icon;
-  var title=document.createElement('h3');title.textContent=group.title;
-  var button=document.createElement('button');button.type='button';button.className='primary admin-room-enter';button.textContent='Open room';
-  button.addEventListener('click',function(){openRoom(group.id);});
-  card.append(icon,title,button);cardGrid.appendChild(card);
- });
- var roomBar=document.createElement('div');roomBar.id='adminRoomBar';roomBar.className='admin-room-bar hidden';
- var back=document.createElement('button');back.type='button';back.className='quiet';back.textContent='← Rooms';back.addEventListener('click',showLanding);
- var roomTitle=document.createElement('div');roomTitle.className='admin-room-current';
- var roomName=document.createElement('h2');roomName.id='adminRoomTitle';
- roomTitle.append(roomName);roomBar.append(back,roomTitle);
- var shortcuts=document.createElement('nav');shortcuts.className='admin-room-shortcuts';shortcuts.setAttribute('aria-label','Room shortcuts');
- groups.forEach(function(group){
-  var b=document.createElement('button');b.type='button';b.className='admin-room-shortcut';b.dataset.shortcut=group.id;
-  b.innerHTML='<span>'+group.icon+'</span><span>'+group.title+'</span>';
-  b.addEventListener('click',function(){openRoom(group.id);});
-  shortcuts.appendChild(b);
- });
- nav.parentNode.insertBefore(landing,nav);
- nav.parentNode.insertBefore(roomBar,nav);
- document.body.appendChild(shortcuts);
- nav.classList.add('admin-room-tabs','hidden');
- groups.forEach(function(group){
-  group.items.forEach(function(item){var b=item[0]==='bankSettingsBtn'?document.getElementById(item[0]):nav.querySelector('[data-table="'+item[0]+'"]');if(b){b.dataset.room=group.id;b.hidden=true;}});
- });
- function showLanding(){
-  landing.classList.remove('hidden');roomBar.classList.add('hidden');nav.classList.add('hidden');
-  document.getElementById('recordsPanel').classList.add('hidden');
-  document.getElementById('bankSettingsPanel').classList.add('hidden');
-  document.querySelectorAll('[data-table]').forEach(function(b){b.classList.remove('active');});
-  document.getElementById('bankSettingsBtn').classList.remove('active');
-  shortcuts.querySelectorAll('[data-shortcut]').forEach(function(b){b.classList.remove('active');});
- }
- function openRoom(id){
-  var group=groups.find(function(g){return g.id===id;});if(!group)return;
-  landing.classList.add('hidden');roomBar.classList.remove('hidden');nav.classList.remove('hidden');
-  roomName.textContent=group.icon+' '+group.title;
-  shortcuts.querySelectorAll('[data-shortcut]').forEach(function(b){b.classList.toggle('active',b.dataset.shortcut===id);});
-  groups.forEach(function(g){g.items.forEach(function(item){var b=item[0]==='bankSettingsBtn'?document.getElementById(item[0]):nav.querySelector('[data-table="'+item[0]+'"]');if(b)b.hidden=g.id!==id;});});
-  var first=group.items[0],b=first[0]==='bankSettingsBtn'?document.getElementById(first[0]):nav.querySelector('[data-table="'+first[0]+'"]');
-  if(b)b.click();
- }
- nav.dataset.roomsReady='1';
- showLanding();
+$('youtubeConnect').addEventListener('click',async()=>{const b=$('youtubeConnect');b.disabled=true;$('youtubeStatus').textContent='Opening YouTube authorization…';try{const d=await request('/api/admin/youtube/oauth/start');if(!d.authorization_url)throw new Error('YouTube authorization link was not returned.');location.href=d.authorization_url;}catch(e){$('youtubeStatus').textContent=e.message;b.disabled=false;}});
+$('googleAdsConnect').addEventListener('click',async()=>{const b=$('googleAdsConnect');b.disabled=true;$('googleAdsStatus').textContent='Opening Google authorization…';try{const d=await request('/api/admin/google-ads/oauth/start');if(!d.authorization_url)throw new Error('Google authorization link was not returned.');location.href=d.authorization_url;}catch(e){$('googleAdsStatus').textContent=e.message;b.disabled=false;}});
+$('signin').addEventListener('click',login);$('password').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
+const resetToken=new URLSearchParams(location.search).get('auth_reset')||'';
+function showLoginPanel(id){['login','setup','resetRequest','resetFinish'].forEach(x=>$(x).classList.toggle('hidden',x!==id));}
+$('forgotLink').addEventListener('click',e=>{e.preventDefault();$('resetEmail').value=$('email').value.trim();$('resetRequestMsg').textContent='';showLoginPanel('resetRequest');});
+$('backToLogin').addEventListener('click',()=>showLoginPanel('login'));
+$('sendReset').addEventListener('click',async()=>{const b=$('sendReset');b.disabled=true;$('resetRequestMsg').textContent='Sending request…';try{const d=await request('/auth/password-reset/request',{method:'POST',body:{email:$('resetEmail').value.trim()}});$('resetRequestMsg').textContent=d.message||'If the account is verified, a reset link has been sent. Check your inbox and spam folder.';}catch(e){$('resetRequestMsg').textContent=e.message;}finally{b.disabled=false;}});
+$('savePassword').addEventListener('click',async()=>{const p=$('newPassword').value,q=$('confirmPassword').value,b=$('savePassword');if(p.length<12){$('resetFinishMsg').textContent='Your new password must be at least 12 characters.';return;}if(p!==q){$('resetFinishMsg').textContent='The passwords do not match.';return;}b.disabled=true;$('resetFinishMsg').textContent='Updating password…';try{const d=await request('/auth/password-reset',{method:'POST',body:{token:resetToken,password:p}});$('resetFinishMsg').textContent=d.message||'Password updated. You can now sign in.';history.replaceState({},'',location.pathname);$('email').value=$('resetEmail').value.trim()||$('email').value;setTimeout(()=>showLoginPanel('login'),1800);}catch(e){$('resetFinishMsg').textContent=e.message;}finally{b.disabled=false;}});
+if(resetToken){showLoginPanel('resetFinish');}else{showLoginPanel('login');}
+$('logout').addEventListener('click',async()=>{try{await request('/auth/logout',{method:'POST'})}catch{}signedOut('You have signed out.');});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b)loadView(b.dataset.view)});
+$('secureBeatMasters').addEventListener('click',async()=>{const b=$('secureBeatMasters'),out=$('beatMasterSecurityStatus');if(!confirm('Secure existing paid beat masters now? Each master will be copied to private storage and its old public master deleted only after the private copy is verified. Public previews will remain available.'))return;b.disabled=true;out.textContent='Verifying administrator access and moving existing paid masters. Keep this page open…';try{const d=await request('/api/admin/marketplace/migrate-private-masters',{method:'POST',body:{}});if(!d.ok)throw new Error(d.error||'Private master migration did not complete.');out.textContent='Migration finished: '+Number(d.migrated||0)+' moved · '+Number(d.skipped||0)+' skipped · '+Number(d.failed||0)+' failed.';await loadView('beats');}catch(err){out.textContent='Could not secure existing masters: '+String(err.message||err).slice(0,220);}finally{b.disabled=false;}});
+$('refresh').addEventListener('click',async()=>{try{await loadStats();await loadView(view)}catch(e){$('message').textContent=e.message}});
+$('records').addEventListener('click',async e=>{const testBtn=e.target.closest('#startPaystackSandbox');if(testBtn){testBtn.disabled=true;const out=$('paystackSandboxStatus');try{out.textContent='Creating secure ₦100 sandbox checkout…';const d=await request('/api/admin/paystack/test/initialize',{method:'POST',body:{}});if(!d.authorization_url||!String(d.reference||'').startsWith('ALU-TEST-'))throw new Error('Paystack did not return a valid sandbox checkout.');out.textContent='Sandbox checkout ready. Opening Paystack…';location.href=d.authorization_url;}catch(err){out.textContent='Could not start sandbox checkout: '+err.message;testBtn.disabled=false;}return;}const b=e.target.closest('[data-row]');if(!b)return;const i=Number(b.dataset.row),row=rows[i],id=row?.id,status=b.dataset.publish==='1'?'approved':document.querySelector('[data-status="'+i+'"]').value;if(!id||!status)return;if(!confirm(b.dataset.publish==='1'?'Approve and publish this beat to the Marketplace now?':'Change this record status to '+status+'?'))return;b.disabled=true;try{let path=cfg[view].path+'/'+encodeURIComponent(id);const noteField=document.querySelector('[data-note="'+i+'"]');await request(path,{method:'PATCH',body:{status,...(noteField?{note:noteField.value.trim()}: {})}});await loadView(view);await loadStats()}catch(err){$('message').textContent=err.message;b.disabled=false}});
+if(token){request('/api/admin/session').then(s=>{if(!s.isAdmin)throw new Error('Admin access required');signedIn();return loadStats()}).then(()=>loadView(view)).then(()=>verifyPaystackSandboxReturn()).catch(e=>signedOut(e.message));}
 })();
-</script>
-
-
-<style>
-/* V101 owner recovery: keep the button tappable on mobile */
-#loginView{position:relative;z-index:20}
-#forgotPasswordBtn{position:relative;z-index:21;pointer-events:auto;touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:rgba(255,214,90,.25)}
-</style>
-<script id="aluOwnerRecoveryClickSafety">
-(function(){
- 'use strict';
- function wireRecovery(){
-  var button=document.getElementById('forgotPasswordBtn');
-  var message=document.getElementById('loginMsg');
-  if(!button||button.dataset.recoverySafety==='1')return;
-  button.dataset.recoverySafety='1';
-  button.addEventListener('click',async function(event){
-   event.preventDefault();
-   event.stopImmediatePropagation();
-   if(button.disabled)return;
-   button.disabled=true;
-   button.textContent='Sending reset email…';
-   if(message)message.textContent='Sending password reset request…';
-   try{
-    var response=await fetch('https://wmtddmaxwulypvhjjntz.supabase.co/auth/v1/recover?redirect_to='+encodeURIComponent(window.location.origin+window.location.pathname),{
-     method:'POST',
-     headers:{'Content-Type':'application/json','apikey':'sb_publishable_Nyf4sJQHvTIQSBQXbV2Rtw_VSbZjia8'},
-     body:JSON.stringify({email:'otunbacashmonnie1@gmail.com'})
-    });
-    var data={};
-    try{data=await response.json()}catch(_){}
-    if(!response.ok)throw new Error(data.msg||data.message||data.error_description||data.error||('Request failed (HTTP '+response.status+').'));
-    if(message)message.textContent='Reset request sent. Check your Gmail Inbox and Spam.';
-   }catch(error){
-    if(message)message.textContent='Reset failed: '+(error&&error.message?error.message:'Could not contact the sign-in service. Check your internet and try again.');
-   }finally{
-    button.disabled=false;
-    button.textContent='Forgot password? Email me a reset link';
-   }
-  },true);
- }
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',wireRecovery,{once:true});else wireRecovery();
-})();
-</script>
-
-</body></html>
+</script></body></html>

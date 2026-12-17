@@ -2830,7 +2830,8 @@ async function audioPromoArtistRoute(request,env,userId) {
   if(!artist) return json({error:"An approved artist account is required."},403,cors);
   if(request.method==="GET") {
     const rows=await env.DB.prepare("SELECT id,title,song_id,hook_start_seconds,hook_end_seconds,hook_duration_seconds,budget_ngn,spent_ngn,status,review_note,created_at,updated_at FROM audio_promo_campaigns WHERE user_id=? ORDER BY created_at DESC LIMIT 100").bind(userId).all();
-    return json({ok:true,campaigns:rows.results||[]},200,cors);
+    const songs=await env.DB.prepare("SELECT id,title,duration_seconds,audio_url FROM songs WHERE artist_id=? AND status='published' ORDER BY created_at DESC LIMIT 200").bind(artist.id).all();
+    return json({ok:true,campaigns:rows.results||[],songs:songs.results||[]},200,cors);
   }
   if(request.method!=="POST") return json({error:"Method not allowed"},405,cors);
   const body=await readJson(request);

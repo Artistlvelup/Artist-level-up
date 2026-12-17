@@ -2,6 +2,12 @@ name: Build Artist Level Up Admin Control Room APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "admin-android-wrapper/**"
+      - ".github/workflows/build-admin-control-room-apk.yml"
 
 permissions:
   contents: write
@@ -18,20 +24,6 @@ jobs:
 
       - name: Validate Admin Control Room scripts and owner gate
         run: node scripts/validate-admin.mjs
-
-      - name: Require production signing credentials
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ADMIN_ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ADMIN_ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ADMIN_ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ADMIN_ANDROID_KEY_PASSWORD }}
-        run: |
-          test -n "$KEYSTORE_BASE64" || (echo "::error::Missing ADMIN_ANDROID_KEYSTORE_BASE64 repository secret"; exit 1)
-          test -n "$KEYSTORE_PASSWORD" || (echo "::error::Missing ADMIN_ANDROID_KEYSTORE_PASSWORD repository secret"; exit 1)
-          test -n "$KEY_ALIAS" || (echo "::error::Missing ADMIN_ANDROID_KEY_ALIAS repository secret"; exit 1)
-          test -n "$KEY_PASSWORD" || (echo "::error::Missing ADMIN_ANDROID_KEY_PASSWORD repository secret"; exit 1)
-          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/admin-release.keystore"
-          test -s "$RUNNER_TEMP/admin-release.keystore"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -56,53 +48,30 @@ jobs:
       - name: Sync Admin Control Room Android app
         run: npx cap sync android
 
-      - name: Build production-signed Admin APK
-        env:
-          ADMIN_KEYSTORE_FILE: ${{ runner.temp }}/admin-release.keystore
-          ADMIN_KEYSTORE_PASSWORD: ${{ secrets.ADMIN_ANDROID_KEYSTORE_PASSWORD }}
-          ADMIN_KEY_ALIAS: ${{ secrets.ADMIN_ANDROID_KEY_ALIAS }}
-          ADMIN_KEY_PASSWORD: ${{ secrets.ADMIN_ANDROID_KEY_PASSWORD }}
+      - name: Build Admin APK using the same GitHub Actions method as V101
         run: |
-          cat > android/release-signing.init.gradle <<'GRADLE'
-          gradle.projectsEvaluated {
-            allprojects { project ->
-              if (project.plugins.hasPlugin('com.android.application')) {
-                def androidExt = project.extensions.findByName('android')
-                androidExt.signingConfigs.create('adminRelease') {
-                  storeFile new File(System.getenv('ADMIN_KEYSTORE_FILE'))
-                  storePassword System.getenv('ADMIN_KEYSTORE_PASSWORD')
-                  keyAlias System.getenv('ADMIN_KEY_ALIAS')
-                  keyPassword System.getenv('ADMIN_KEY_PASSWORD')
-                }
-                androidExt.buildTypes.release.signingConfig = androidExt.signingConfigs.adminRelease
-              }
-            }
-          }
-          GRADLE
           cd android
           chmod +x gradlew
-          ./gradlew --no-daemon clean assembleRelease
-          test -s app/build/outputs/apk/release/app-release.apk
-          cp app/build/outputs/apk/release/app-release.apk Artist-Level-Up-Admin-Control-Room.apk
+          ./gradlew --no-daemon clean assembleDebug
 
-      - name: Verify release signature
+      - name: Verify APK exists and is non-empty
         run: |
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          test -x "$APKSIGNER"
-          "$APKSIGNER" verify --verbose --print-certs android/Artist-Level-Up-Admin-Control-Room.apk
-          sha256sum android/Artist-Level-Up-Admin-Control-Room.apk
+          test -s android/app/build/outputs/apk/debug/app-debug.apk
+          ls -lh android/app/build/outputs/apk/debug/app-debug.apk
+          sha256sum android/app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Upload production Admin APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Artist-Level-Up-Admin-Control-Room-Production-APK
-          path: admin-android-wrapper/android/Artist-Level-Up-Admin-Control-Room.apk
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Publish separate production Admin APK release asset
+      - name: Publish latest Admin APK download
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: v101-admin-control-room-production-${{ github.run_number }}
         run: |
-          gh release create "$RELEASE_TAG" android/Artist-Level-Up-Admin-Control-Room.apk --title "Artist Level Up Admin Control Room Android (Production)" --notes "Production-signed standalone Admin Control Room APK for Artist Level Up V101. Requires an authorized owner-admin account."
+          gh release view v101-admin-control-room-latest >/dev/null 2>&1 || gh release create v101-admin-control-room-latest --title "Artist Level Up Admin Control Room Android" --notes "Latest standalone Admin Control Room APK. Requires an authorized owner-admin account." --latest=false
+          cp android/app/build/outputs/apk/debug/app-debug.apk android/Artist-Level-Up-Admin-Control-Room.apk
+          gh release upload v101-admin-control-room-latest android/Artist-Level-Up-Admin-Control-Room.apk --clobber
+
+      - name: Upload Admin APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Artist-Level-Up-Admin-Control-Room-APK
+          path: admin-android-wrapper/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

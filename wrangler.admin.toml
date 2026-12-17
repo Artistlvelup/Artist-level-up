@@ -4,4 +4,4 @@ workers_dev = true
 
 [assets]
 directory = "./admin-control"
-not_found_handling = "404"
+not_found_handling = "single-page-application"

@@ -1,0 +1,7 @@
+name = "artist-level-up-admin-v101"
+compatibility_date = "2026-12-17"
+workers_dev = true
+
+[assets]
+directory = "./admin-control"
+not_found_handling = "404"

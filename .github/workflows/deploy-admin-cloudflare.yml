@@ -1,0 +1,33 @@
+name: Deploy V101 Admin Control Room to Cloudflare
+
+on:
+  push:
+    branches:
+      - cloudflare-admin-hosting-v101
+    paths:
+      - "admin-control/**"
+      - "wrangler.admin.toml"
+      - ".github/workflows/deploy-admin-cloudflare.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: artist-level-up-admin-v101-cloudflare
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout isolated Admin hosting branch
+        uses: actions/checkout@v4
+
+      - name: Deploy Admin static assets to a separate Cloudflare Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.x"
+          command: deploy --config wrangler.admin.toml

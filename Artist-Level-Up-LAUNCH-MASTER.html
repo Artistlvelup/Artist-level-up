@@ -2094,4 +2094,95 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
 })();
 </script>
 
+
+<script id="aluAudioPromoDashboardV1">
+/* V101 artist-owned audio promotion dashboard. Authenticates against the existing Worker session API. */
+(function(){
+ 'use strict';
+ const TOKEN_KEY='alu_v101_session_token';
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const money=v=>'₦'+Number(v||0).toLocaleString('en-NG');
+ let songs=[],campaigns=[],busy=false;
+ const style=document.createElement('style');
+ style.textContent='#aluPromoDash{position:fixed;inset:0;z-index:10020;background:rgba(0,0,0,.82);display:none;overflow:auto;padding:18px;box-sizing:border-box}#aluPromoDash .alu-promo-box{max-width:720px;margin:4vh auto;background:#171717;color:#fff;border:1px solid #b99232;border-radius:18px;padding:18px;box-shadow:0 18px 60px #000}#aluPromoDash input,#aluPromoDash select{box-sizing:border-box;width:100%;padding:12px;border-radius:9px;border:1px solid #555;background:#242424;color:#fff;margin:5px 0 12px}#aluPromoDash button{border:0;border-radius:9px;padding:10px 14px;font-weight:700;cursor:pointer}#aluPromoDash .primary{background:#f2c34a;color:#151515}#aluPromoDash .secondary{background:#333;color:#fff}#aluPromoDash .alu-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}#aluPromoDash .alu-card{background:#222;border:1px solid #444;border-radius:12px;padding:12px;margin:9px 0}#aluPromoDash .muted{color:#bbb;font-size:13px}@media(max-width:560px){#aluPromoDash .alu-grid{grid-template-columns:1fr}#aluPromoDash{padding:8px}#aluPromoDash .alu-promo-box{margin:2vh auto;padding:13px}}';
+ document.head.appendChild(style);
+ const root=document.createElement('div');root.id='aluPromoDash';
+ root.innerHTML='<div class="alu-promo-box"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><b style="color:#f2c34a">🎧 Artist Audio Promotions</b><div class="muted">Promote your released song inside Artist Level Up.</div></div><button class="secondary" id="aluPromoClose">✕</button></div><div id="aluPromoBody" style="margin-top:16px">Loading…</div></div>';
+ document.body.appendChild(root);
+ const body=root.querySelector('#aluPromoBody');
+ function token(){return sessionStorage.getItem(TOKEN_KEY)||''}
+ async function api(path,options={}){
+  const headers=new Headers(options.headers||{});
+  if(token())headers.set('Authorization','Bearer '+token());
+  if(options.body&&!(options.body instanceof FormData))headers.set('Content-Type','application/json');
+  const res=await fetch(path,{...options,headers});
+  const data=await res.json().catch(()=>({error:'The server returned an invalid response.'}));
+  if(!res.ok)throw new Error(data.error||('Request failed ('+res.status+')'));
+  return data;
+ }
+ function showLogin(error=''){
+  body.innerHTML='<h3>Sign in to continue</h3><p class="muted">Use the verified email and password for your Artist Level Up artist account.</p>'+(error?'<p style="color:#ff9a9a">'+esc(error)+'</p>':'')+'<form id="aluPromoLogin"><label>Email address</label><input name="email" type="email" autocomplete="username" required><label>Password</label><input name="password" type="password" autocomplete="current-password" required><button class="primary" type="submit">Sign in securely</button></form><p class="muted">Your password is sent only to the Artist Level Up sign-in endpoint. The session token is kept for this browser session.</p>';
+  body.querySelector('#aluPromoLogin').addEventListener('submit',async e=>{
+   e.preventDefault();if(busy)return;busy=true;
+   const btn=e.currentTarget.querySelector('button');btn.disabled=true;btn.textContent='Signing in…';
+   try{const fd=new FormData(e.currentTarget);const data=await api('/auth/login',{method:'POST',body:JSON.stringify({email:fd.get('email'),password:fd.get('password')})});if(!data.token)throw new Error('Sign-in did not return a session token.');sessionStorage.setItem(TOKEN_KEY,data.token);await loadDashboard();}
+   catch(err){showLogin(err.message)}
+   finally{busy=false}
+  });
+ }
+ function renderDashboard(){
+  body.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">Create a promotion</h3><button class="secondary" id="aluPromoLogout">Sign out</button></div><p class="muted">Choose one of your published songs, upload a short spoken introduction, and select a 5–10 second hook.</p><form id="aluPromoCreate"><label>Promotion title</label><input name="title" maxlength="100" placeholder="e.g. My new single is out now" required><label>Published song</label><select name="song_id" required><option value="">Choose your song</option>'+songs.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.title)+'</option>').join('')+'</select><label>Spoken introduction audio (MP3, M4A, AAC, OGG, WAV or WebM · max 15 MB)</label><input name="intro" type="file" accept="audio/*" required><div class="alu-grid"><div><label>Hook start (seconds)</label><input name="hook_start_seconds" type="number" min="0" step="0.1" value="0" required></div><div><label>Hook end (seconds)</label><input name="hook_end_seconds" type="number" min="5" step="0.1" value="5" required></div></div><label>Total promotion budget (NGN)</label><input name="budget_ngn" type="number" min="1000" step="1" value="1000" required><button class="primary" type="submit">Upload and continue to payment</button></form><div id="aluPromoMessage" class="muted" style="margin-top:10px"></div><h3 style="margin-top:22px">Your promotions</h3><div id="aluPromoCampaigns">'+campaigns.map(c=>'<div class="alu-card"><b>'+esc(c.title)+'</b><div class="muted">'+esc(c.status)+' · '+money(c.budget_ngn)+' budget · '+esc(c.hook_duration_seconds)+' sec hook</div>'+(c.review_note?'<div class="muted">'+esc(c.review_note)+'</div>':'')+'</div>').join('')+'</div>';
+  body.querySelector('#aluPromoLogout').onclick=()=>{sessionStorage.removeItem(TOKEN_KEY);showLogin()};
+  body.querySelector('#aluPromoCreate').addEventListener('submit',submitCampaign);
+ }
+ async function loadDashboard(){
+  body.textContent='Loading your artist promotions…';
+  try{
+   const data=await api('/api/me/audio-promotions',{method:'GET'});
+   songs=Array.isArray(data.songs)?data.songs:[];
+   campaigns=Array.isArray(data.campaigns)?data.campaigns:[];
+   renderDashboard();
+   if(!songs.length)body.querySelector('#aluPromoCreate').innerHTML='<p class="muted">You need at least one published song before creating an audio promotion.</p>';
+  }catch(err){if(/session|sign in|unauthorized/i.test(err.message))showLogin('Your session has expired. Please sign in again.');else body.innerHTML='<p style="color:#ffaaaa">'+esc(err.message)+'</p><button class="secondary" id="aluPromoRetry">Retry</button>';}
+ }
+ async function submitCampaign(e){
+  e.preventDefault();if(busy)return;busy=true;
+  const form=e.currentTarget,btn=form.querySelector('button[type="submit"]'),msg=body.querySelector('#aluPromoMessage');
+  const old=btn.textContent;btn.disabled=true;btn.textContent='Uploading introduction…';msg.textContent='Preparing secure upload…';
+  try{
+   const fd=new FormData(form),file=fd.get('intro');
+   if(!(file instanceof File)||!file.size)throw new Error('Choose an audio introduction file.');
+   const start=Number(fd.get('hook_start_seconds')),end=Number(fd.get('hook_end_seconds')),duration=end-start;
+   if(!Number.isFinite(start)||!Number.isFinite(end)||duration<5||duration>10)throw new Error('The song hook must be between 5 and 10 seconds.');
+   const mime=file.type||(/\.m4a$/i.test(file.name)?'audio/mp4':/\.wav$/i.test(file.name)?'audio/wav':'audio/mpeg');
+   const intent=await api('/api/me/audio-promotions/upload-intent',{method:'POST',body:JSON.stringify({filename:file.name,contentType:mime,size:file.size})});
+   const uploaded=await fetch(intent.upload_url,{method:'PUT',headers:intent.headers||{'Content-Type':mime},body:file});
+   if(!uploaded.ok)throw new Error('The introduction upload failed. Please try again.');
+   msg.textContent='Creating your promotion…';btn.textContent='Saving promotion…';
+   const created=await api('/api/me/audio-promotions',{method:'POST',body:JSON.stringify({title:fd.get('title'),song_id:fd.get('song_id'),intro_audio_key:intent.object_key,hook_start_seconds:start,hook_end_seconds:end,budget_ngn:Number(fd.get('budget_ngn'))})});
+   msg.textContent='Promotion saved. Opening secure payment…';btn.textContent='Opening payment…';
+   const checkout=await api('/api/me/audio-promotions/checkout',{method:'POST',body:JSON.stringify({campaign_id:created.campaign_id})});
+   if(!checkout.authorization_url)throw new Error('Payment link was not returned. Your promotion is saved as awaiting payment.');
+   location.href=checkout.authorization_url;
+  }catch(err){msg.textContent=err.message;btn.disabled=false;btn.textContent=old;busy=false;return;}
+  busy=false;
+ }
+ async function verifyReturn(){
+  const params=new URLSearchParams(location.search);
+  if(params.get('audio_promo_payment')!=='return')return;
+  const reference=params.get('reference')||params.get('trxref');
+  if(!reference||!token())return;
+  try{await api('/api/me/audio-promotions/verify',{method:'POST',body:JSON.stringify({reference})});history.replaceState({},'',location.pathname);if(root.style.display==='block')await loadDashboard();}
+  catch(err){console.warn('Audio promotion payment verification pending',err.message);}
+ }
+ function open(){root.style.display='block';if(token())loadDashboard();else showLogin();}
+ root.querySelector('#aluPromoClose').onclick=()=>root.style.display='none';
+ root.addEventListener('click',e=>{if(e.target===root)root.style.display='none'});
+ const nav=document.querySelector('.nav');
+ if(nav&&!nav.querySelector('[data-alu-audio-promo-open]')){const b=document.createElement('button');b.type='button';b.dataset.aluAudioPromoOpen='1';b.textContent='🎧 Audio Promo';b.addEventListener('click',open);nav.appendChild(b);}
+ verifyReturn();
+ window.ALU_AUDIO_PROMO_DASHBOARD={open,refresh:loadDashboard};
+})();
+</script>
+
 </body></html>

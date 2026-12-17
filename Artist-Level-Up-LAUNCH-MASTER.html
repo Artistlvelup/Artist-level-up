@@ -1966,4 +1966,117 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
 })();
 </script>
 
+
+<script id="aluInStreamAudioPromoV1">
+/* V101 owned in-stream audio promotions.
+   Uses a separate media element so the main track and queue position remain intact. */
+(function(){
+  'use strict';
+  const main=document.getElementById('audioEngine');
+  if(!main)return;
+  let feed=[],feedAt=0,playsSincePromo=0,promo=null,promoAudio=null,phase='idle';
+  let savedTime=0,savedVolume=1,shouldResume=false,userStopped=false,internalPause=false;
+  const cooldownMs=8*60*1000;
+  let lastPromoAt=0;
+  const panel=document.createElement('div');
+  panel.id='aluAudioPromoNotice';
+  panel.setAttribute('role','status');
+  panel.style.cssText='display:none;position:fixed;left:12px;right:12px;bottom:145px;z-index:5000;background:#171717;border:1px solid #d4af37;border-radius:14px;padding:12px 14px;color:#fff;box-shadow:0 12px 34px rgba(0,0,0,.55);font:14px system-ui';
+  panel.innerHTML='<div style="display:flex;align-items:center;gap:10px"><span style="font-size:22px">📢</span><div style="flex:1;min-width:0"><b style="color:#f4c542">Sponsored Audio Promotion</b><div id="aluAudioPromoText" style="font-size:12px;color:#ddd;margin-top:3px">Artist promotion</div></div><button type="button" id="aluAudioPromoStop" style="background:#f4c542;color:#111;border:0;border-radius:9px;padding:8px 10px;font-weight:800">Stop</button></div>';
+  document.body.appendChild(panel);
+  const label=panel.querySelector('#aluAudioPromoText');
+  function report(campaignId,eventType){
+    try{fetch('/api/public/audio-promotions/event',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({campaign_id:campaignId,event_type:eventType}),keepalive:true}).catch(()=>{});}catch(_){}
+  }
+  async function refreshFeed(){
+    try{
+      const r=await fetch('/api/public/audio-promotions/feed',{method:'GET',cache:'no-store'});
+      if(!r.ok)return;
+      const data=await r.json();
+      if(data&&data.ok&&Array.isArray(data.promotions)){feed=data.promotions.filter(x=>x&&x.id&&x.intro_audio_url&&x.audio_url&&Number.isFinite(Number(x.hook_start_seconds))&&Number.isFinite(Number(x.hook_end_seconds))&&Number(x.hook_end_seconds)>Number(x.hook_start_seconds));feedAt=0;}
+    }catch(e){console.warn('Audio promotion feed unavailable',e);}
+  }
+  function clearPromoAudio(){
+    if(promoAudio){promoAudio.pause();promoAudio.removeAttribute('src');promoAudio.load();}
+    panel.style.display='none';
+  }
+  function finishPromo(resume){
+    if(phase==='idle')return;
+    const finished=promo,canResume=!!resume&&shouldResume&&!userStopped;
+    phase='idle';promo=null;clearPromoAudio();
+    if(canResume){
+      try{main.currentTime=savedTime;main.volume=savedVolume;main.play().then(()=>{playing=true;if(typeof syncFullPlayer==='function')syncFullPlayer();}).catch(()=>{playing=false;if(typeof syncFullPlayer==='function')syncFullPlayer();});}
+      catch(_){playing=false;}
+    }else{
+      main.volume=savedVolume;
+      playing=false;
+      if(typeof syncFullPlayer==='function')syncFullPlayer();
+    }
+    if(finished)report(finished.id,'completed');
+    shouldResume=false;userStopped=false;
+  }
+  function startHook(){
+    if(!promo||phase!=='intro')return;
+    phase='hook';
+    report(promo.id,'hook_completed');
+    label.textContent=(promo.artist_name||'Artist')+' · '+(promo.song_title||'New release')+' (song preview)';
+    try{
+      promoAudio.src=promo.audio_url;
+      promoAudio.currentTime=Math.max(0,Number(promo.hook_start_seconds)||0);
+      const end=Math.max(0,Number(promo.hook_end_seconds)||0);
+      const check=()=>{if(phase==='hook'&&promoAudio.currentTime>=end-0.04){promoAudio.removeEventListener('timeupdate',check);finishPromo(true);}};
+      promoAudio.addEventListener('timeupdate',check);
+      promoAudio.play().catch(()=>finishPromo(true));
+    }catch(_){finishPromo(true);}
+  }
+  async function startPromo(){
+    if(phase!=='idle'||!feed.length||!main||main.paused||!window.current)return false;
+    if(Date.now()-lastPromoAt<cooldownMs)return false;
+    const candidate=feed[feedAt++%feed.length];
+    if(!candidate)return false;
+    promo=candidate;phase='intro';lastPromoAt=Date.now();
+    savedTime=Number(main.currentTime)||0;savedVolume=main.volume;shouldResume=true;userStopped=false;
+    promoAudio=promoAudio||new Audio();promoAudio.preload='auto';promoAudio.volume=savedVolume;
+    internalPause=true;main.pause();setTimeout(()=>{internalPause=false;},800);
+    playing=false;
+    panel.style.display='block';
+    label.textContent=(promo.artist_name||'Artist')+' · '+(promo.title||'Sponsored promotion');
+    report(promo.id,'impression');report(promo.id,'intro_started');
+    try{
+      promoAudio.src=promo.intro_audio_url;
+      promoAudio.onended=startHook;
+      await promoAudio.play();
+      if(typeof syncFullPlayer==='function')syncFullPlayer();
+      return true;
+    }catch(e){console.warn('Audio promotion could not play',e);finishPromo(true);return false;}
+  }
+  panel.querySelector('#aluAudioPromoStop').addEventListener('click',()=>{userStopped=true;finishPromo(false);});
+  document.addEventListener('click',e=>{
+    if(phase==='idle')return;
+    const control=e.target.closest('[data-action="play"],[data-full-action="toggle"],[data-action="closePlayer"],[data-full-action="close"]');
+    if(!control)return;
+    if(control.matches('[data-action="play"],[data-full-action="toggle"]')){
+      userStopped=true;finishPromo(false);
+    }else{userStopped=true;finishPromo(false);}
+  },true);
+  main.addEventListener('pause',()=>{
+    if(phase!=='idle'&&!internalPause){userStopped=true;finishPromo(false);}
+  });
+  main.addEventListener('timeupdate',()=>{
+    if(phase!=='idle'||main.paused||!window.current)return;
+    if(main.currentTime>=20&&playsSincePromo>=3)startPromo();
+  });
+  const originalPlay=window.play;
+  if(typeof originalPlay==='function'){
+    window.play=function(){
+      playsSincePromo++;
+      return originalPlay.apply(this,arguments);
+    };
+  }
+  refreshFeed();
+  setInterval(refreshFeed,5*60*1000);
+  window.ALU_AUDIO_PROMO={refresh:refreshFeed,stop:()=>{userStopped=true;finishPromo(false);},get status(){return phase;}};
+})();
+</script>
+
 </body></html>

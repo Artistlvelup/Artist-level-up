@@ -2000,7 +2000,7 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
     if(promoAudio){promoAudio.pause();promoAudio.removeAttribute('src');promoAudio.load();}
     panel.style.display='none';
   }
-  function finishPromo(resume){
+  function finishPromo(resume,completed){
     if(phase==='idle')return;
     const finished=promo,canResume=!!resume&&shouldResume&&!userStopped;
     phase='idle';promo=null;clearPromoAudio();
@@ -2012,7 +2012,7 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
       playing=false;
       if(typeof syncFullPlayer==='function')syncFullPlayer();
     }
-    if(finished)report(finished.id,'completed');
+    if(finished&&completed)report(finished.id,'completed');
     shouldResume=false;userStopped=false;
   }
   function startHook(){
@@ -2021,12 +2021,28 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
     label.textContent=(promo.artist_name||'Artist')+' · '+(promo.song_title||'New release')+' (song preview)';
     try{
       promoAudio.src=promo.audio_url;
-      promoAudio.currentTime=Math.max(0,Number(promo.hook_start_seconds)||0);
+      const start=Math.max(0,Number(promo.hook_start_seconds)||0);
       const end=Math.max(0,Number(promo.hook_end_seconds)||0);
-      const check=()=>{if(phase==='hook'&&promoAudio.currentTime>=end-0.04){promoAudio.removeEventListener('timeupdate',check);if(promo)report(promo.id,'hook_completed');finishPromo(true);}};
-      promoAudio.addEventListener('timeupdate',check);
-      promoAudio.play().catch(()=>finishPromo(true));
-    }catch(_){finishPromo(true);}
+      let started=false;
+      const begin=()=>{
+        if(started||phase!=='hook')return;
+        started=true;
+        promoAudio.currentTime=start;
+        const check=()=>{
+          if(phase==='hook'&&promoAudio.currentTime>=end-0.04){
+            promoAudio.removeEventListener('timeupdate',check);
+            if(promo)report(promo.id,'hook_completed');
+            finishPromo(true,true);
+          }
+        };
+        promoAudio.addEventListener('timeupdate',check);
+        promoAudio.onended=()=>{if(phase==='hook'){if(promo)report(promo.id,'hook_completed');finishPromo(true,true);}};
+        promoAudio.play().catch(()=>finishPromo(true,false));
+      };
+      promoAudio.addEventListener('loadedmetadata',begin,{once:true});
+      if(promoAudio.readyState>=1)begin();
+      promoAudio.onerror=()=>finishPromo(true,false);
+    }catch(_){finishPromo(true,false);}
   }
   async function startPromo(){
     if(phase!=='idle'||!feed.length||!main||main.paused||!window.current)return false;
@@ -2047,7 +2063,7 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
       await promoAudio.play();
       if(typeof syncFullPlayer==='function')syncFullPlayer();
       return true;
-    }catch(e){console.warn('Audio promotion could not play',e);finishPromo(true);return false;}
+    }catch(e){console.warn('Audio promotion could not play',e);finishPromo(true,false);return false;}
   }
   panel.querySelector('#aluAudioPromoStop').addEventListener('click',()=>{userStopped=true;finishPromo(false);});
   document.addEventListener('click',e=>{

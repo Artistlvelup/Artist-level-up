@@ -44,3 +44,19 @@ CREATE INDEX IF NOT EXISTS idx_audio_promo_events_campaign
 
 CREATE INDEX IF NOT EXISTS idx_audio_promo_events_visitor
   ON audio_promo_events(campaign_id, visitor_hash, event_type, created_at);
+
+-- Dedicated payment ledger: ad_campaign_payments belongs to ad_campaigns.
+CREATE TABLE IF NOT EXISTS audio_promo_payments (
+  id TEXT PRIMARY KEY NOT NULL,
+  campaign_id TEXT NOT NULL REFERENCES audio_promo_campaigns(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES app_users(user_id) ON DELETE CASCADE,
+  provider TEXT NOT NULL DEFAULT 'paystack',
+  reference TEXT NOT NULL UNIQUE,
+  amount_ngn INTEGER NOT NULL CHECK (amount_ngn > 0),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','paid','failed','refunded')),
+  provider_payload TEXT,
+  paid_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_audio_promo_payments_campaign ON audio_promo_payments(campaign_id,status,created_at);

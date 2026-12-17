@@ -32,7 +32,6 @@ jobs:
           test -n "$KEY_PASSWORD" || (echo "::error::Missing ADMIN_ANDROID_KEY_PASSWORD repository secret"; exit 1)
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/admin-release.keystore"
           test -s "$RUNNER_TEMP/admin-release.keystore"
-          echo "ADMIN_KEYSTORE_FILE=$RUNNER_TEMP/admin-release.keystore" >> "$GITHUB_ENV"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -59,7 +58,7 @@ jobs:
 
       - name: Build production-signed Admin APK
         env:
-          ADMIN_KEYSTORE_FILE: ${{ env.ADMIN_KEYSTORE_FILE }}
+          ADMIN_KEYSTORE_FILE: ${{ runner.temp }}/admin-release.keystore
           ADMIN_KEYSTORE_PASSWORD: ${{ secrets.ADMIN_ANDROID_KEYSTORE_PASSWORD }}
           ADMIN_KEY_ALIAS: ${{ secrets.ADMIN_ANDROID_KEY_ALIAS }}
           ADMIN_KEY_PASSWORD: ${{ secrets.ADMIN_ANDROID_KEY_PASSWORD }}

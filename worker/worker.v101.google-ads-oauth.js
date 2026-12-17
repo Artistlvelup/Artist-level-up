@@ -2870,7 +2870,7 @@ async function audioPromoCheckoutRoute(request,env,userId) {
   const paymentId=crypto.randomUUID(),reference="ALU-AUDIO-"+crypto.randomUUID(),now=new Date().toISOString();
   await env.DB.prepare("INSERT INTO audio_promo_payments (id,campaign_id,user_id,provider,reference,amount_ngn,status,created_at,updated_at) VALUES (?,?,?,'paystack',?,?,'pending',?,?)").bind(paymentId,campaignId,userId,reference,amount,now,now).run();
   try {
-    const checkout=await initializePaystack(env,{email:credentials.email_normalized,amountNgn:amount,reference,metadata:{purpose:"audio_promo",campaign_id:campaignId,user_id:userId},returnUrl:String(env.APP_PUBLIC_URL||"https://artistlevelup.com.ng")+"?audio_promo_payment=return"});
+    const checkout=await initializePaystack(env,{email:credentials.email_normalized,amountNgn:amount,reference,metadata:{purpose:"audio_promo",campaign_id:campaignId,user_id:userId},returnUrl:String(env.APP_PUBLIC_URL||"https://artistlevelup.com.ng").replace(/\/$/,"")+"/?audio_promo_payment=return"});
     return json({ok:true,campaign_id:campaignId,reference,authorization_url:checkout.authorization_url,amount_ngn:amount,currency:"NGN"},200,cors);
   } catch(error) {
     await env.DB.prepare("UPDATE audio_promo_payments SET status='failed',updated_at=? WHERE id=? AND status='pending'").bind(new Date().toISOString(),paymentId).run();

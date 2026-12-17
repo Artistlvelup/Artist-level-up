@@ -2942,7 +2942,7 @@ async function adminAudioPromoRoute(request,env,session,url) {
   if(campaign.status!=="pending_review") return json({error:"Only paid promotions awaiting review can be reviewed."},409,cors);
   const paid=await env.DB.prepare("SELECT id FROM audio_promo_payments WHERE campaign_id=? AND status='paid' AND amount_ngn=(SELECT budget_ngn FROM audio_promo_campaigns WHERE id=?) LIMIT 1").bind(match[1],match[1]).first();
   if(!paid) return json({error:"Verified payment is required before approval."},409,cors);
-  const status=decision==="approve"?"approved":"rejected",note=cleanText(body?.review_note||"",500,false)||"",now=new Date().toISOString();
+  const status=decision==="approve"?"active":"rejected",note=cleanText(body?.review_note||"",500,false)||"",now=new Date().toISOString();
   await env.DB.prepare("UPDATE audio_promo_campaigns SET status=?,review_note=?,updated_at=? WHERE id=? AND status='pending_review'").bind(status,note,now,match[1]).run();
   return json({ok:true,campaign_id:match[1],status},200,cors);
 }

@@ -1955,7 +1955,7 @@ async function adminAdCampaignsRoute(request,env,session,url) {
   const campaign=await env.DB.prepare("SELECT id,status FROM ad_campaigns WHERE id=? LIMIT 1").bind(match[1]).first();
   if(!campaign) return json({error:"Campaign not found."},404,cors);
   if(campaign.status!=="pending_review") return json({error:"Only paid campaigns awaiting review can be reviewed."},409,cors);
-  const paid=await env.DB.prepare("SELECT id FROM ad_campaign_payments WHERE campaign_id=? AND status='paid' LIMIT 1").bind(match[1]).first();
+  const paid=await env.DB.prepare("SELECT id FROM audio_promo_payments WHERE campaign_id=? AND status='paid' AND amount_ngn=(SELECT budget_ngn FROM audio_promo_campaigns WHERE id=?) LIMIT 1").bind(match[1],match[1]).first();
   if(!paid) return json({error:"A verified payment is required before approval."},409,cors);
   const status=decision==="approve"?"approved":"rejected", now=new Date().toISOString();
   await env.DB.prepare("UPDATE ad_campaigns SET status=?,review_note=?,updated_at=? WHERE id=? AND status='pending_review'").bind(status,note,now,match[1]).run();
@@ -2853,6 +2853,54 @@ async function audioPromoArtistRoute(request,env,userId) {
     .bind(id,userId,artist.id,songId,title,objectKey,start,end,duration,budget,now,now).run();
   return json({ok:true,campaign_id:id,status:"pending_payment",message:"Promotion submitted. Payment and admin review are required before it can play."},201,cors);
 }
+
+async function audioPromoCheckoutRoute(request,env,userId) {
+  const cors=corsHeaders(request,env);
+  if(request.method!=="POST") return json({error:"Method not allowed"},405,cors);
+  if(!env.PAYSTACK_SECRET_KEY) return json({error:"Paystack is not configured."},503,cors);
+  const body=await readJson(request),campaignId=cleanText(body?.campaign_id,64,true);
+  if(!campaignId) return json({error:"Promotion ID is required."},400,cors);
+  const campaign=await env.DB.prepare("SELECT id,budget_ngn,status FROM audio_promo_campaigns WHERE id=? AND user_id=? LIMIT 1").bind(campaignId,userId).first();
+  if(!campaign) return json({error:"Promotion not found for this artist."},404,cors);
+  if(campaign.status!=="pending_payment") return json({error:"This promotion is not awaiting payment."},409,cors);
+  const credentials=await env.DB.prepare("SELECT email_normalized,email_verified_at FROM app_credentials WHERE user_id=? LIMIT 1").bind(userId).first();
+  if(!credentials?.email_normalized||!credentials.email_verified_at) return json({error:"Verify your member email before checkout."},403,cors);
+  const amount=Number(campaign.budget_ngn);
+  if(!Number.isSafeInteger(amount)||amount<1000) return json({error:"Promotion budget is invalid."},400,cors);
+  const paymentId=crypto.randomUUID(),reference="ALU-AUDIO-"+crypto.randomUUID(),now=new Date().toISOString();
+  await env.DB.prepare("INSERT INTO audio_promo_payments (id,campaign_id,user_id,provider,reference,amount_ngn,status,created_at,updated_at) VALUES (?,?,?,'paystack',?,?,'pending',?,?)").bind(paymentId,campaignId,userId,reference,amount,now,now).run();
+  try {
+    const checkout=await initializePaystack(env,{email:credentials.email_normalized,amountNgn:amount,reference,metadata:{purpose:"audio_promo",campaign_id:campaignId,user_id:userId},returnUrl:String(env.APP_PUBLIC_URL||"https://artistlevelup.com.ng")+"?audio_promo_payment=return"});
+    return json({ok:true,campaign_id:campaignId,reference,authorization_url:checkout.authorization_url,amount_ngn:amount,currency:"NGN"},200,cors);
+  } catch(error) {
+    await env.DB.prepare("UPDATE audio_promo_payments SET status='failed',updated_at=? WHERE id=? AND status='pending'").bind(new Date().toISOString(),paymentId).run();
+    return json({error:String(error?.message||"Promotion checkout could not start.")},503,cors);
+  }
+}
+async function audioPromoVerifyRoute(request,env,userId) {
+  const cors=corsHeaders(request,env);
+  if(request.method!=="POST") return json({error:"Method not allowed"},405,cors);
+  if(!env.PAYSTACK_SECRET_KEY) return json({error:"Paystack is not configured."},503,cors);
+  const body=await readJson(request),reference=cleanText(body?.reference,160,true);
+  if(!reference) return json({error:"Payment reference is required."},400,cors);
+  const payment=await env.DB.prepare("SELECT id,campaign_id,amount_ngn,status FROM audio_promo_payments WHERE reference=? AND user_id=? LIMIT 1").bind(reference,userId).first();
+  if(!payment) return json({error:"Promotion payment not found."},404,cors);
+  if(payment.status==="paid") return json({ok:true,paid:true,campaign_id:payment.campaign_id},200,cors);
+  const response=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(reference),{headers:{Authorization:"Bearer "+env.PAYSTACK_SECRET_KEY,"Accept":"application/json"}});
+  const result=await response.json().catch(()=>({})),data=result?.data;
+  if(!response.ok||result?.status!==true||data?.status!=="success"||String(data?.reference||"")!==reference||Number(data?.amount)!==Number(payment.amount_ngn)*100||String(data?.currency||"")!=="NGN") return json({error:"Paystack has not confirmed this promotion payment yet."},409,cors);
+  const campaign=await env.DB.prepare("SELECT id,status,budget_ngn FROM audio_promo_campaigns WHERE id=? AND user_id=? LIMIT 1").bind(payment.campaign_id,userId).first();
+  if(!campaign||campaign.status!=="pending_payment"||Number(campaign.budget_ngn)!==Number(payment.amount_ngn)) return json({error:"Promotion payment does not match an eligible campaign."},409,cors);
+  const now=new Date().toISOString();
+  await env.DB.batch([
+    env.DB.prepare("UPDATE audio_promo_payments SET status='paid',paid_at=COALESCE(paid_at,?),provider_payload=?,updated_at=? WHERE id=? AND status='pending'").bind(now,JSON.stringify({transaction_id:data.id,channel:data.channel}),now,payment.id),
+    env.DB.prepare("UPDATE audio_promo_campaigns SET status='pending_review',updated_at=? WHERE id=? AND status='pending_payment'").bind(now,payment.campaign_id)
+  ]);
+  const confirmed=await env.DB.prepare("SELECT status FROM audio_promo_payments WHERE id=? LIMIT 1").bind(payment.id).first();
+  if(confirmed?.status!=="paid") return json({error:"Payment confirmation could not be saved. Please retry verification."},503,cors);
+  return json({ok:true,paid:true,campaign_id:payment.campaign_id,status:"pending_review"},200,cors);
+}
+
 async function publicAudioPromoFeedRoute(request,env) {
   const cors=corsHeaders(request,env);
   if(request.method!=="GET") return json({error:"Method not allowed"},405,cors);
@@ -4429,10 +4477,12 @@ var worker_default = {
       }
       if (url.pathname === "/api/public/audio-promotions/feed" && request.method === "GET") return await publicAudioPromoFeedRoute(request,env);
       if (url.pathname === "/api/public/audio-promotions/event" && request.method === "POST") return await audioPromoEventRoute(request,env);
-      if (url.pathname === "/api/me/audio-promotions/upload-intent" || url.pathname === "/api/me/audio-promotions") {
+      if (url.pathname === "/api/me/audio-promotions/upload-intent" || url.pathname === "/api/me/audio-promotions" || url.pathname === "/api/me/audio-promotions/checkout" || url.pathname === "/api/me/audio-promotions/verify") {
         const session=await validateSession(request,env);
         if(!session) return json({error:"Invalid or expired session"},401,cors);
         if(url.pathname.endsWith("/upload-intent")) return await audioPromoUploadIntentRoute(request,env,session.user_id);
+        if(url.pathname.endsWith("/checkout")) return await audioPromoCheckoutRoute(request,env,session.user_id);
+        if(url.pathname.endsWith("/verify")) return await audioPromoVerifyRoute(request,env,session.user_id);
         return await audioPromoArtistRoute(request,env,session.user_id);
       }
       if (url.pathname === "/api/admin/audio-promotions" || /^\/api\/admin\/audio-promotions\/[0-9a-f-]{36}\/review$/i.test(url.pathname)) {

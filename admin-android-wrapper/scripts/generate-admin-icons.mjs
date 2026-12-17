@@ -7,7 +7,7 @@ const res = path.resolve("android/app/src/main/res");
 const emblem = path.resolve("assets/admin-control-icon.jpg");
 await fs.access(manifest);
 await fs.access(emblem);
-async function render(size) { return sharp(emblem).resize(size,size,{fit:"cover"}).png().toBuffer(); }
+async function render(size) { return sharp(emblem,{failOn:"none"}).resize(size,size,{fit:"cover"}).png().toBuffer(); }
 for (const [folder,size] of [["mipmap-mdpi",48],["mipmap-hdpi",72],["mipmap-xhdpi",96],["mipmap-xxhdpi",144],["mipmap-xxxhdpi",192]]) {
   const dir=path.join(res,folder); await fs.mkdir(dir,{recursive:true});
   const png=await render(size);

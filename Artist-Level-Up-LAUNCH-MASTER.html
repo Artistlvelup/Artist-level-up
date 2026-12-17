@@ -2125,7 +2125,7 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
   body.querySelector('#aluPromoLogin').addEventListener('submit',async e=>{
    e.preventDefault();if(busy)return;busy=true;
    const btn=e.currentTarget.querySelector('button');btn.disabled=true;btn.textContent='Signing in…';
-   try{const fd=new FormData(e.currentTarget);const data=await api('/auth/login',{method:'POST',body:JSON.stringify({email:fd.get('email'),password:fd.get('password')})});if(!data.token)throw new Error('Sign-in did not return a session token.');sessionStorage.setItem(TOKEN_KEY,data.token);await loadDashboard();}
+   try{const fd=new FormData(e.currentTarget);const data=await api('/auth/login',{method:'POST',body:JSON.stringify({email:fd.get('email'),password:fd.get('password')})});if(!data.token)throw new Error('Sign-in did not return a session token.');sessionStorage.setItem(TOKEN_KEY,data.token);await verifyReturn();await loadDashboard();}
    catch(err){showLogin(err.message)}
    finally{busy=false}
   });
@@ -2154,7 +2154,7 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
    if(!(file instanceof File)||!file.size)throw new Error('Choose an audio introduction file.');
    const start=Number(fd.get('hook_start_seconds')),end=Number(fd.get('hook_end_seconds')),duration=end-start;
    if(!Number.isFinite(start)||!Number.isFinite(end)||duration<5||duration>10)throw new Error('The song hook must be between 5 and 10 seconds.');
-   const mime=file.type||(/\.m4a$/i.test(file.name)?'audio/mp4':/\.wav$/i.test(file.name)?'audio/wav':'audio/mpeg');
+   const ext=(file.name.split('.').pop()||'').toLowerCase();const allowedMime={mp3:'audio/mpeg',m4a:'audio/mp4',mp4:'audio/mp4',aac:'audio/aac',ogg:'audio/ogg',oga:'audio/ogg',wav:'audio/wav',webm:'audio/webm'};const mime=allowedMime[ext]||file.type;
    const intent=await api('/api/me/audio-promotions/upload-intent',{method:'POST',body:JSON.stringify({filename:file.name,contentType:mime,size:file.size})});
    const uploaded=await fetch(intent.upload_url,{method:'PUT',headers:intent.headers||{'Content-Type':mime},body:file});
    if(!uploaded.ok)throw new Error('The introduction upload failed. Please try again.');

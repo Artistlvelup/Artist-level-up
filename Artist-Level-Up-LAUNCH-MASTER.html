@@ -2018,13 +2018,12 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
   function startHook(){
     if(!promo||phase!=='intro')return;
     phase='hook';
-    report(promo.id,'hook_completed');
     label.textContent=(promo.artist_name||'Artist')+' · '+(promo.song_title||'New release')+' (song preview)';
     try{
       promoAudio.src=promo.audio_url;
       promoAudio.currentTime=Math.max(0,Number(promo.hook_start_seconds)||0);
       const end=Math.max(0,Number(promo.hook_end_seconds)||0);
-      const check=()=>{if(phase==='hook'&&promoAudio.currentTime>=end-0.04){promoAudio.removeEventListener('timeupdate',check);finishPromo(true);}};
+      const check=()=>{if(phase==='hook'&&promoAudio.currentTime>=end-0.04){promoAudio.removeEventListener('timeupdate',check);if(promo)report(promo.id,'hook_completed');finishPromo(true);}};
       promoAudio.addEventListener('timeupdate',check);
       promoAudio.play().catch(()=>finishPromo(true));
     }catch(_){finishPromo(true);}

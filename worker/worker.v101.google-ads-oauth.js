@@ -2802,6 +2802,103 @@ async function presignR2Put(env, objectKey, contentType) {
   return { uploadUrl, publicUrl: publicBase + "/" + objectKey.split("/").map(awsEncode).join("/"), objectKey, contentType, expiresIn: 300 };
 }
 __name(presignR2Put, "presignR2Put");
+async function audioPromoUploadIntentRoute(request, env, userId) {
+  const cors=corsHeaders(request,env);
+  if(request.method!=="POST") return json({error:"Method not allowed"},405,cors);
+  const artist=await env.DB.prepare("SELECT id FROM artists WHERE user_id=? AND suspended=0 AND status='approved' LIMIT 1").bind(userId).first();
+  if(!artist) return json({error:"An approved artist account is required."},403,cors);
+  const body=await readJson(request);
+  const filename=cleanText(body?.filename,180,true);
+  const contentType=cleanText(body?.contentType,100,true).toLowerCase();
+  const size=Number(body?.size);
+  const allowed=new Set(["audio/mpeg","audio/mp4","audio/aac","audio/ogg","audio/wav","audio/webm"]);
+  if(!allowed.has(contentType)) return json({error:"Use MP3, M4A, AAC, OGG, WAV or WebM audio."},415,cors);
+  if(!Number.isSafeInteger(size)||size<1||size>15*1024*1024) return json({error:"The spoken introduction must be 15 MB or smaller."},413,cors);
+  const ext=(filename.includes(".")?filename.split(".").pop():"mp3").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,8)||"mp3";
+  const key=artist.id+"/audio-promotions/"+crypto.randomUUID()+"."+ext;
+  try {
+    const upload_url=await presignR2Object(env,key,"PUT",contentType);
+    return json({ok:true,object_key:key,upload_url,method:"PUT",headers:{"Content-Type":contentType},expires_in:300},200,cors);
+  } catch(error) {
+    console.error("Audio promotion upload signing failed",error?.message||error);
+    return json({error:"Shared audio storage is not configured for promotions yet."},503,cors);
+  }
+}
+async function audioPromoArtistRoute(request,env,userId) {
+  const cors=corsHeaders(request,env);
+  const artist=await env.DB.prepare("SELECT id,artist_name FROM artists WHERE user_id=? AND suspended=0 AND status='approved' LIMIT 1").bind(userId).first();
+  if(!artist) return json({error:"An approved artist account is required."},403,cors);
+  if(request.method==="GET") {
+    const rows=await env.DB.prepare("SELECT id,title,song_id,hook_start_seconds,hook_end_seconds,hook_duration_seconds,budget_ngn,spent_ngn,status,review_note,created_at,updated_at FROM audio_promo_campaigns WHERE user_id=? ORDER BY created_at DESC LIMIT 100").bind(userId).all();
+    return json({ok:true,campaigns:rows.results||[]},200,cors);
+  }
+  if(request.method!=="POST") return json({error:"Method not allowed"},405,cors);
+  const body=await readJson(request);
+  const title=cleanText(body?.title,100,true);
+  const songId=cleanText(body?.song_id,64,true);
+  const objectKey=cleanText(body?.intro_audio_key,300,true);
+  const start=Number(body?.hook_start_seconds), end=Number(body?.hook_end_seconds);
+  const duration=end-start, budget=Number(body?.budget_ngn);
+  if(!title||!songId||!objectKey||!Number.isFinite(start)||!Number.isFinite(end)||start<0||duration<5||duration>10||!Number.isSafeInteger(budget)||budget<1000)
+    return json({error:"Provide a title, released song, uploaded intro, a 5–10 second hook, and a budget of at least ₦1,000."},400,cors);
+  const song=await env.DB.prepare("SELECT id,duration_seconds FROM songs WHERE id=? AND artist_id=? AND status IN ('published','approved','live') LIMIT 1").bind(songId,artist.id).first();
+  if(!song) return json({error:"Choose one of your released songs."},404,cors);
+  if(Number.isFinite(Number(song.duration_seconds))&&end>Number(song.duration_seconds)) return json({error:"The hook selection is beyond the song duration."},400,cors);
+  if(!objectKey.startsWith(artist.id+"/audio-promotions/")) return json({error:"Invalid promotional audio upload."},400,cors);
+  try {
+    if(!await distributionObjectExists(env,objectKey)) return json({error:"The spoken introduction has not finished uploading."},409,cors);
+  } catch { return json({error:"Unable to verify the uploaded introduction."},503,cors); }
+  const now=new Date().toISOString(),id=crypto.randomUUID();
+  await env.DB.prepare("INSERT INTO audio_promo_campaigns (id,user_id,artist_id,song_id,title,intro_audio_key,hook_start_seconds,hook_end_seconds,hook_duration_seconds,budget_ngn,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,'pending_payment',?,?)")
+    .bind(id,userId,artist.id,songId,title,objectKey,start,end,duration,budget,now,now).run();
+  return json({ok:true,campaign_id:id,status:"pending_payment",message:"Promotion submitted. Payment and admin review are required before it can play."},201,cors);
+}
+async function publicAudioPromoFeedRoute(request,env) {
+  const cors=corsHeaders(request,env);
+  if(request.method!=="GET") return json({error:"Method not allowed"},405,cors);
+  const now=new Date().toISOString();
+  const rows=await env.DB.prepare("SELECT c.id,c.title,c.song_id,c.intro_audio_key,c.hook_start_seconds,c.hook_end_seconds,c.hook_duration_seconds,c.artist_id,a.artist_name,s.title AS song_title,s.audio_url FROM audio_promo_campaigns c JOIN artists a ON a.id=c.artist_id JOIN songs s ON s.id=c.song_id WHERE c.status='active' AND (c.starts_at IS NULL OR c.starts_at<=?) AND (c.ends_at IS NULL OR c.ends_at>?) AND c.spent_ngn<c.budget_ngn ORDER BY RANDOM() LIMIT 8").bind(now,now).all();
+  const items=await Promise.all((rows.results||[]).map(async row=>{
+    try { return {...row,intro_audio_url:await presignR2Object(env,row.intro_audio_key,"GET","", "",300)}; }
+    catch { return null; }
+  }));
+  return json({ok:true,promotions:items.filter(Boolean)},200,cors);
+}
+async function audioPromoEventRoute(request,env) {
+  const cors=corsHeaders(request,env);
+  if(request.method!=="POST") return json({error:"Method not allowed"},405,cors);
+  const body=await readJson(request),campaignId=cleanText(body?.campaign_id,64,true);
+  const type=["impression","intro_started","hook_completed","completed","click"].includes(body?.event_type)?body.event_type:"";
+  if(!campaignId||!type) return json({error:"Invalid promotion event."},400,cors);
+  const campaign=await env.DB.prepare("SELECT id FROM audio_promo_campaigns WHERE id=? AND status='active' AND spent_ngn<budget_ngn LIMIT 1").bind(campaignId).first();
+  if(!campaign) return json({ok:true,recorded:false},200,cors);
+  const visitor=await adVisitorHash(request,campaignId);
+  const since=new Date(Date.now()- (type==="impression"?24:1)*60*60*1000).toISOString();
+  const result=await env.DB.prepare("INSERT INTO audio_promo_events (id,campaign_id,event_type,visitor_hash,placement,created_at) SELECT ?,?,?,?,'music_player',? WHERE NOT EXISTS (SELECT 1 FROM audio_promo_events WHERE campaign_id=? AND event_type=? AND visitor_hash=? AND created_at>=?)")
+    .bind(crypto.randomUUID(),campaignId,type,visitor,new Date().toISOString(),campaignId,type,visitor,since).run();
+  return json({ok:true,recorded:Number(result?.meta?.changes||0)>0},201,cors);
+}
+async function adminAudioPromoRoute(request,env,session,url) {
+  const cors=corsHeaders(request,env);
+  if(session?.role!=="admin") return json({error:"Admin access required"},403,cors);
+  if(request.method==="GET") {
+    const rows=await env.DB.prepare("SELECT c.*,a.artist_name,s.title AS song_title FROM audio_promo_campaigns c JOIN artists a ON a.id=c.artist_id JOIN songs s ON s.id=c.song_id WHERE c.status IN ('pending_payment','pending_review','approved','active','paused','rejected') ORDER BY c.created_at DESC LIMIT 150").all();
+    return json({ok:true,campaigns:rows.results||[]},200,cors);
+  }
+  const match=/^\/api\/admin\/audio-promotions\/([0-9a-f-]{36})\/review$/i.exec(url.pathname);
+  if(request.method!=="POST"||!match) return json({error:"Method not allowed"},405,cors);
+  const body=await readJson(request),decision=body?.decision;
+  if(!["approve","reject"].includes(decision)) return json({error:"Choose approve or reject."},400,cors);
+  const campaign=await env.DB.prepare("SELECT id,status FROM audio_promo_campaigns WHERE id=? LIMIT 1").bind(match[1]).first();
+  if(!campaign) return json({error:"Promotion not found."},404,cors);
+  if(campaign.status!=="pending_review") return json({error:"Only paid promotions awaiting review can be reviewed."},409,cors);
+  const paid=await env.DB.prepare("SELECT id FROM ad_campaign_payments WHERE campaign_id=? AND status='paid' LIMIT 1").bind(match[1]).first();
+  if(!paid) return json({error:"Verified payment is required before approval."},409,cors);
+  const status=decision==="approve"?"approved":"rejected",note=cleanText(body?.review_note||"",500,false)||"",now=new Date().toISOString();
+  await env.DB.prepare("UPDATE audio_promo_campaigns SET status=?,review_note=?,updated_at=? WHERE id=? AND status='pending_review'").bind(status,note,now,match[1]).run();
+  return json({ok:true,campaign_id:match[1],status},200,cors);
+}
+
 async function videoUploadIntentRoute(request, env, userId) {
   const cors = corsHeaders(request, env);
   if (request.method !== "POST")
@@ -4329,6 +4426,19 @@ var worker_default = {
         if (!session)
           return json({ error: "Invalid or expired session" }, 401, cors);
         return await courseCheckoutRoute(request, env, session.user_id);
+      }
+      if (url.pathname === "/api/public/audio-promotions/feed" && request.method === "GET") return await publicAudioPromoFeedRoute(request,env);
+      if (url.pathname === "/api/public/audio-promotions/event" && request.method === "POST") return await audioPromoEventRoute(request,env);
+      if (url.pathname === "/api/me/audio-promotions/upload-intent" || url.pathname === "/api/me/audio-promotions") {
+        const session=await validateSession(request,env);
+        if(!session) return json({error:"Invalid or expired session"},401,cors);
+        if(url.pathname.endsWith("/upload-intent")) return await audioPromoUploadIntentRoute(request,env,session.user_id);
+        return await audioPromoArtistRoute(request,env,session.user_id);
+      }
+      if (url.pathname === "/api/admin/audio-promotions" || /^\/api\/admin\/audio-promotions\/[0-9a-f-]{36}\/review$/i.test(url.pathname)) {
+        const session=await validateSession(request,env);
+        if(!session) return json({error:"Invalid or expired session"},401,cors);
+        return await adminAudioPromoRoute(request,env,session,url);
       }
       if (url.pathname === "/api/public/advertising/fx" && request.method === "GET") return await publicAdFxRoute(request,env);
       if (url.pathname === "/api/public/advertising/feed" && request.method === "GET") return await publicAdFeedRoute(request,env);

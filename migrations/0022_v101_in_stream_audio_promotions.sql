@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS audio_promo_payments (
   amount_ngn INTEGER NOT NULL CHECK (amount_ngn > 0),
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','paid','failed','refunded')),
   provider_payload TEXT,
+  authorization_url TEXT,
   paid_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL

@@ -1530,14 +1530,15 @@ async function verifyPaystackSignature(rawBody, signature, secret) {
   return paystackHex(digest) === String(signature).toLowerCase();
 }
 __name(verifyPaystackSignature, "verifyPaystackSignature");
-async function initializePaystack(env, { email, amountNgn, reference, metadata, returnUrl, subaccount, bearer }) {
-  if (!env.PAYSTACK_SECRET_KEY)
-    throw new Error("PAYSTACK_SECRET_KEY is not configured in the Cloudflare Worker.");
+async function initializePaystack(env, { email, amountNgn, reference, metadata, returnUrl, subaccount, bearer, secretKey }) {
+  const paystackSecretKey = secretKey || env.PAYSTACK_SECRET_KEY;
+  if (!paystackSecretKey)
+    throw new Error("Paystack secret key is not configured in the Cloudflare Worker.");
   const callback = String(returnUrl || env.APP_PUBLIC_URL || "https://artistlevelup.com.ng");
   const safeCallback = /^https:\/\/(artistlevelup\.com\.ng|www\.artistlevelup\.com\.ng)(\/|$)/i.test(callback) ? callback : "https://artistlevelup.com.ng";
   const response2 = await fetch("https://api.paystack.co/transaction/initialize", {
     method: "POST",
-    headers: { Authorization: "Bearer " + env.PAYSTACK_SECRET_KEY, "Content-Type": "application/json" },
+    headers: { Authorization: "Bearer " + paystackSecretKey, "Content-Type": "application/json" },
     body: JSON.stringify({
       email,
       amount: Math.round(Number(amountNgn) * 100),
@@ -1987,7 +1988,7 @@ async function paystackWebhookRoute(request, env) {
   if(coinOrder) {
     let verifiedPayment;
     try {
-      const verifyResponse=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(reference),{headers:{Authorization:"Bearer "+env.PAYSTACK_SECRET_KEY,"Accept":"application/json"}});
+      const verifyResponse=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(reference),{headers:{Authorization:"Bearer "+paystackSecretKey,"Accept":"application/json"}});
       const verifyResult=await verifyResponse.json().catch(()=>({}));
       verifiedPayment=verifyResult?.data;
       if(!verifyResponse.ok||verifyResult?.status!==true||verifiedPayment?.status!=="success"||String(verifiedPayment?.reference||"")!==reference) return json({error:"Paystack could not independently verify this LIVE coin payment."},503);
@@ -2858,7 +2859,8 @@ async function audioPromoArtistRoute(request,env,userId) {
 async function audioPromoCheckoutRoute(request,env,userId) {
   const cors=corsHeaders(request,env);
   if(request.method!=="POST") return json({error:"Method not allowed"},405,cors);
-  if(!env.PAYSTACK_SECRET_KEY) return json({error:"Paystack is not configured."},503,cors);
+  const paystackSecretKey=env.AUDIO_PROMO_PAYSTACK_MODE==="test"?env.PAYSTACK_TEST_SECRET_KEY:env.PAYSTACK_SECRET_KEY;
+  if(!paystackSecretKey) return json({error:env.AUDIO_PROMO_PAYSTACK_MODE==="test"?"Paystack test key is not configured.":"Paystack live key is not configured."},503,cors);
   const body=await readJson(request),campaignId=cleanText(body?.campaign_id,64,true);
   if(!campaignId) return json({error:"Promotion ID is required."},400,cors);
   const campaign=await env.DB.prepare("SELECT id,budget_ngn,status FROM audio_promo_campaigns WHERE id=? AND user_id=? LIMIT 1").bind(campaignId,userId).first();
@@ -2871,7 +2873,7 @@ async function audioPromoCheckoutRoute(request,env,userId) {
   const paymentId=crypto.randomUUID(),reference="ALU-AUDIO-"+crypto.randomUUID(),now=new Date().toISOString();
   await env.DB.prepare("INSERT INTO audio_promo_payments (id,campaign_id,user_id,provider,reference,amount_ngn,status,created_at,updated_at) VALUES (?,?,?,'paystack',?,?,'pending',?,?)").bind(paymentId,campaignId,userId,reference,amount,now,now).run();
   try {
-    const checkout=await initializePaystack(env,{email:credentials.email_normalized,amountNgn:amount,reference,metadata:{purpose:"audio_promo",campaign_id:campaignId,user_id:userId},returnUrl:String(env.APP_PUBLIC_URL||"https://artistlevelup.com.ng").replace(/\/$/,"")+"/?audio_promo_payment=return"});
+    const checkout=await initializePaystack(env,{email:credentials.email_normalized,amountNgn:amount,reference,metadata:{purpose:"audio_promo",campaign_id:campaignId,user_id:userId},returnUrl:String(env.APP_PUBLIC_URL||"https://artistlevelup.com.ng").replace(/\/$/,"")+"/?audio_promo_payment=return",secretKey:paystackSecretKey});
     return json({ok:true,campaign_id:campaignId,reference,authorization_url:checkout.authorization_url,amount_ngn:amount,currency:"NGN"},200,cors);
   } catch(error) {
     await env.DB.prepare("UPDATE audio_promo_payments SET status='failed',updated_at=? WHERE id=? AND status='pending'").bind(new Date().toISOString(),paymentId).run();
@@ -2881,7 +2883,8 @@ async function audioPromoCheckoutRoute(request,env,userId) {
 async function audioPromoVerifyRoute(request,env,userId) {
   const cors=corsHeaders(request,env);
   if(request.method!=="POST") return json({error:"Method not allowed"},405,cors);
-  if(!env.PAYSTACK_SECRET_KEY) return json({error:"Paystack is not configured."},503,cors);
+  const paystackSecretKey=env.AUDIO_PROMO_PAYSTACK_MODE==="test"?env.PAYSTACK_TEST_SECRET_KEY:env.PAYSTACK_SECRET_KEY;
+  if(!paystackSecretKey) return json({error:env.AUDIO_PROMO_PAYSTACK_MODE==="test"?"Paystack test key is not configured.":"Paystack live key is not configured."},503,cors);
   const body=await readJson(request),reference=cleanText(body?.reference,160,true);
   if(!reference) return json({error:"Payment reference is required."},400,cors);
   const payment=await env.DB.prepare("SELECT id,campaign_id,amount_ngn,status FROM audio_promo_payments WHERE reference=? AND user_id=? LIMIT 1").bind(reference,userId).first();

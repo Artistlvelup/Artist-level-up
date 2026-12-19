@@ -1988,7 +1988,7 @@ async function paystackWebhookRoute(request, env) {
   if(coinOrder) {
     let verifiedPayment;
     try {
-      const verifyResponse=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(reference),{headers:{Authorization:"Bearer "+paystackSecretKey,"Accept":"application/json"}});
+      const verifyResponse=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(reference),{headers:{Authorization:"Bearer "+env.PAYSTACK_SECRET_KEY,"Accept":"application/json"}});
       const verifyResult=await verifyResponse.json().catch(()=>({}));
       verifiedPayment=verifyResult?.data;
       if(!verifyResponse.ok||verifyResult?.status!==true||verifiedPayment?.status!=="success"||String(verifiedPayment?.reference||"")!==reference) return json({error:"Paystack could not independently verify this LIVE coin payment."},503);

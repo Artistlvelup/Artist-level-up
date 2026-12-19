@@ -54,11 +54,22 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon clean assembleDebug
 
-      - name: Verify APK exists and is non-empty
+      - name: Verify Android package metadata and APK signatures
+        shell: bash
         run: |
-          test -s android/app/build/outputs/apk/debug/app-debug.apk
-          ls -lh android/app/build/outputs/apk/debug/app-debug.apk
-          sha256sum android/app/build/outputs/apk/debug/app-debug.apk
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          test -x "$BUILD_TOOLS/apksigner"
+          test -x "$BUILD_TOOLS/aapt"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          BADGING="$("$BUILD_TOOLS/aapt" dump badging "$APK")"
+          echo "$BADGING"
+          grep -F "package: name='com.artistlevelup.admin'" <<< "$BADGING"
+          grep -F "application-label:'Artist Level Up Admin'" <<< "$BADGING"
+          sha256sum "$APK"
+          ls -lh "$APK"
 
       - name: Publish latest Admin APK download
         env:
@@ -75,3 +86,4 @@ jobs:
           path: admin-android-wrapper/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+}

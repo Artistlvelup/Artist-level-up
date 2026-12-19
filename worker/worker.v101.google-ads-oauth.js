@@ -2905,7 +2905,7 @@ async function audioPromoVerifyRoute(request,env,userId) {
 async function publicAudioPromoFeedRoute(request,env) {
   const cors=corsHeaders(request,env);
   if(request.method!=="GET") return json({error:"Method not allowed"},405,cors);
-  const costPerListen=Number(env.AUDIO_PROMO_COST_PER_COMPLETED_LISTEN_NGN||0);
+  const costPerListen=Number(env.AUDIO_PROMO_COST_PER_COMPLETED_LISTEN_NGN ?? 50);
   if(!Number.isSafeInteger(costPerListen)||costPerListen<1) return json({ok:true,promotions:[],unavailable_reason:"Audio promotion completed-listen pricing is not configured."},200,cors);
   const now=new Date().toISOString();
   const rows=await env.DB.prepare("SELECT c.id,c.title,c.song_id,c.intro_audio_key,c.hook_start_seconds,c.hook_end_seconds,c.hook_duration_seconds,c.artist_id,a.artist_name,s.title AS song_title,s.audio_url FROM audio_promo_campaigns c JOIN artists a ON a.id=c.artist_id JOIN songs s ON s.id=c.song_id WHERE c.status='active' AND (c.starts_at IS NULL OR c.starts_at<=?) AND (c.ends_at IS NULL OR c.ends_at>?) AND c.spent_ngn<c.budget_ngn ORDER BY RANDOM() LIMIT 8").bind(now,now).all();
@@ -2921,7 +2921,7 @@ async function audioPromoEventRoute(request,env) {
   const body=await readJson(request),campaignId=cleanText(body?.campaign_id,64,true);
   const type=["impression","intro_started","hook_completed","completed","click"].includes(body?.event_type)?body.event_type:"";
   if(!campaignId||!type) return json({error:"Invalid promotion event."},400,cors);
-  const costPerListen=Number(env.AUDIO_PROMO_COST_PER_COMPLETED_LISTEN_NGN||0);
+  const costPerListen=Number(env.AUDIO_PROMO_COST_PER_COMPLETED_LISTEN_NGN ?? 50);
   if(type==="completed"&&(!Number.isSafeInteger(costPerListen)||costPerListen<1)) return json({error:"Audio promotion completed-listen pricing is not configured."},503,cors);
   const campaign=await env.DB.prepare("SELECT id FROM audio_promo_campaigns WHERE id=? AND status='active' AND spent_ngn<budget_ngn LIMIT 1").bind(campaignId).first();
   if(!campaign) return json({ok:true,recorded:false},200,cors);

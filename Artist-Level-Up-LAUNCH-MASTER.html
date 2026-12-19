@@ -2045,7 +2045,7 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
     }catch(_){finishPromo(true,false);}
   }
   async function startPromo(){
-    if(phase!=='idle'||!feed.length||!main||main.paused||!window.current)return false;
+    if(phase!=='idle'||!feed.length||!main||main.paused||!current)return false;
     if(Date.now()-lastPromoAt<cooldownMs)return false;
     const candidate=feed[feedAt++%feed.length];
     if(!candidate)return false;
@@ -2078,7 +2078,7 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
     if(phase!=='idle'&&!internalPause){userStopped=true;finishPromo(false);}
   });
   main.addEventListener('timeupdate',()=>{
-    if(phase!=='idle'||main.paused||!window.current)return;
+    if(phase!=='idle'||main.paused||!current)return;
     if(main.currentTime>=20&&playsSincePromo>=3)startPromo();
   });
   const originalPlay=window.play;

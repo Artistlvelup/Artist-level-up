@@ -2936,9 +2936,10 @@ async function audioPromoEventRoute(request,env) {
     const campaign=await env.DB.prepare("SELECT hook_duration_seconds FROM audio_promo_campaigns WHERE id=? AND status='active' AND budget_ngn-spent_ngn>=? LIMIT 1").bind(campaignId,costPerListen).first();
     if(!campaign) return json({ok:true,recorded:false},200,cors);
     const minStartedAt=new Date(Date.now()-Math.max(5,Number(campaign.hook_duration_seconds)||5)*1000).toISOString();
+    const maxStartedAt=new Date(Date.now()-15*60*1000).toISOString();
     const results=await env.DB.batch([
-      env.DB.prepare("INSERT INTO audio_promo_events (id,campaign_id,event_type,visitor_hash,placement,created_at) SELECT ?,?,'completed',?,'music_player',? WHERE EXISTS (SELECT 1 FROM audio_promo_campaigns c JOIN audio_promo_events p ON p.id=? AND p.campaign_id=c.id AND p.event_type='intro_started' AND p.visitor_hash=? AND p.created_at<=? WHERE c.id=? AND c.status='active' AND c.budget_ngn-c.spent_ngn>=?) AND NOT EXISTS (SELECT 1 FROM audio_promo_events WHERE campaign_id=? AND event_type='completed' AND visitor_hash=? AND created_at>=?)")
-        .bind(eventId,campaignId,visitor,now,playbackId,visitor,minStartedAt,campaignId,costPerListen,campaignId,visitor,since),
+      env.DB.prepare("INSERT INTO audio_promo_events (id,campaign_id,event_type,visitor_hash,placement,created_at) SELECT ?,?,'completed',?,'music_player',? WHERE EXISTS (SELECT 1 FROM audio_promo_campaigns c JOIN audio_promo_events p ON p.id=? AND p.campaign_id=c.id AND p.event_type='intro_started' AND p.visitor_hash=? AND p.created_at>=? AND p.created_at<=? WHERE c.id=? AND c.status='active' AND c.budget_ngn-c.spent_ngn>=?) AND NOT EXISTS (SELECT 1 FROM audio_promo_events WHERE campaign_id=? AND event_type='completed' AND visitor_hash=? AND created_at>=?)")
+        .bind(eventId,campaignId,visitor,now,playbackId,visitor,maxStartedAt,minStartedAt,campaignId,costPerListen,campaignId,visitor,since),
       env.DB.prepare("UPDATE audio_promo_campaigns SET spent_ngn=spent_ngn+?,status=CASE WHEN spent_ngn+?>=budget_ngn THEN 'paused' ELSE status END,updated_at=? WHERE id=? AND status='active' AND budget_ngn-spent_ngn>=? AND EXISTS (SELECT 1 FROM audio_promo_events WHERE id=? AND campaign_id=? AND event_type='completed')")
         .bind(costPerListen,costPerListen,now,campaignId,costPerListen,eventId,campaignId)
     ]);

@@ -2870,16 +2870,24 @@ async function audioPromoCheckoutRoute(request,env,userId) {
   if(!credentials?.email_normalized||!credentials.email_verified_at) return json({error:"Verify your member email before checkout."},403,cors);
   const amount=Number(campaign.budget_ngn);
   if(!Number.isSafeInteger(amount)||amount<1000) return json({error:"Promotion budget is invalid."},400,cors);
-  const paymentId=crypto.randomUUID(),reference="ALU-AUDIO-"+crypto.randomUUID(),now=new Date().toISOString();
-  await env.DB.prepare("INSERT INTO audio_promo_payments (id,campaign_id,user_id,provider,reference,amount_ngn,status,created_at,updated_at) VALUES (?,?,?,'paystack',?,?,'pending',?,?)").bind(paymentId,campaignId,userId,reference,amount,now,now).run();
+  let payment=await env.DB.prepare("SELECT id,reference,amount_ngn,authorization_url FROM audio_promo_payments WHERE campaign_id=? AND user_id=? AND status='pending' ORDER BY created_at DESC LIMIT 1").bind(campaignId,userId).first();
+  if(payment&&Number(payment.amount_ngn)!==amount) return json({error:"Pending payment amount does not match this promotion."},409,cors);
+  if(payment?.authorization_url) return json({ok:true,campaign_id:campaignId,reference:payment.reference,authorization_url:payment.authorization_url,amount_ngn:amount,currency:"NGN",reused:true},200,cors);
+  if(!payment){
+    const paymentId=crypto.randomUUID(),reference="ALU-AUDIO-"+crypto.randomUUID(),now=new Date().toISOString();
+    await env.DB.prepare("INSERT INTO audio_promo_payments (id,campaign_id,user_id,provider,reference,amount_ngn,status,created_at,updated_at) VALUES (?,?,?,'paystack',?,?,'pending',?,?)").bind(paymentId,campaignId,userId,reference,amount,now,now).run();
+    payment={id:paymentId,reference,amount_ngn:amount};
+  }
   try {
-    const checkout=await initializePaystack(env,{email:credentials.email_normalized,amountNgn:amount,reference,metadata:{purpose:"audio_promo",campaign_id:campaignId,user_id:userId},returnUrl:String(env.APP_PUBLIC_URL||"https://artistlevelup.com.ng").replace(/\/$/,"")+"/?audio_promo_payment=return",secretKey:paystackSecretKey});
-    return json({ok:true,campaign_id:campaignId,reference,authorization_url:checkout.authorization_url,amount_ngn:amount,currency:"NGN"},200,cors);
+    const checkout=await initializePaystack(env,{email:credentials.email_normalized,amountNgn:amount,reference:payment.reference,metadata:{purpose:"audio_promo",campaign_id:campaignId,user_id:userId},returnUrl:String(env.APP_PUBLIC_URL||"https://artistlevelup.com.ng").replace(/\/$/,"")+"/?audio_promo_payment=return",secretKey:paystackSecretKey});
+    await env.DB.prepare("UPDATE audio_promo_payments SET authorization_url=?,updated_at=? WHERE id=? AND status='pending'").bind(checkout.authorization_url,new Date().toISOString(),payment.id).run();
+    return json({ok:true,campaign_id:campaignId,reference:payment.reference,authorization_url:checkout.authorization_url,amount_ngn:amount,currency:"NGN"},200,cors);
   } catch(error) {
-    await env.DB.prepare("UPDATE audio_promo_payments SET status='failed',updated_at=? WHERE id=? AND status='pending'").bind(new Date().toISOString(),paymentId).run();
+    await env.DB.prepare("UPDATE audio_promo_payments SET status='failed',updated_at=? WHERE id=? AND status='pending'").bind(new Date().toISOString(),payment.id).run();
     return json({error:String(error?.message||"Promotion checkout could not start.")},503,cors);
   }
 }
+
 async function audioPromoVerifyRoute(request,env,userId) {
   const cors=corsHeaders(request,env);
   if(request.method!=="POST") return json({error:"Method not allowed"},405,cors);

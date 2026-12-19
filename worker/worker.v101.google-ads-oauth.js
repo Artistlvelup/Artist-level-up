@@ -1956,7 +1956,7 @@ async function adminAdCampaignsRoute(request,env,session,url) {
   const campaign=await env.DB.prepare("SELECT id,status FROM ad_campaigns WHERE id=? LIMIT 1").bind(match[1]).first();
   if(!campaign) return json({error:"Campaign not found."},404,cors);
   if(campaign.status!=="pending_review") return json({error:"Only paid campaigns awaiting review can be reviewed."},409,cors);
-  const paid=await env.DB.prepare("SELECT id FROM audio_promo_payments WHERE campaign_id=? AND status='paid' AND amount_ngn=(SELECT budget_ngn FROM audio_promo_campaigns WHERE id=?) LIMIT 1").bind(match[1],match[1]).first();
+  const paid=await env.DB.prepare("SELECT id FROM ad_campaign_payments WHERE campaign_id=? AND status='paid' LIMIT 1").bind(match[1]).first();
   if(!paid) return json({error:"A verified payment is required before approval."},409,cors);
   const status=decision==="approve"?"approved":"rejected", now=new Date().toISOString();
   await env.DB.prepare("UPDATE ad_campaigns SET status=?,review_note=?,updated_at=? WHERE id=? AND status='pending_review'").bind(status,note,now,match[1]).run();

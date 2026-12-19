@@ -2135,8 +2135,27 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
   body.querySelector('#aluPromoLogout').onclick=()=>{sessionStorage.removeItem(TOKEN_KEY);showLogin()};
   body.querySelector('#aluPromoCreate').addEventListener('submit',submitCampaign);
  }
+ function renderAdminDashboard(rows){
+  const pending=rows.filter(c=>c.status==='pending_review');
+  body.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">Admin promotion review</h3><button class="secondary" id="aluPromoLogout">Sign out</button></div><p class="muted">Only verified paid promotions can be approved. Approving makes the campaign eligible for the Global Video Feed audio promotion player.</p><div id="aluPromoAdminList">'+(rows.length?rows.map(c=>'<div class="alu-card"><b>'+esc(c.title)+'</b><div class="muted">'+esc(c.artist_name||'Artist')+' · '+esc(c.song_title||'Song')+'</div><div class="muted">'+esc(c.status)+' · '+money(c.budget_ngn)+' · '+esc(c.hook_duration_seconds)+' sec hook</div>'+(c.review_note?'<div class="muted">Note: '+esc(c.review_note)+'</div>':'')+(c.status==='pending_review'?'<div style="display:flex;gap:8px;margin-top:10px"><button class="primary" data-alu-review="approve" data-id="'+esc(c.id)+'">Approve</button><button class="secondary" data-alu-review="reject" data-id="'+esc(c.id)+'">Reject</button></div>':'')+'</div>').join(''):'<p class="muted">No audio promotions have been submitted yet.</p>')+'</div>';
+  body.querySelector('#aluPromoLogout').onclick=()=>{sessionStorage.removeItem(TOKEN_KEY);showLogin()};
+  body.querySelectorAll('[data-alu-review]').forEach(btn=>btn.addEventListener('click',async()=>{
+   if(busy)return;
+   const decision=btn.dataset.aluReview;
+   if(!confirm(decision==='approve'?'Approve this paid audio promotion?':'Reject this paid audio promotion?'))return;
+   const review_note=prompt('Optional admin review note:','')||'';
+   busy=true;btn.disabled=true;btn.textContent='Saving…';
+   try{await api('/api/admin/audio-promotions/'+encodeURIComponent(btn.dataset.id)+'/review',{method:'POST',body:JSON.stringify({decision,review_note})});await loadDashboard();}
+   catch(err){alert(err.message);btn.disabled=false;btn.textContent=decision==='approve'?'Approve':'Reject';}
+   finally{busy=false}
+  }));
+ }
  async function loadDashboard(){
-  body.textContent='Loading your artist promotions…';
+  body.textContent='Loading your promotions…';
+  try{
+   const admin=await api('/api/admin/audio-promotions',{method:'GET'});
+   if(admin&&admin.ok&&Array.isArray(admin.campaigns)){renderAdminDashboard(admin.campaigns);return;}
+  }catch(_){}
   try{
    const data=await api('/api/me/audio-promotions',{method:'GET'});
    songs=Array.isArray(data.songs)?data.songs:[];

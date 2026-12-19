@@ -1985,8 +1985,11 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
   panel.innerHTML='<div style="display:flex;align-items:center;gap:10px"><span style="font-size:22px">📢</span><div style="flex:1;min-width:0"><b style="color:#f4c542">Sponsored Audio Promotion</b><div id="aluAudioPromoText" style="font-size:12px;color:#ddd;margin-top:3px">Artist promotion</div></div><button type="button" id="aluAudioPromoStop" style="background:#f4c542;color:#111;border:0;border-radius:9px;padding:8px 10px;font-weight:800">Stop</button></div>';
   document.body.appendChild(panel);
   const label=panel.querySelector('#aluAudioPromoText');
-  function report(campaignId,eventType){
-    try{fetch('/api/public/audio-promotions/event',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({campaign_id:campaignId,event_type:eventType}),keepalive:true}).catch(()=>{});}catch(_){}
+  async function report(campaignId,eventType,playbackId){
+    try{
+      const r=await fetch('/api/public/audio-promotions/event',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({campaign_id:campaignId,event_type:eventType,playback_id:playbackId||undefined}),keepalive:true});
+      return await r.json().catch(()=>null);
+    }catch(_){return null;}
   }
   async function refreshFeed(){
     try{
@@ -2012,7 +2015,7 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
       playing=false;
       if(typeof syncFullPlayer==='function')syncFullPlayer();
     }
-    if(finished&&completed)report(finished.id,'completed');
+    if(finished&&completed)report(finished.id,'completed',finished.playbackId);
     shouldResume=false;userStopped=false;
   }
   function startHook(){
@@ -2056,8 +2059,11 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
     playing=false;
     panel.style.display='block';
     label.textContent=(promo.artist_name||'Artist')+' · '+(promo.title||'Sponsored promotion');
-    report(promo.id,'impression');report(promo.id,'intro_started');
+    report(promo.id,'impression');
     try{
+      const started=await report(promo.id,'intro_started');
+      if(!started||!started.recorded||!started.playback_id)throw new Error('Could not verify the promotion playback session.');
+      promo.playbackId=started.playback_id;
       promoAudio.src=promo.intro_audio_url;
       promoAudio.onended=startHook;
       await promoAudio.play();

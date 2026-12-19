@@ -2927,22 +2927,23 @@ async function audioPromoEventRoute(request,env) {
   const costPerListen=Number(env.AUDIO_PROMO_COST_PER_COMPLETED_LISTEN_NGN ?? 50);
   if(type==="completed"&&(!Number.isSafeInteger(costPerListen)||costPerListen<1)) return json({error:"Audio promotion completed-listen pricing is not configured."},503,cors);
   const visitor=await adVisitorHash(request,campaignId);
-  const since=new Date(Date.now()- (type==="impression"?24:1)*60*60*1000).toISOString();
+  const since=new Date(Date.now()-(type==="impression"?24:type==="intro_started"?10/3600:1)*60*60*1000).toISOString();
   const eventId=crypto.randomUUID(),now=new Date().toISOString();
   let recorded=false;
   if(type==="completed"){
-    // D1 batch is transactional: only insert a completion when the campaign can
-    // cover the full fixed listen price, then charge only if that event exists.
+    const playbackId=cleanText(body?.playback_id,64,true);
+    if(!playbackId) return json({error:"A valid playback session is required to confirm a completed listen."},400,cors);
+    const campaign=await env.DB.prepare("SELECT hook_duration_seconds FROM audio_promo_campaigns WHERE id=? AND status='active' AND budget_ngn-spent_ngn>=? LIMIT 1").bind(campaignId,costPerListen).first();
+    if(!campaign) return json({ok:true,recorded:false},200,cors);
+    const minStartedAt=new Date(Date.now()-Math.max(5,Number(campaign.hook_duration_seconds)||5)*1000).toISOString();
     const results=await env.DB.batch([
-      env.DB.prepare("INSERT INTO audio_promo_events (id,campaign_id,event_type,visitor_hash,placement,created_at) SELECT ?,?,'completed',?,'music_player',? WHERE EXISTS (SELECT 1 FROM audio_promo_campaigns WHERE id=? AND status='active' AND budget_ngn-spent_ngn>=?) AND NOT EXISTS (SELECT 1 FROM audio_promo_events WHERE campaign_id=? AND event_type='completed' AND visitor_hash=? AND created_at>=?)")
-        .bind(eventId,campaignId,visitor,now,campaignId,costPerListen,campaignId,visitor,since),
+      env.DB.prepare("INSERT INTO audio_promo_events (id,campaign_id,event_type,visitor_hash,placement,created_at) SELECT ?,?,'completed',?,'music_player',? WHERE EXISTS (SELECT 1 FROM audio_promo_campaigns c JOIN audio_promo_events p ON p.id=? AND p.campaign_id=c.id AND p.event_type='intro_started' AND p.visitor_hash=? AND p.created_at<=? WHERE c.id=? AND c.status='active' AND c.budget_ngn-c.spent_ngn>=?) AND NOT EXISTS (SELECT 1 FROM audio_promo_events WHERE campaign_id=? AND event_type='completed' AND visitor_hash=? AND created_at>=?)")
+        .bind(eventId,campaignId,visitor,now,playbackId,visitor,minStartedAt,campaignId,costPerListen,campaignId,visitor,since),
       env.DB.prepare("UPDATE audio_promo_campaigns SET spent_ngn=spent_ngn+?,status=CASE WHEN spent_ngn+?>=budget_ngn THEN 'paused' ELSE status END,updated_at=? WHERE id=? AND status='active' AND budget_ngn-spent_ngn>=? AND EXISTS (SELECT 1 FROM audio_promo_events WHERE id=? AND campaign_id=? AND event_type='completed')")
         .bind(costPerListen,costPerListen,now,campaignId,costPerListen,eventId,campaignId)
     ]);
     recorded=Number(results?.[0]?.meta?.changes||0)>0 && Number(results?.[1]?.meta?.changes||0)>0;
-    if(!recorded){
-      await env.DB.prepare("DELETE FROM audio_promo_events WHERE id=? AND campaign_id=? AND event_type='completed'").bind(eventId,campaignId).run();
-    }
+    if(!recorded) await env.DB.prepare("DELETE FROM audio_promo_events WHERE id=? AND campaign_id=? AND event_type='completed'").bind(eventId,campaignId).run();
   } else {
     const campaign=await env.DB.prepare("SELECT id FROM audio_promo_campaigns WHERE id=? AND status='active' AND spent_ngn<budget_ngn LIMIT 1").bind(campaignId).first();
     if(!campaign) return json({ok:true,recorded:false},200,cors);
@@ -2950,8 +2951,9 @@ async function audioPromoEventRoute(request,env) {
       .bind(eventId,campaignId,type,visitor,now,campaignId,type,visitor,since).run();
     recorded=Number(result?.meta?.changes||0)>0;
   }
-  return json({ok:true,recorded},recorded?201:200,cors);
+  return json({ok:true,recorded,...(type==="intro_started"&&recorded?{playback_id:eventId}: {})},recorded?201:200,cors);
 }
+
 async function adminAudioPromoRoute(request,env,session,url) {
   const cors=corsHeaders(request,env);
   if(session?.role!=="admin") return json({error:"Admin access required"},403,cors);

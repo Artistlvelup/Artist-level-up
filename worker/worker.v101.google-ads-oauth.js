@@ -2908,7 +2908,7 @@ async function publicAudioPromoFeedRoute(request,env) {
   const costPerListen=Number(env.AUDIO_PROMO_COST_PER_COMPLETED_LISTEN_NGN ?? 50);
   if(!Number.isSafeInteger(costPerListen)||costPerListen<1) return json({ok:true,promotions:[],unavailable_reason:"Audio promotion completed-listen pricing is not configured."},200,cors);
   const now=new Date().toISOString();
-  const rows=await env.DB.prepare("SELECT c.id,c.title,c.song_id,c.intro_audio_key,c.hook_start_seconds,c.hook_end_seconds,c.hook_duration_seconds,c.artist_id,a.artist_name,s.title AS song_title,s.audio_url FROM audio_promo_campaigns c JOIN artists a ON a.id=c.artist_id JOIN songs s ON s.id=c.song_id WHERE c.status='active' AND (c.starts_at IS NULL OR c.starts_at<=?) AND (c.ends_at IS NULL OR c.ends_at>?) AND c.spent_ngn<c.budget_ngn ORDER BY RANDOM() LIMIT 8").bind(now,now).all();
+  const rows=await env.DB.prepare("SELECT c.id,c.title,c.song_id,c.intro_audio_key,c.hook_start_seconds,c.hook_end_seconds,c.hook_duration_seconds,c.artist_id,a.artist_name,s.title AS song_title,s.audio_url FROM audio_promo_campaigns c JOIN artists a ON a.id=c.artist_id JOIN songs s ON s.id=c.song_id WHERE c.status='active' AND (c.starts_at IS NULL OR c.starts_at<=?) AND (c.ends_at IS NULL OR c.ends_at>?) AND c.budget_ngn-c.spent_ngn>=? ORDER BY RANDOM() LIMIT 8").bind(now,now,costPerListen).all();
   const items=await Promise.all((rows.results||[]).map(async row=>{
     try { return {...row,intro_audio_url:await presignR2Object(env,row.intro_audio_key,"GET","", "",300)}; }
     catch { return null; }
@@ -2923,18 +2923,31 @@ async function audioPromoEventRoute(request,env) {
   if(!campaignId||!type) return json({error:"Invalid promotion event."},400,cors);
   const costPerListen=Number(env.AUDIO_PROMO_COST_PER_COMPLETED_LISTEN_NGN ?? 50);
   if(type==="completed"&&(!Number.isSafeInteger(costPerListen)||costPerListen<1)) return json({error:"Audio promotion completed-listen pricing is not configured."},503,cors);
-  const campaign=await env.DB.prepare("SELECT id FROM audio_promo_campaigns WHERE id=? AND status='active' AND spent_ngn<budget_ngn LIMIT 1").bind(campaignId).first();
-  if(!campaign) return json({ok:true,recorded:false},200,cors);
   const visitor=await adVisitorHash(request,campaignId);
   const since=new Date(Date.now()- (type==="impression"?24:1)*60*60*1000).toISOString();
-  const result=await env.DB.prepare("INSERT INTO audio_promo_events (id,campaign_id,event_type,visitor_hash,placement,created_at) SELECT ?,?,?,?,'music_player',? WHERE NOT EXISTS (SELECT 1 FROM audio_promo_events WHERE campaign_id=? AND event_type=? AND visitor_hash=? AND created_at>=?)")
-    .bind(crypto.randomUUID(),campaignId,type,visitor,new Date().toISOString(),campaignId,type,visitor,since).run();
-  const recorded=Number(result?.meta?.changes||0)>0;
-  if(type==="completed"&&recorded){
-    await env.DB.prepare("UPDATE audio_promo_campaigns SET spent_ngn=MIN(budget_ngn,spent_ngn+?),status=CASE WHEN spent_ngn+?>=budget_ngn THEN 'paused' ELSE status END,updated_at=? WHERE id=? AND status='active' AND spent_ngn<budget_ngn")
-      .bind(costPerListen,costPerListen,new Date().toISOString(),campaignId).run();
+  const eventId=crypto.randomUUID(),now=new Date().toISOString();
+  let recorded=false;
+  if(type==="completed"){
+    // D1 batch is transactional: only insert a completion when the campaign can
+    // cover the full fixed listen price, then charge only if that event exists.
+    const results=await env.DB.batch([
+      env.DB.prepare("INSERT INTO audio_promo_events (id,campaign_id,event_type,visitor_hash,placement,created_at) SELECT ?,?,'completed',?,'music_player',? WHERE EXISTS (SELECT 1 FROM audio_promo_campaigns WHERE id=? AND status='active' AND budget_ngn-spent_ngn>=?) AND NOT EXISTS (SELECT 1 FROM audio_promo_events WHERE campaign_id=? AND event_type='completed' AND visitor_hash=? AND created_at>=?)")
+        .bind(eventId,campaignId,visitor,now,campaignId,costPerListen,campaignId,visitor,since),
+      env.DB.prepare("UPDATE audio_promo_campaigns SET spent_ngn=spent_ngn+?,status=CASE WHEN spent_ngn+?>=budget_ngn THEN 'paused' ELSE status END,updated_at=? WHERE id=? AND status='active' AND budget_ngn-spent_ngn>=? AND EXISTS (SELECT 1 FROM audio_promo_events WHERE id=? AND campaign_id=? AND event_type='completed')")
+        .bind(costPerListen,costPerListen,now,campaignId,costPerListen,eventId,campaignId)
+    ]);
+    recorded=Number(results?.[0]?.meta?.changes||0)>0 && Number(results?.[1]?.meta?.changes||0)>0;
+    if(!recorded){
+      await env.DB.prepare("DELETE FROM audio_promo_events WHERE id=? AND campaign_id=? AND event_type='completed'").bind(eventId,campaignId).run();
+    }
+  } else {
+    const campaign=await env.DB.prepare("SELECT id FROM audio_promo_campaigns WHERE id=? AND status='active' AND spent_ngn<budget_ngn LIMIT 1").bind(campaignId).first();
+    if(!campaign) return json({ok:true,recorded:false},200,cors);
+    const result=await env.DB.prepare("INSERT INTO audio_promo_events (id,campaign_id,event_type,visitor_hash,placement,created_at) SELECT ?,?,?,?,'music_player',? WHERE NOT EXISTS (SELECT 1 FROM audio_promo_events WHERE campaign_id=? AND event_type=? AND visitor_hash=? AND created_at>=?)")
+      .bind(eventId,campaignId,type,visitor,now,campaignId,type,visitor,since).run();
+    recorded=Number(result?.meta?.changes||0)>0;
   }
-  return json({ok:true,recorded},201,cors);
+  return json({ok:true,recorded},recorded?201:200,cors);
 }
 async function adminAudioPromoRoute(request,env,session,url) {
   const cors=corsHeaders(request,env);

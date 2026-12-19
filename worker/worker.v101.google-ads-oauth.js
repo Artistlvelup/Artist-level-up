@@ -2830,7 +2830,7 @@ async function audioPromoArtistRoute(request,env,userId) {
   const artist=await env.DB.prepare("SELECT id,artist_name FROM artists WHERE user_id=? AND suspended=0 AND status='approved' LIMIT 1").bind(userId).first();
   if(!artist) return json({error:"An approved artist account is required."},403,cors);
   if(request.method==="GET") {
-    const rows=await env.DB.prepare("SELECT id,title,song_id,hook_start_seconds,hook_end_seconds,hook_duration_seconds,budget_ngn,spent_ngn,status,review_note,created_at,updated_at FROM audio_promo_campaigns WHERE user_id=? ORDER BY created_at DESC LIMIT 100").bind(userId).all();
+    const rows=await env.DB.prepare("SELECT c.id,c.title,c.song_id,c.hook_start_seconds,c.hook_end_seconds,c.hook_duration_seconds,c.budget_ngn,c.spent_ngn,c.status,c.review_note,c.created_at,c.updated_at,(SELECT COUNT(*) FROM audio_promo_events e WHERE e.campaign_id=c.id AND e.event_type='impression') AS impressions,(SELECT COUNT(*) FROM audio_promo_events e WHERE e.campaign_id=c.id AND e.event_type='intro_started') AS intro_starts,(SELECT COUNT(*) FROM audio_promo_events e WHERE e.campaign_id=c.id AND e.event_type='completed') AS completed_listens,(SELECT COUNT(DISTINCT visitor_hash) FROM audio_promo_events e WHERE e.campaign_id=c.id AND e.event_type='completed') AS unique_listeners,(SELECT COUNT(*) FROM audio_promo_events e WHERE e.campaign_id=c.id AND e.event_type='click') AS clicks FROM audio_promo_campaigns c WHERE c.user_id=? ORDER BY c.created_at DESC LIMIT 100").bind(userId).all();
     const songs=await env.DB.prepare("SELECT id,title,duration_seconds,audio_url FROM songs WHERE artist_id=? AND status='published' ORDER BY created_at DESC LIMIT 200").bind(artist.id).all();
     return json({ok:true,campaigns:rows.results||[],songs:songs.results||[]},200,cors);
   }
@@ -2967,7 +2967,7 @@ async function adminAudioPromoRoute(request,env,session,url) {
   const cors=corsHeaders(request,env);
   if(session?.role!=="admin") return json({error:"Admin access required"},403,cors);
   if(request.method==="GET") {
-    const rows=await env.DB.prepare("SELECT c.*,a.artist_name,s.title AS song_title FROM audio_promo_campaigns c JOIN artists a ON a.id=c.artist_id JOIN songs s ON s.id=c.song_id WHERE c.status IN ('pending_payment','pending_review','approved','active','paused','rejected') ORDER BY c.created_at DESC LIMIT 150").all();
+    const rows=await env.DB.prepare("SELECT c.*,a.artist_name,s.title AS song_title,(SELECT COUNT(*) FROM audio_promo_events e WHERE e.campaign_id=c.id AND e.event_type='impression') AS impressions,(SELECT COUNT(*) FROM audio_promo_events e WHERE e.campaign_id=c.id AND e.event_type='intro_started') AS intro_starts,(SELECT COUNT(*) FROM audio_promo_events e WHERE e.campaign_id=c.id AND e.event_type='completed') AS completed_listens,(SELECT COUNT(DISTINCT visitor_hash) FROM audio_promo_events e WHERE e.campaign_id=c.id AND e.event_type='completed') AS unique_listeners,(SELECT COUNT(*) FROM audio_promo_events e WHERE e.campaign_id=c.id AND e.event_type='click') AS clicks FROM audio_promo_campaigns c JOIN artists a ON a.id=c.artist_id JOIN songs s ON s.id=c.song_id WHERE c.status IN ('pending_payment','pending_review','approved','active','paused','rejected') ORDER BY c.created_at DESC LIMIT 150").all();
     return json({ok:true,campaigns:rows.results||[]},200,cors);
   }
   const match=/^\/api\/admin\/audio-promotions\/([0-9a-f-]{36})\/review$/i.exec(url.pathname);

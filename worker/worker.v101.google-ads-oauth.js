@@ -2890,7 +2890,7 @@ async function audioPromoVerifyRoute(request,env,userId) {
   const payment=await env.DB.prepare("SELECT id,campaign_id,amount_ngn,status FROM audio_promo_payments WHERE reference=? AND user_id=? LIMIT 1").bind(reference,userId).first();
   if(!payment) return json({error:"Promotion payment not found."},404,cors);
   if(payment.status==="paid") return json({ok:true,paid:true,campaign_id:payment.campaign_id},200,cors);
-  const response=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(reference),{headers:{Authorization:"Bearer "+env.PAYSTACK_SECRET_KEY,"Accept":"application/json"}});
+  const response=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(reference),{headers:{Authorization:"Bearer "+paystackSecretKey,"Accept":"application/json"}});
   const result=await response.json().catch(()=>({})),data=result?.data;
   if(!response.ok||result?.status!==true||data?.status!=="success"||String(data?.reference||"")!==reference||Number(data?.amount)!==Number(payment.amount_ngn)*100||String(data?.currency||"")!=="NGN") return json({error:"Paystack has not confirmed this promotion payment yet."},409,cors);
   const campaign=await env.DB.prepare("SELECT id,status,budget_ngn FROM audio_promo_campaigns WHERE id=? AND user_id=? LIMIT 1").bind(payment.campaign_id,userId).first();

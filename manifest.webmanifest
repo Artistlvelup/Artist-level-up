@@ -1,24 +1,21 @@
 {
   "id": "/",
-  "name": "Artist Level Up",
-  "short_name": "Artist Level Up",
-  "description": "Music discovery and artist growth platform for independent artists and listeners.",
+  "name": "ARTIST LEVEL UP",
+  "short_name": "ARTIST LEVEL UP",
+  "description": "Artist Level Up — create music, share your sound and grow your audience.",
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
-  "display_override": [
-    "standalone",
-    "minimal-ui"
-  ],
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait",
-  "background_color": "#08090c",
-  "theme_color": "#08090c",
+  "background_color": "#07152f",
+  "theme_color": "#07152f",
   "icons": [
     {
-      "src": "/icons/artist-level-up.svg?v=101-white-gold-icon-20261203d",
+      "src": "/icons/artist-level-up.svg?v=101-premium-gold-teal-20261220a",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any"
+      "purpose": "any maskable"
     }
   ],
   "related_applications": [

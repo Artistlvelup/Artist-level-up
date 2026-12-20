@@ -9141,7 +9141,7 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
    if(!Number.isFinite(start)||!Number.isFinite(end)||duration<5||duration>10)throw new Error('The song hook must be between 5 and 10 seconds.');
    const ext=(file.name.split('.').pop()||'').toLowerCase();const allowedMime={mp3:'audio/mpeg',m4a:'audio/mp4',mp4:'audio/mp4',aac:'audio/aac',ogg:'audio/ogg',oga:'audio/ogg',wav:'audio/wav',webm:'audio/webm'};const mime=allowedMime[ext]||file.type;
    const intent=await api('/api/me/audio-promotions/upload-intent',{method:'POST',body:JSON.stringify({filename:file.name,contentType:mime,size:file.size})});
-   const uploaded=await fetch(intent.upload_url,{method:'PUT',headers:intent.headers||{'Content-Type':mime},body:file});
+   const uploaded=await fetch(intent.upload_url,{method:'PUT',headers:{...(intent.headers||{'Content-Type':mime}),Authorization:'Bearer '+token()},body:file});
    if(!uploaded.ok)throw new Error('The introduction upload failed. Please try again.');
    msg.textContent='Creating your promotion…';btn.textContent='Saving promotion…';
    const created=await api('/api/me/audio-promotions',{method:'POST',body:JSON.stringify({title:fd.get('title'),song_id:fd.get('song_id'),intro_audio_key:intent.object_key,hook_start_seconds:start,hook_end_seconds:end,budget_ngn:Number(fd.get('budget_ngn'))})});

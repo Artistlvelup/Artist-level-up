@@ -2879,7 +2879,7 @@ async function audioPromoArtistRoute(request,env,userId) {
   if(Number.isFinite(Number(song.duration_seconds))&&end>Number(song.duration_seconds)) return json({error:"The hook selection is beyond the song duration."},400,cors);
   if(!objectKey.startsWith(artist.id+"/audio-promotions/")) return json({error:"Invalid promotional audio upload."},400,cors);
   try {
-    if(!await distributionObjectExists(env,objectKey)) return json({error:"The spoken introduction has not finished uploading."},409,cors);
+    if(!env.AUDIO_PROMO_BUCKET||!await env.AUDIO_PROMO_BUCKET.head(objectKey)) return json({error:"The spoken introduction has not finished uploading."},409,cors);
   } catch { return json({error:"Unable to verify the uploaded introduction."},503,cors); }
   const now=new Date().toISOString(),id=crypto.randomUUID();
   await env.DB.prepare("INSERT INTO audio_promo_campaigns (id,user_id,artist_id,song_id,title,intro_audio_key,hook_start_seconds,hook_end_seconds,hook_duration_seconds,budget_ngn,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,'pending_payment',?,?)")

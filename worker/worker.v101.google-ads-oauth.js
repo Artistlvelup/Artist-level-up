@@ -2817,13 +2817,44 @@ async function audioPromoUploadIntentRoute(request, env, userId) {
   if(!Number.isSafeInteger(size)||size<1||size>15*1024*1024) return json({error:"The spoken introduction must be 15 MB or smaller."},413,cors);
   const ext=(filename.includes(".")?filename.split(".").pop():"mp3").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,8)||"mp3";
   const key=artist.id+"/audio-promotions/"+crypto.randomUUID()+"."+ext;
-  try {
-    const upload_url=await presignR2Object(env,key,"PUT",contentType);
-    return json({ok:true,object_key:key,upload_url,method:"PUT",headers:{"Content-Type":contentType},expires_in:300},200,cors);
-  } catch(error) {
-    console.error("Audio promotion upload signing failed",error?.message||error);
-    return json({error:"Shared audio storage is not configured for promotions yet."},503,cors);
-  }
+  if(!env.AUDIO_PROMO_BUCKET) return json({error:"Promotional audio storage is not configured."},503,cors);
+  return json({ok:true,object_key:key,upload_url:"/api/me/audio-promotions/upload?key="+encodeURIComponent(key),method:"PUT",headers:{"Content-Type":contentType},expires_in:300},200,cors);
+}
+async function audioPromoUploadRoute(request,env,userId,url) {
+  const cors=corsHeaders(request,env);
+  if(request.method!=="PUT") return json({error:"Method not allowed"},405,cors);
+  const contentType=String(request.headers.get("Content-Type")||"").split(";")[0].trim().toLowerCase();
+  const allowed=new Set(["audio/mpeg","audio/mp4","audio/aac","audio/ogg","audio/wav","audio/webm"]);
+  if(!allowed.has(contentType)) return json({error:"Unsupported promotional audio type."},415,cors);
+  const declaredSize=Number(request.headers.get("Content-Length")||0);
+  if(declaredSize>15*1024*1024) return json({error:"The spoken introduction must be 15 MB or smaller."},413,cors);
+  const key=cleanText(url.searchParams.get("key"),300,true);
+  if(!key) return json({error:"Upload key is required."},400,cors);
+  const artist=await env.DB.prepare("SELECT id FROM artists WHERE user_id=? AND suspended=0 AND status='approved' LIMIT 1").bind(userId).first();
+  if(!artist) return json({error:"An approved artist account is required."},403,cors);
+  if(!key.startsWith(artist.id+"/audio-promotions/")||key.includes("..")) return json({error:"Invalid promotional audio upload."},403,cors);
+  if(!env.AUDIO_PROMO_BUCKET) return json({error:"Promotional audio storage is not configured."},503,cors);
+  const bytes=await request.arrayBuffer();
+  if(!bytes.byteLength||bytes.byteLength>15*1024*1024) return json({error:"The spoken introduction must be between 1 byte and 15 MB."},413,cors);
+  await env.AUDIO_PROMO_BUCKET.put(key,bytes,{httpMetadata:{contentType}});
+  return json({ok:true,object_key:key,size:bytes.byteLength},201,cors);
+}
+async function audioPromoAudioRoute(request,env,url) {
+  const cors=corsHeaders(request,env);
+  if(request.method!=="GET"&&request.method!=="HEAD") return json({error:"Method not allowed"},405,cors);
+  const campaignId=cleanText(decodeURIComponent(url.pathname.split("/").pop()||""),64,true);
+  if(!campaignId) return json({error:"Promotion not found."},404,cors);
+  const campaign=await env.DB.prepare("SELECT intro_audio_key FROM audio_promo_campaigns WHERE id=? AND status='active' AND (starts_at IS NULL OR starts_at<=?) AND (ends_at IS NULL OR ends_at>?) LIMIT 1").bind(campaignId,new Date().toISOString(),new Date().toISOString()).first();
+  if(!campaign||!env.AUDIO_PROMO_BUCKET) return json({error:"Promotion audio is unavailable."},404,cors);
+  const object=await env.AUDIO_PROMO_BUCKET.get(campaign.intro_audio_key);
+  if(!object) return json({error:"Promotion audio is unavailable."},404,cors);
+  const headers=new Headers(cors);
+  headers.set("Content-Type",object.httpMetadata?.contentType||"audio/mpeg");
+  headers.set("Cache-Control","private, max-age=60");
+  headers.set("Accept-Ranges","none");
+  if(object.size!=null) headers.set("Content-Length",String(object.size));
+  if(object.httpEtag) headers.set("ETag",object.httpEtag);
+  return new Response(request.method==="HEAD"?null:object.body,{status:200,headers});
 }
 async function audioPromoArtistRoute(request,env,userId) {
   const cors=corsHeaders(request,env);
@@ -2920,11 +2951,8 @@ async function publicAudioPromoFeedRoute(request,env) {
   if(!Number.isSafeInteger(costPerListen)||costPerListen<1) return json({ok:true,promotions:[],unavailable_reason:"Audio promotion completed-listen pricing is not configured."},200,cors);
   const now=new Date().toISOString();
   const rows=await env.DB.prepare("SELECT c.id,c.title,c.song_id,c.intro_audio_key,c.hook_start_seconds,c.hook_end_seconds,c.hook_duration_seconds,c.artist_id,a.artist_name,s.title AS song_title,s.audio_url FROM audio_promo_campaigns c JOIN artists a ON a.id=c.artist_id JOIN songs s ON s.id=c.song_id WHERE c.status='active' AND (c.starts_at IS NULL OR c.starts_at<=?) AND (c.ends_at IS NULL OR c.ends_at>?) AND c.budget_ngn-c.spent_ngn>=? ORDER BY RANDOM() LIMIT 8").bind(now,now,costPerListen).all();
-  const items=await Promise.all((rows.results||[]).map(async row=>{
-    try { return {...row,intro_audio_url:await presignR2Object(env,row.intro_audio_key,"GET","", "",300)}; }
-    catch { return null; }
-  }));
-  return json({ok:true,promotions:items.filter(Boolean)},200,cors);
+  const items=(rows.results||[]).map(row=>({...row,intro_audio_url:"/api/public/audio-promotions/audio/"+encodeURIComponent(row.id)}));
+  return json({ok:true,promotions:items},200,cors);
 }
 async function audioPromoEventRoute(request,env) {
   const cors=corsHeaders(request,env);
@@ -4514,10 +4542,12 @@ var worker_default = {
       }
       if (url.pathname === "/api/public/audio-promotions/feed" && request.method === "GET") return await publicAudioPromoFeedRoute(request,env);
       if (url.pathname === "/api/public/audio-promotions/event" && request.method === "POST") return await audioPromoEventRoute(request,env);
-      if (url.pathname === "/api/me/audio-promotions/upload-intent" || url.pathname === "/api/me/audio-promotions" || url.pathname === "/api/me/audio-promotions/checkout" || url.pathname === "/api/me/audio-promotions/verify") {
+      if (url.pathname.startsWith("/api/public/audio-promotions/audio/")) return await audioPromoAudioRoute(request,env,url);
+      if (url.pathname === "/api/me/audio-promotions/upload" || url.pathname === "/api/me/audio-promotions/upload-intent" || url.pathname === "/api/me/audio-promotions" || url.pathname === "/api/me/audio-promotions/checkout" || url.pathname === "/api/me/audio-promotions/verify") {
         const session=await validateSession(request,env);
         if(!session) return json({error:"Invalid or expired session"},401,cors);
         if(url.pathname.endsWith("/upload-intent")) return await audioPromoUploadIntentRoute(request,env,session.user_id);
+        if(url.pathname.endsWith("/upload")) return await audioPromoUploadRoute(request,env,session.user_id,url);
         if(url.pathname.endsWith("/checkout")) return await audioPromoCheckoutRoute(request,env,session.user_id);
         if(url.pathname.endsWith("/verify")) return await audioPromoVerifyRoute(request,env,session.user_id);
         return await audioPromoArtistRoute(request,env,session.user_id);

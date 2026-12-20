@@ -8927,6 +8927,7 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
    Uses a separate media element so the main track and queue position remain intact. */
 (function(){
   'use strict';
+  const API=String(window.ALU_CLOUDFLARE_API_BASE||window.ALU_CLOUDFLARE_API||window.location.origin).replace(/\\/$/,'');
   const main=document.getElementById('audioEngine');
   if(!main)return;
   let feed=[],feedAt=0,playsSincePromo=0,promo=null,promoAudio=null,phase='idle';
@@ -8942,16 +8943,16 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
   const label=panel.querySelector('#aluAudioPromoText');
   async function report(campaignId,eventType,playbackId){
     try{
-      const r=await fetch('/api/public/audio-promotions/event',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({campaign_id:campaignId,event_type:eventType,playback_id:playbackId||undefined}),keepalive:true});
+      const r=await fetch(API+'/api/public/audio-promotions/event',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({campaign_id:campaignId,event_type:eventType,playback_id:playbackId||undefined}),keepalive:true});
       return await r.json().catch(()=>null);
     }catch(_){return null;}
   }
   async function refreshFeed(){
     try{
-      const r=await fetch('/api/public/audio-promotions/feed',{method:'GET',cache:'no-store'});
+      const r=await fetch(API+'/api/public/audio-promotions/feed',{method:'GET',cache:'no-store'});
       if(!r.ok)return;
       const data=await r.json();
-      if(data&&data.ok&&Array.isArray(data.promotions)){feed=data.promotions.filter(x=>x&&x.id&&x.intro_audio_url&&x.audio_url&&Number.isFinite(Number(x.hook_start_seconds))&&Number.isFinite(Number(x.hook_end_seconds))&&Number(x.hook_end_seconds)>Number(x.hook_start_seconds));feedAt=0;}
+      if(data&&data.ok&&Array.isArray(data.promotions)){feed=data.promotions.filter(x=>x&&x.id&&x.intro_audio_url&&x.audio_url&&Number.isFinite(Number(x.hook_start_seconds))&&Number.isFinite(Number(x.hook_end_seconds))&&Number(x.hook_end_seconds)>Number(x.hook_start_seconds)).map(x=>({...x,intro_audio_url:/^https?:\\/\\//i.test(x.intro_audio_url)?x.intro_audio_url:API+x.intro_audio_url}));feedAt=0;}
     }catch(e){console.warn('Audio promotion feed unavailable',e);}
   }
   function clearPromoAudio(){
@@ -9059,7 +9060,8 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
 /* V101 artist-owned audio promotion dashboard. Authenticates against the existing Worker session API. */
 (function(){
  'use strict';
- const TOKEN_KEY='alu_v101_session_token';
+ const API=String(window.ALU_CLOUDFLARE_API_BASE||window.ALU_CLOUDFLARE_API||window.location.origin).replace(/\\/$/,'');
+ const TOKEN_KEY='alu_v101_cloudflare_session';
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const money=v=>'₦'+Number(v||0).toLocaleString('en-NG');
  let songs=[],campaigns=[],busy=false;
@@ -9141,7 +9143,7 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
    if(!Number.isFinite(start)||!Number.isFinite(end)||duration<5||duration>10)throw new Error('The song hook must be between 5 and 10 seconds.');
    const ext=(file.name.split('.').pop()||'').toLowerCase();const allowedMime={mp3:'audio/mpeg',m4a:'audio/mp4',mp4:'audio/mp4',aac:'audio/aac',ogg:'audio/ogg',oga:'audio/ogg',wav:'audio/wav',webm:'audio/webm'};const mime=allowedMime[ext]||file.type;
    const intent=await api('/api/me/audio-promotions/upload-intent',{method:'POST',body:JSON.stringify({filename:file.name,contentType:mime,size:file.size})});
-   const uploaded=await fetch(intent.upload_url,{method:'PUT',headers:{...(intent.headers||{'Content-Type':mime}),Authorization:'Bearer '+token()},body:file});
+   const uploaded=await fetch(API+intent.upload_url,{method:'PUT',headers:{...(intent.headers||{'Content-Type':mime}),Authorization:'Bearer '+token()},body:file});
    if(!uploaded.ok)throw new Error('The introduction upload failed. Please try again.');
    msg.textContent='Creating your promotion…';btn.textContent='Saving promotion…';
    const created=await api('/api/me/audio-promotions',{method:'POST',body:JSON.stringify({title:fd.get('title'),song_id:fd.get('song_id'),intro_audio_key:intent.object_key,hook_start_seconds:start,hook_end_seconds:end,budget_ngn:Number(fd.get('budget_ngn'))})});

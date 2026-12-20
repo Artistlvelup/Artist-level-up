@@ -2872,8 +2872,8 @@ async function audioPromoArtistRoute(request,env,userId) {
   const objectKey=cleanText(body?.intro_audio_key,300,true);
   const start=Number(body?.hook_start_seconds), end=Number(body?.hook_end_seconds);
   const duration=end-start, budget=Number(body?.budget_ngn);
-  if(!title||!songId||!objectKey||!Number.isFinite(start)||!Number.isFinite(end)||start<0||duration<5||duration>10||!Number.isSafeInteger(budget)||budget<1000)
-    return json({error:"Provide a title, released song, uploaded intro, a 5–10 second hook, and a budget of at least ₦1,000."},400,cors);
+  if(!title||!songId||!objectKey||!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||!Number.isSafeInteger(budget)||budget<1000)
+    return json({error:"Provide a title, released song, uploaded spoken intro, a valid hook start and end time, and a budget of at least ₦1,000."},400,cors);
   const song=await env.DB.prepare("SELECT id,duration_seconds FROM songs WHERE id=? AND artist_id=? AND status IN ('published','approved','live') LIMIT 1").bind(songId,artist.id).first();
   if(!song) return json({error:"Choose one of your released songs."},404,cors);
   const songDuration=song.duration_seconds===null||song.duration_seconds===undefined?null:Number(song.duration_seconds);

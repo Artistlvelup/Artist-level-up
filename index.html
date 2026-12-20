@@ -5776,7 +5776,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 </script>
 
 
-<nav class="nav"><button class="active" data-go="home"><span>⌂</span>Home</button><button type="button" data-global-discovery-open="1"><span>🌍</span>Global Feed</button><button data-go="community" type="button"><span>👥</span>Community</button><button data-go="discover"><span>🔎</span>Discover</button><button data-go="monthlyTop20Page"><span>🏆</span>Top 20</button><button type="button" data-action="openStudioV101"><span>🎛️</span>Studio</button><button data-go="create"><span>＋</span>Create</button><button data-go="library"><span>📚</span>Library</button><button data-go="marketplace"><span>🛒</span>Market</button><button data-go="promote"><span>🚀</span>Promote</button><button data-go="growthCenter"><span>📈</span>Growth</button><button data-go="advertisingCenter"><span>📢</span>Advertise</button><button type="button" onclick="window.open('/tiktok-live-index.html','ALU_LIVE_V101')"><span>🔴</span>LIVE</button><button data-go="wallet"><span>💰</span>Wallet</button><button data-go="dashboard"><span>📊</span>Dashboard</button><button data-go="course"><span>🎓</span>Course</button><button data-action="openNotifications" type="button"><span>🔔</span>Alerts</button></nav>
+<nav class="nav"><button class="active" data-go="home"><span>⌂</span>Home</button><button type="button" data-global-discovery-open="1"><span>🌍</span>Global Feed</button><button data-go="community" type="button"><span>👥</span>Community</button><button data-go="discover"><span>🔎</span>Discover</button><button data-go="monthlyTop20Page"><span>🏆</span>Top 20</button><button type="button" data-action="openStudioV101"><span>🎛️</span>Studio</button><button data-go="create"><span>＋</span>Create</button><button data-go="library"><span>📚</span>Library</button><button data-go="marketplace"><span>🛒</span>Market</button><button data-go="promote"><span>🚀</span>Promote</button><button data-go="growthCenter"><span>📈</span>Growth</button><button data-go="advertisingCenter"><span>📢</span>Advertise</button><button type="button" data-alu-audio-promo-open="1" aria-label="Open Audio Promo"><span>🎧</span>Audio Promo</button><button type="button" onclick="window.open('/tiktok-live-index.html','ALU_LIVE_V101')"><span>🔴</span>LIVE</button><button data-go="wallet"><span>💰</span>Wallet</button><button data-go="dashboard"><span>📊</span>Dashboard</button><button data-go="course"><span>🎓</span>Course</button><button data-action="openNotifications" type="button"><span>🔔</span>Alerts</button></nav>
 <script id="v101BottomNavGlobalFeedBindingFix">
 (function(){
   function bind(){
@@ -9207,30 +9207,17 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
  root.querySelector('#aluPromoClose').onclick=()=>root.style.display='none';
  root.addEventListener('click',e=>{if(e.target===root)root.style.display='none'});
  const nav=document.querySelector('.nav');
- if(nav&&!nav.querySelector('[data-alu-audio-promo-open]')){
-  if(!document.getElementById('aluAudioPromoShortcutStyleV1')){
-   const style=document.createElement('style');
-   style.id='aluAudioPromoShortcutStyleV1';
-   style.textContent=`
-    .nav [data-alu-audio-promo-open]{
-      display:inline-flex;align-items:center;justify-content:center;gap:8px;
-      padding:9px 14px;border:1px solid rgba(255,255,255,.28);
-      border-radius:999px;background:linear-gradient(120deg,#f4c542 0%,#d99b54 38%,#7b4bd1 100%);
-      color:#171329;font-weight:800;font-size:13px;line-height:1.2;
-      box-shadow:0 4px 14px rgba(100,65,170,.28);
-      cursor:pointer;white-space:nowrap;transition:filter .18s ease,transform .18s ease,box-shadow .18s ease;
-    }
-    .nav [data-alu-audio-promo-open]:hover{filter:brightness(1.08);transform:translateY(-1px);box-shadow:0 6px 18px rgba(100,65,170,.36);}
-    .nav [data-alu-audio-promo-open]:focus-visible{outline:3px solid #f8d66d;outline-offset:3px;}
-    .nav [data-alu-audio-promo-open] .alu-audio-promo-shortcut-icon{font-size:17px;line-height:1;}
-    @media(max-width:600px){.nav [data-alu-audio-promo-open]{padding:8px 11px;font-size:12px;gap:6px;}}
-   `;
-   document.head.appendChild(style);
+ if(nav){
+  let b=nav.querySelector('[data-alu-audio-promo-open]');
+  if(!b){
+   b=document.createElement('button');b.type='button';b.dataset.aluAudioPromoOpen='1';
+   b.innerHTML='<span>🎧</span>Audio Promo';b.setAttribute('aria-label','Open Audio Promo');
+   nav.appendChild(b);
   }
-  const b=document.createElement('button');b.type='button';b.dataset.aluAudioPromoOpen='1';
-  b.innerHTML='<span class="alu-audio-promo-shortcut-icon" aria-hidden="true">🎧</span><span>Audio Promo</span>';
-  b.setAttribute('aria-label','Open Audio Promo');
-  b.addEventListener('click',open);nav.appendChild(b);
+  if(b.dataset.aluAudioPromoBound!=='1'){
+   b.dataset.aluAudioPromoBound='1';
+   b.addEventListener('click',open);
+  }
  }
  verifyReturn();
  window.ALU_AUDIO_PROMO_DASHBOARD={open,refresh:loadDashboard};

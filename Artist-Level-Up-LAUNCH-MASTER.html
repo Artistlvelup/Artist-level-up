@@ -2165,17 +2165,25 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
  }
  async function loadDashboard(){
   body.textContent='Loading your promotions…';
-  try{
-   const admin=await api('/api/admin/audio-promotions',{method:'GET'});
-   if(admin&&admin.ok&&Array.isArray(admin.campaigns)){renderAdminDashboard(admin.campaigns);return;}
-  }catch(_){}
+  // Artist accounts (including the platform owner when they also have an artist profile)
+  // must land in the artist campaign dashboard, never the admin review screen.
   try{
    const data=await api('/api/me/audio-promotions',{method:'GET'});
    songs=Array.isArray(data.songs)?data.songs:[];
    campaigns=Array.isArray(data.campaigns)?data.campaigns:[];
    renderDashboard();
    if(!songs.length)body.querySelector('#aluPromoCreate').innerHTML='<p class="muted">You need at least one published song before creating an audio promotion.</p>';
-  }catch(err){if(/session|sign in|unauthorized/i.test(err.message))showLogin('Your session has expired. Please sign in again.');else body.innerHTML='<p style="color:#ffaaaa">'+esc(err.message)+'</p><button class="secondary" id="aluPromoRetry">Retry</button>';}
+   return;
+  }catch(artistErr){
+   if(/session|sign in|unauthorized/i.test(artistErr.message)){showLogin('Your session has expired. Please sign in again.');return;}
+   // Only accounts without an artist workspace may fall back to admin review.
+   try{
+    const admin=await api('/api/admin/audio-promotions',{method:'GET'});
+    if(admin&&admin.ok&&Array.isArray(admin.campaigns)){renderAdminDashboard(admin.campaigns);return;}
+   }catch(_){}
+   body.innerHTML='<p style="color:#ffaaaa">'+esc(artistErr.message)+'</p><button class="secondary" id="aluPromoRetry">Retry</button>';
+   body.querySelector('#aluPromoRetry').onclick=loadDashboard;
+  }
  }
  async function submitCampaign(e){
   e.preventDefault();if(busy)return;busy=true;

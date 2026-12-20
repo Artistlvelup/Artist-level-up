@@ -2876,7 +2876,8 @@ async function audioPromoArtistRoute(request,env,userId) {
     return json({error:"Provide a title, released song, uploaded intro, a 5–10 second hook, and a budget of at least ₦1,000."},400,cors);
   const song=await env.DB.prepare("SELECT id,duration_seconds FROM songs WHERE id=? AND artist_id=? AND status IN ('published','approved','live') LIMIT 1").bind(songId,artist.id).first();
   if(!song) return json({error:"Choose one of your released songs."},404,cors);
-  if(Number.isFinite(Number(song.duration_seconds))&&end>Number(song.duration_seconds)) return json({error:"The hook selection is beyond the song duration."},400,cors);
+  const songDuration=song.duration_seconds===null||song.duration_seconds===undefined?null:Number(song.duration_seconds);
+  if(songDuration!==null&&Number.isFinite(songDuration)&&songDuration>0&&end>songDuration) return json({error:"The hook selection is beyond the song duration."},400,cors);
   if(!objectKey.startsWith(artist.id+"/audio-promotions/")) return json({error:"Invalid promotional audio upload."},400,cors);
   try {
     if(!env.AUDIO_PROMO_BUCKET||!await env.AUDIO_PROMO_BUCKET.head(objectKey)) return json({error:"The spoken introduction has not finished uploading."},409,cors);

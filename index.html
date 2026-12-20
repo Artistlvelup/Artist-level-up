@@ -9174,7 +9174,31 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
  root.querySelector('#aluPromoClose').onclick=()=>root.style.display='none';
  root.addEventListener('click',e=>{if(e.target===root)root.style.display='none'});
  const nav=document.querySelector('.nav');
- if(nav&&!nav.querySelector('[data-alu-audio-promo-open]')){const b=document.createElement('button');b.type='button';b.dataset.aluAudioPromoOpen='1';b.textContent='🎧 Audio Promo';b.addEventListener('click',open);nav.appendChild(b);}
+ if(nav&&!nav.querySelector('[data-alu-audio-promo-open]')){
+  if(!document.getElementById('aluAudioPromoShortcutStyleV1')){
+   const style=document.createElement('style');
+   style.id='aluAudioPromoShortcutStyleV1';
+   style.textContent=`
+    .nav [data-alu-audio-promo-open]{
+      display:inline-flex;align-items:center;justify-content:center;gap:8px;
+      padding:9px 14px;border:1px solid rgba(255,255,255,.28);
+      border-radius:999px;background:linear-gradient(120deg,#f4c542 0%,#d99b54 38%,#7b4bd1 100%);
+      color:#171329;font-weight:800;font-size:13px;line-height:1.2;
+      box-shadow:0 4px 14px rgba(100,65,170,.28);
+      cursor:pointer;white-space:nowrap;transition:filter .18s ease,transform .18s ease,box-shadow .18s ease;
+    }
+    .nav [data-alu-audio-promo-open]:hover{filter:brightness(1.08);transform:translateY(-1px);box-shadow:0 6px 18px rgba(100,65,170,.36);}
+    .nav [data-alu-audio-promo-open]:focus-visible{outline:3px solid #f8d66d;outline-offset:3px;}
+    .nav [data-alu-audio-promo-open] .alu-audio-promo-shortcut-icon{font-size:17px;line-height:1;}
+    @media(max-width:600px){.nav [data-alu-audio-promo-open]{padding:8px 11px;font-size:12px;gap:6px;}}
+   `;
+   document.head.appendChild(style);
+  }
+  const b=document.createElement('button');b.type='button';b.dataset.aluAudioPromoOpen='1';
+  b.innerHTML='<span class="alu-audio-promo-shortcut-icon" aria-hidden="true">🎧</span><span>Audio Promo</span>';
+  b.setAttribute('aria-label','Open Audio Promo');
+  b.addEventListener('click',open);nav.appendChild(b);
+ }
  verifyReturn();
  window.ALU_AUDIO_PROMO_DASHBOARD={open,refresh:loadDashboard};
 })();

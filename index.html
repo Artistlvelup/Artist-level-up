@@ -9072,7 +9072,7 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
  root.innerHTML='<div class="alu-promo-box"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><b style="color:#f2c34a">🎧 Artist Audio Promotions</b><div class="muted">Promote your released song inside Artist Level Up.</div><div style="font-size:12px;color:#f2c34a;margin-top:5px">₦50 per verified completed promotional listen. Skips and failed playback are not charged.</div></div><button class="secondary" id="aluPromoClose">✕</button></div><div id="aluPromoBody" style="margin-top:16px">Loading…</div></div>';
  document.body.appendChild(root);
  const body=root.querySelector('#aluPromoBody');
- function token(){return sessionStorage.getItem(TOKEN_KEY)||''}
+ function token(){try{return localStorage.getItem(TOKEN_KEY)||sessionStorage.getItem(TOKEN_KEY)||''}catch(e){try{return sessionStorage.getItem(TOKEN_KEY)||''}catch(_){return ''}}}
  async function api(path,options={}){
   const headers=new Headers(options.headers||{});
   if(token())headers.set('Authorization','Bearer '+token());
@@ -9083,18 +9083,18 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
   return data;
  }
  function showLogin(error=''){
-  body.innerHTML='<h3>Sign in to continue</h3><p class="muted">Use the verified email and password for your Artist Level Up artist account.</p>'+(error?'<p style="color:#ff9a9a">'+esc(error)+'</p>':'')+'<form id="aluPromoLogin"><label>Email address</label><input name="email" type="email" autocomplete="username" required><label>Password</label><input name="password" type="password" autocomplete="current-password" required><button class="primary" type="submit">Sign in securely</button></form><p class="muted">Your password is sent only to the Artist Level Up sign-in endpoint. The session token is kept for this browser session.</p>';
-  body.querySelector('#aluPromoLogin').addEventListener('submit',async e=>{
-   e.preventDefault();if(busy)return;busy=true;
-   const btn=e.currentTarget.querySelector('button');btn.disabled=true;btn.textContent='Signing in…';
-   try{const fd=new FormData(e.currentTarget);const data=await api('/auth/login',{method:'POST',body:JSON.stringify({email:fd.get('email'),password:fd.get('password')})});if(!data.token)throw new Error('Sign-in did not return a session token.');sessionStorage.setItem(TOKEN_KEY,data.token);await verifyReturn();await loadDashboard();}
-   catch(err){showLogin(err.message)}
-   finally{busy=false}
+  const gate=window.ALU_MEMBER_GATE_V101;
+  body.innerHTML='<h3>Sign in to Artist Level Up</h3><p class="muted">Audio Promotions uses your existing Artist Level Up account. Sign in through the main account screen, then reopen Audio Promo.</p>'+(error?'<p style="color:#ff9a9a">'+esc(error)+'</p>':'')+'<button class="primary" type="button" id="aluPromoUseMainLogin">Open Artist Level Up sign-in</button>';
+  body.querySelector('#aluPromoUseMainLogin').addEventListener('click',()=>{
+   const memberGate=window.ALU_MEMBER_GATE_V101;
+   if(memberGate&&typeof memberGate.openLogin==='function')memberGate.openLogin();
+   else if(memberGate&&typeof memberGate.open==='function')memberGate.open('login');
+   else body.querySelector('#aluPromoUseMainLogin').textContent='Please open the main Artist Level Up sign-in screen first.';
   });
  }
  function renderDashboard(){
   body.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">Create a promotion</h3><button class="secondary" id="aluPromoLogout">Sign out</button></div><p class="muted">Choose one of your published songs, upload a short spoken introduction, and select a 5–10 second hook.</p><form id="aluPromoCreate"><label>Promotion title</label><input name="title" maxlength="100" placeholder="e.g. My new single is out now" required><label>Published song</label><select name="song_id" required><option value="">Choose your song</option>'+songs.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.title)+'</option>').join('')+'</select><label>Spoken introduction audio (MP3, M4A, AAC, OGG, WAV or WebM · max 15 MB)</label><input name="intro" type="file" accept="audio/*" required><div class="alu-grid"><div><label>Hook start (seconds)</label><input name="hook_start_seconds" type="number" min="0" step="0.1" value="0" required></div><div><label>Hook end (seconds)</label><input name="hook_end_seconds" type="number" min="5" step="0.1" value="5" required></div></div><label>Total promotion budget (NGN)</label><input name="budget_ngn" type="number" min="1000" step="1" value="1000" required><button class="primary" type="submit">Upload and continue to payment</button></form><div id="aluPromoMessage" class="muted" style="margin-top:10px"></div><h3 style="margin-top:22px">Your promotions</h3><div id="aluPromoCampaigns">'+campaigns.map(c=>'<div class="alu-card"><b>'+esc(c.title)+'</b><div class="muted">'+esc(c.status)+' · '+money(c.budget_ngn)+' budget · '+esc(c.hook_duration_seconds)+' sec hook</div><div class="muted">'+Number(c.impressions||0)+' impressions · '+Number(c.completed_listens||0)+' completed · '+Number(c.unique_listeners||0)+' unique listeners · '+Number(c.clicks||0)+' clicks</div>'+(c.review_note?'<div class="muted">'+esc(c.review_note)+'</div>':'')+(c.status==='pending_payment'?'<button class="primary" data-alu-pay="'+esc(c.id)+'" style="margin-top:8px">Continue payment</button>':'')+'</div>').join('')+'</div>';
-  body.querySelector('#aluPromoLogout').onclick=()=>{sessionStorage.removeItem(TOKEN_KEY);showLogin()};
+  body.querySelector('#aluPromoLogout').onclick=()=>{root.style.display='none';};
   body.querySelectorAll('[data-alu-pay]').forEach(btn=>btn.addEventListener('click',async()=>{
    if(busy)return;busy=true;btn.disabled=true;btn.textContent='Opening payment…';
    try{const checkout=await api('/api/me/audio-promotions/checkout',{method:'POST',body:JSON.stringify({campaign_id:btn.dataset.aluPay})});if(!checkout.authorization_url)throw new Error('Payment link was not returned.');location.href=checkout.authorization_url;}

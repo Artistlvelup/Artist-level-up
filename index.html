@@ -9077,7 +9077,7 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
   const headers=new Headers(options.headers||{});
   if(token())headers.set('Authorization','Bearer '+token());
   if(options.body&&!(options.body instanceof FormData))headers.set('Content-Type','application/json');
-  const res=await fetch(path,{...options,headers});
+  const res=await fetch(API+path,{...options,headers});
   const data=await res.json().catch(()=>({error:'The server returned an invalid response.'}));
   if(!res.ok)throw new Error(data.error||('Request failed ('+res.status+')'));
   return data;

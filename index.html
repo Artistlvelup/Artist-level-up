@@ -9206,19 +9206,33 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
  function open(){root.style.display='block';if(token())loadDashboard();else showLogin();}
  root.querySelector('#aluPromoClose').onclick=()=>root.style.display='none';
  root.addEventListener('click',e=>{if(e.target===root)root.style.display='none'});
- const nav=document.querySelector('.nav');
- if(nav){
+ // Use delegated capture so Audio Promo works even if the bottom navigation is
+ // rendered or replaced after this dashboard script initializes.
+ document.addEventListener('click',e=>{
+  const button=e.target&&e.target.closest?e.target.closest('[data-alu-audio-promo-open]'):null;
+  if(!button)return;
+  e.preventDefault();
+  e.stopPropagation();
+  if(typeof open==='function')open();
+ },true);
+ function ensureAudioPromoButton(){
+  const nav=document.querySelector('.nav');
+  if(!nav)return false;
   let b=nav.querySelector('[data-alu-audio-promo-open]');
   if(!b){
    b=document.createElement('button');b.type='button';b.dataset.aluAudioPromoOpen='1';
    b.innerHTML='<span>🎧</span>Audio Promo';b.setAttribute('aria-label','Open Audio Promo');
    nav.appendChild(b);
   }
-  if(b.dataset.aluAudioPromoBound!=='1'){
-   b.dataset.aluAudioPromoBound='1';
-   b.addEventListener('click',open);
-  }
+  // Do not depend on a per-button listener; the document-level handler above
+  // survives nav replacement and is the single click entry point.
+  b.removeAttribute('onclick');
+  return true;
  }
+ ensureAudioPromoButton();
+ // Keep watching in case another app script rebuilds the bottom navigation.
+ const navObserver=new MutationObserver(()=>ensureAudioPromoButton());
+ navObserver.observe(document.documentElement,{childList:true,subtree:true});
  verifyReturn();
  window.ALU_AUDIO_PROMO_DASHBOARD={open,refresh:loadDashboard};
 })();

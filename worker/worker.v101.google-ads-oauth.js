@@ -1003,6 +1003,16 @@ __name(communityPostsRoute,"communityPostsRoute");
 async function publicVideosRoute(request, env, url) {
   if (request.method !== "GET" || url.pathname !== "/api/public/videos")
     return null;
+  const requestedId = String(url.searchParams.get("id") || "").trim();
+  if (requestedId) {
+    if (requestedId.startsWith("community_")) {
+      const communityId = requestedId.slice(10);
+      const row = await env.DB.prepare("SELECT 'community_' || id AS id, NULL AS artist_id, 'ALU Member' AS artist_name, 'Community Video' AS title, caption AS description, media_url AS video_url, NULL AS thumbnail_url, 'published' AS status, created_at FROM community_posts WHERE id=? AND status='published' AND media_type='video' LIMIT 1").bind(communityId).first();
+      return row ? json({ video: row }, 200, corsHeaders(request, env)) : json({ error: "Published video not found" }, 404, corsHeaders(request, env));
+    }
+    const row = await env.DB.prepare("SELECT v.id, v.artist_id, a.artist_name, v.title, v.description, v.video_url, v.thumbnail_url, v.status, v.created_at FROM artist_videos v LEFT JOIN artists a ON a.id=v.artist_id WHERE v.id=? AND v.status IN ('approved','published') LIMIT 1").bind(requestedId).first();
+    return row ? json({ video: row }, 200, corsHeaders(request, env)) : json({ error: "Published video not found" }, 404, corsHeaders(request, env));
+  }
   const rawLimit = Number(url.searchParams.get("limit") || 20);
   if (!Number.isInteger(rawLimit) || rawLimit < 1)
     return json({ error: "Invalid limit" }, 400, corsHeaders(request, env));
@@ -1024,6 +1034,11 @@ __name(publicVideosRoute, "publicVideosRoute");
 async function publicSongsRoute(request, env, url) {
   if (request.method !== "GET" || url.pathname !== "/api/public/songs")
     return null;
+  const requestedId = String(url.searchParams.get("id") || "").trim();
+  if (requestedId) {
+    const row = await env.DB.prepare("SELECT s.id, s.artist_id, a.artist_name, s.title, s.genre, s.audio_url, s.cover_url, s.duration_seconds, s.status, s.created_at FROM songs s LEFT JOIN artists a ON a.id=s.artist_id WHERE s.id=? AND s.status IN ('published','approved') LIMIT 1").bind(requestedId).first();
+    return row ? json({ song: row }, 200, corsHeaders(request, env)) : json({ error: "Published song not found" }, 404, corsHeaders(request, env));
+  }
   const rawLimit = Number(url.searchParams.get("limit") || 20);
   if (!Number.isInteger(rawLimit) || rawLimit < 1)
     return json({ error: "Invalid limit" }, 400, corsHeaders(request, env));

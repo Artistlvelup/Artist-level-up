@@ -3155,7 +3155,15 @@ async function mediaUploadProxyRoute(request, env, userId, url) {
   ).bind(userId).first();
   if (!communityUpload && !advertisingUpload && !privateMessageUpload && !artist)
     return json({ error: "Active artist account required" }, 403, cors);
-  if (purpose === "audio") return json({ error: "Streaming music uploads are temporarily paused during the launch promotion." }, 403, cors);
+  if (purpose === "audio") {
+    if (request.headers.get("X-ALU-Rights-Confirmed") !== "true" || request.headers.get("X-ALU-Rights-Statement-Version") !== "2026-12-21-v1") {
+      return json({ error: "Confirm that you own or have permission to use this music before uploading." }, 400, cors);
+    }
+    const sub = await env.DB.prepare("SELECT status, expires_at FROM artist_pro_subscriptions WHERE user_id = ? LIMIT 1").bind(userId).first();
+    if (!sub || sub.status !== "active" || Date.parse(sub.expires_at) <= Date.now()) {
+      return json({ error: "An active Artist Pro subscription is required to upload music." }, 403, cors);
+    }
+  }
   if (purpose === "beat" || purpose === "beat-master") {
     const sub = await env.DB.prepare("SELECT status, expires_at FROM artist_pro_subscriptions WHERE user_id = ? LIMIT 1").bind(userId).first();
     if (!sub || sub.status !== "active" || Date.parse(sub.expires_at) <= Date.now()) return json({ error: "An active Artist Pro subscription is required to upload marketplace beats during the launch promotion." }, 403, cors);

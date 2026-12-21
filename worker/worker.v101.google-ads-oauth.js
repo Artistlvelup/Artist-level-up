@@ -1024,6 +1024,13 @@ __name(publicVideosRoute, "publicVideosRoute");
 async function publicSongsRoute(request, env, url) {
   if (request.method !== "GET" || url.pathname !== "/api/public/songs")
     return null;
+  const requestedId = String(url.searchParams.get("id") || "").trim();
+  if (requestedId) {
+    const row = await env.DB.prepare(
+      "SELECT s.id, s.artist_id, a.artist_name, s.title, s.genre, s.audio_url, s.cover_url, s.duration_seconds, s.status, s.created_at FROM songs s LEFT JOIN artists a ON a.id=s.artist_id WHERE s.id=? AND s.status='published' LIMIT 1"
+    ).bind(requestedId).first();
+    return row ? json({ song: row }, 200, corsHeaders(request, env)) : json({ error: "Published song not found" }, 404, corsHeaders(request, env));
+  }
   const rawLimit = Number(url.searchParams.get("limit") || 20);
   if (!Number.isInteger(rawLimit) || rawLimit < 1)
     return json({ error: "Invalid limit" }, 400, corsHeaders(request, env));

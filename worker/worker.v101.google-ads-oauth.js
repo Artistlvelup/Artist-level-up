@@ -1027,7 +1027,7 @@ async function publicSongsRoute(request, env, url) {
   const requestedId = String(url.searchParams.get("id") || "").trim();
   if (requestedId) {
     const row = await env.DB.prepare(
-      "SELECT s.id, s.artist_id, a.artist_name, s.title, s.genre, s.audio_url, s.cover_url, s.duration_seconds, s.status, s.created_at FROM songs s LEFT JOIN artists a ON a.id=s.artist_id WHERE s.id=? AND s.status IN ('published','approved') LIMIT 1"
+      "SELECT s.id, s.artist_id, a.artist_name, s.title, s.genre, s.audio_url, s.cover_url, s.duration_seconds, s.status, s.created_at FROM songs s LEFT JOIN artists a ON a.id=s.artist_id WHERE s.id=? AND s.status='published' LIMIT 1"
     ).bind(requestedId).first();
     return row ? json({ song: row }, 200, corsHeaders(request, env)) : json({ error: "Published song not found" }, 404, corsHeaders(request, env));
   }

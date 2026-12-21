@@ -621,8 +621,10 @@ async function songsRoute(request, env, userId, url) {
     return json({ songs: rows.results || [] }, 200, cors);
   }
   if (url.pathname === "/api/me/songs" && request.method === "POST") {
-    return json({ error: "Streaming music uploads are temporarily paused during the launch promotion." }, 403, cors);
     const body = await readJson(request);
+    if (body?.rights_confirmed !== true || body?.rights_statement_version !== "2026-12-21-v1") {
+      return json({ error: "Confirm that you own or have permission to use this music before uploading." }, 400, cors);
+    }
     const title = cleanText(body.title, 160, true);
     const genre = cleanText(body.genre, 80);
     const audioUrl = cleanText(body.audio_url, 2048, true);
@@ -639,7 +641,10 @@ async function songsRoute(request, env, userId, url) {
     }
     const id = crypto.randomUUID();
     const now = (/* @__PURE__ */ new Date()).toISOString();
-    await env.DB.prepare("INSERT INTO songs (id, artist_id, title, genre, audio_url, cover_url, duration_seconds, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)").bind(id, artist.id, title, genre, audioUrl, coverUrl, duration, now, now).run();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO songs (id, artist_id, title, genre, audio_url, cover_url, duration_seconds, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)").bind(id, artist.id, title, genre, audioUrl, coverUrl, duration, now, now),
+      env.DB.prepare("INSERT INTO song_upload_rights_declarations (id, song_id, user_id, artist_id, statement_version, statement_text, accepted_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(crypto.randomUUID(), id, userId, artist.id, body.rights_statement_version, "I confirm that I own or have obtained all permissions required to upload, store, stream and make this recording available on Artist Level Up.", now, now)
+    ]);
     const row = await env.DB.prepare(
       "SELECT id, artist_id, title, genre, audio_url, cover_url, duration_seconds, status, created_at, updated_at FROM songs WHERE id = ? AND artist_id = ? LIMIT 1"
     ).bind(id, artist.id).first();
@@ -3024,7 +3029,15 @@ async function videoUploadIntentRoute(request, env, userId) {
     return json({ error: "Active artist account required" }, 403, cors);
   const body = await readJson(request);
   const purpose = body.purpose == null ? "video" : cleanText(body.purpose, 16, true);
-  if (purpose === "audio") return json({ error: "Streaming music uploads are temporarily paused during the launch promotion." }, 403, cors);
+  if (purpose === "audio") {
+    if (body?.rights_confirmed !== true || body?.rights_statement_version !== "2026-12-21-v1") {
+      return json({ error: "Confirm that you own or have permission to use this music before uploading." }, 400, cors);
+    }
+    const sub = await env.DB.prepare("SELECT status, expires_at FROM artist_pro_subscriptions WHERE user_id = ? LIMIT 1").bind(userId).first();
+    if (!sub || sub.status !== "active" || Date.parse(sub.expires_at) <= Date.now()) {
+      return json({ error: "An active Artist Pro subscription is required to upload music." }, 403, cors);
+    }
+  }
   if (purpose === "beat") {
     const sub = await env.DB.prepare("SELECT status, expires_at FROM artist_pro_subscriptions WHERE user_id = ? LIMIT 1").bind(userId).first();
     if (!sub || sub.status !== "active" || Date.parse(sub.expires_at) <= Date.now()) return json({ error: "An active Artist Pro subscription is required to upload marketplace beats during the launch promotion." }, 403, cors);

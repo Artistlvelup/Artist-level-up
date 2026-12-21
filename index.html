@@ -9230,12 +9230,9 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
   return true;
  }
  ensureAudioPromoButton();
- if(!document.querySelector('.nav')){
-  const navObserver=new MutationObserver(()=>{
-   if(ensureAudioPromoButton())navObserver.disconnect();
-  });
-  navObserver.observe(document.documentElement,{childList:true,subtree:true});
- }
+ // Keep watching in case another app script rebuilds the bottom navigation.
+ const navObserver=new MutationObserver(()=>ensureAudioPromoButton());
+ navObserver.observe(document.documentElement,{childList:true,subtree:true});
  verifyReturn();
  window.ALU_AUDIO_PROMO_DASHBOARD={open,refresh:loadDashboard};
 })();

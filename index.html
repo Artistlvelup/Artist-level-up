@@ -2386,7 +2386,7 @@ function songCard(s){
  const art=s.coverArt||s.coverUrl||s.coverImage;
  const shareId=String(s.remoteSongId||s.id||"").replace(/^cloud_/,"");
  const canShare=["Published","published"].includes(String(s.status||""))&&!!(s.remoteSongId||String(s.id||"").startsWith("cloud_"));
- const shareButton='<button class="iconbtn" type="button" '+(canShare?'onclick="window.ALU_SHARE_SONG_V101(\''+shareId+'\',\''+String(s.title||"").replace(/&#39;/g,"") +'\')" ':'disabled title="Sharing becomes available after this song is published" ')+'>↗ Share</button>';
+ const shareButton='<button class="iconbtn" type="button" '+(canShare?'onclick="window.ALU_SHARE_SONG_V101(\''+shareId+'\')" ':'disabled title="Sharing becomes available after this song is published" ')+'>↗ Share</button>';
  return '<div class="song"><div class="song-art">'+(art?'<img src="'+art+'" style="width:100%;height:100%;object-fit:cover;border-radius:12px" alt="">':'🎵')+'</div><div class="grow"><b>'+esc(s.title)+'</b><div class="muted">'+esc(s.artist)+' · '+esc(s.genre)+' · '+esc(s.country||"Global")+'</div><div class="tiny">'+fmt(s.streams||s.plays||0)+' streams</div></div><div class="actions"><button class="iconbtn" data-play="'+s.id+'" title="Preview song">▶ Preview</button><button class="iconbtn download-btn" data-action="downloadSong" data-song-id="'+s.id+'" title="Download song">⬇ Download</button>'+shareButton+'<button class="iconbtn" data-like="'+s.id+'">'+(s.liked?"❤️":"♡")+'</button></div></div>';
 }
 function renderSongs(list,id){const el=document.getElementById(id);if(el)el.innerHTML=list.length?list.map(songCard).join(''):'<p class="muted">Nothing here yet.</p>'}
@@ -6383,7 +6383,7 @@ document.addEventListener('click',function(e){if(e.target.closest?.('[data-actio
       '<div class="listener-music-art">'+img+'</div>'+
       '<div class="listener-music-title">'+safeEsc(s.title||'Untitled')+'</div>'+
       '<div class="listener-music-meta">'+safeEsc(s.artist||'Artist Level Up')+' · '+safeEsc(s.genre||'Music')+'</div>'+
-      '<div class="listener-card-actions"><button type="button" data-play="'+safeEsc(s.id)+'">▶ Play</button><button type="button" data-like="'+safeEsc(s.id)+'">'+(s.liked?'♥':'♡')+'</button><button type="button" onclick="window.ALU_SHARE_SONG_V101(\''+safeEsc(sid)+'\',\''+safeEsc(s.title||'')+'\')">↗ Share</button></div>'+
+      '<div class="listener-card-actions"><button type="button" data-play="'+safeEsc(s.id)+'">▶ Play</button><button type="button" data-like="'+safeEsc(s.id)+'">'+(s.liked?'♥':'♡')+'</button><button type="button" onclick="window.ALU_SHARE_SONG_V101(\''+safeEsc(sid)+'\')">↗ Share</button></div>'+
       '<button class="listener-download-btn" type="button" data-action="downloadSong" data-song-id="'+safeEsc(s.id)+'">⬇ Download</button></div>';
   }
   function chartRow(s,i){

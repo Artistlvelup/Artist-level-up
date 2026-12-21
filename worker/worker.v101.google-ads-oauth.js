@@ -2872,8 +2872,8 @@ async function audioPromoArtistRoute(request,env,userId) {
   const objectKey=cleanText(body?.intro_audio_key,300,true);
   const start=Number(body?.hook_start_seconds), end=Number(body?.hook_end_seconds);
   const duration=end-start, budget=Number(body?.budget_ngn);
-  if(!title||!songId||!objectKey||!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||!Number.isSafeInteger(budget)||budget<1000)
-    return json({error:"Provide a title, released song, uploaded spoken intro, a valid hook start and end time, and a budget of at least ₦1,000."},400,cors);
+  if(!title||!songId||!objectKey||!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||!Number.isSafeInteger(budget)||budget<20000)
+    return json({error:"Provide a title, released song, uploaded spoken intro, a valid hook start and end time, and a budget of at least ₦20,000."},400,cors);
   const song=await env.DB.prepare("SELECT id,duration_seconds FROM songs WHERE id=? AND artist_id=? AND status IN ('published','approved','live') LIMIT 1").bind(songId,artist.id).first();
   if(!song) return json({error:"Choose one of your released songs."},404,cors);
   const songDuration=song.duration_seconds===null||song.duration_seconds===undefined?null:Number(song.duration_seconds);
@@ -2901,7 +2901,7 @@ async function audioPromoCheckoutRoute(request,env,userId) {
   const credentials=await env.DB.prepare("SELECT email_normalized,email_verified_at FROM app_credentials WHERE user_id=? LIMIT 1").bind(userId).first();
   if(!credentials?.email_normalized||!credentials.email_verified_at) return json({error:"Verify your member email before checkout."},403,cors);
   const amount=Number(campaign.budget_ngn);
-  if(!Number.isSafeInteger(amount)||amount<1000) return json({error:"Promotion budget is invalid."},400,cors);
+  if(!Number.isSafeInteger(amount)||amount<20000) return json({error:"Promotion budget must be at least ₦20,000."},400,cors);
   let payment=await env.DB.prepare("SELECT id,reference,amount_ngn,authorization_url FROM audio_promo_payments WHERE campaign_id=? AND user_id=? AND status='pending' ORDER BY created_at DESC LIMIT 1").bind(campaignId,userId).first();
   if(payment&&Number(payment.amount_ngn)!==amount) return json({error:"Pending payment amount does not match this promotion."},409,cors);
   if(payment?.authorization_url) return json({ok:true,campaign_id:campaignId,reference:payment.reference,authorization_url:payment.authorization_url,amount_ngn:amount,currency:"NGN",reused:true},200,cors);

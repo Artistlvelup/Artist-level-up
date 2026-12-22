@@ -4603,7 +4603,11 @@ var worker_default = {
       }
       if (url.pathname === "/api/public/advertising/fx" && request.method === "GET") { const session=await validateSession(request,env); if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in."},401,cors); return await publicAdFxRoute(request,env); }
       if (url.pathname === "/api/public/advertising/feed" && request.method === "GET") { const session=await validateSession(request,env); if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in."},401,cors); return await publicAdFeedRoute(request,env); }
-      if (url.pathname === "/api/public/advertising/visit" && request.method === "GET") return await publicAdLandingRoute(request,env,url);
+      if (url.pathname === "/api/public/advertising/visit" && request.method === "GET") {
+        const session = await validateSession(request, env);
+        if (!session || session.is_anonymous !== 0) return json({ error: "Please register and sign in to view this promotion." }, 401, cors);
+        return await publicAdLandingRoute(request, env, url);
+      }
       if (url.pathname === "/api/public/advertising/event" && request.method === "POST") { const session=await validateSession(request,env); if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in."},401,cors); return await adCampaignEventRoute(request,env); }
       if (url.pathname === "/api/me/advertising/report") {
         const session=await validateSession(request,env);
@@ -4704,9 +4708,17 @@ var worker_default = {
           return result;
         return json({ error: "Method not allowed" }, 405, cors);
       }
-      if (url.pathname === "/api/public/artist-follows" && request.method === "GET") { const session=await validateSession(request,env); return await artistFollowRoute(request,env,session?.user_id||null); }
+      if (url.pathname === "/api/public/artist-follows" && request.method === "GET") {
+        const session = await validateSession(request, env);
+        if (!session || session.is_anonymous !== 0) return json({ error: "Please register and sign in to view artist follows." }, 401, cors);
+        return await artistFollowRoute(request, env, session.user_id);
+      }
       if (url.pathname === "/api/artist-follows") { const session=await validateSession(request,env); if(!session)return json({error:"Invalid or expired session"},401,cors); return await artistFollowRoute(request,env,session.user_id); }
-      if (url.pathname === "/api/monthly-top20") { const session=await validateSession(request,env); if(request.method==="POST"&&!session)return json({error:"Invalid or expired session"},401,cors); return await monthlyTop20Route(request,env,session?.user_id||null,url); }
+      if (url.pathname === "/api/monthly-top20") {
+        const session = await validateSession(request, env);
+        if (!session || session.is_anonymous !== 0) return json({ error: "Please register and sign in to use Monthly Top 20." }, 401, cors);
+        return await monthlyTop20Route(request, env, session.user_id, url);
+      }
       if (url.pathname === "/api/admin/monthly-top20/revenue") { const session=await validateSession(request,env); if(!session)return json({error:"Invalid or expired session"},401,cors); if(session.role!=="admin")return json({error:"Admin access required"},403,cors); return await monthlyTop20RevenueRoute(request,env,session,url); }
       if (url.pathname === "/api/artist-communities") { const session=await validateSession(request,env); if(!session)return json({error:"Invalid or expired session"},401,cors); return await artistCommunityRoute(request,env,session.user_id,url); }
       if (url.pathname === "/api/community/posts") { const session=await validateSession(request,env); if(!session)return json({error:"Invalid or expired session"},401,cors); return await communityPostsRoute(request,env,session.user_id); }

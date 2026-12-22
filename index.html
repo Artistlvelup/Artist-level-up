@@ -1,3 +1,23 @@
+<script id="aluRegisteredSessionApiHeadersV101">
+(function(){
+  'use strict';
+  if(window.__ALU_REGISTERED_API_HEADERS_V101)return;
+  window.__ALU_REGISTERED_API_HEADERS_V101=true;
+  var originalFetch=window.fetch.bind(window);
+  window.fetch=function(input,init){
+    var url='';
+    try{url=new URL(typeof input==='string'?input:input.url,location.href).pathname;}catch(e){}
+    if(!/^\/api\/public\/(?:songs|videos|streams\/(?:start|heartbeat|complete))$/.test(url))return originalFetch(input,init);
+    var token='';
+    try{token=localStorage.getItem('alu_v101_cloudflare_session')||sessionStorage.getItem('alu_v101_cloudflare_session')||'';}catch(e){}
+    var requestInit=init?Object.assign({},init):{};
+    var headers=new Headers(requestInit.headers||(input instanceof Request?input.headers:undefined));
+    if(token)headers.set('Authorization','Bearer '+token);
+    requestInit.headers=headers;
+    return originalFetch(input,requestInit);
+  };
+})();
+</script>
 
 <!DOCTYPE html>
 

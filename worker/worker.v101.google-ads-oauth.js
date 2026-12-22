@@ -14,6 +14,16 @@ function response(data, status, cors) {
   headers.set("X-Content-Type-Options", "nosniff");
   return new Response(JSON.stringify(data), { status, headers });
 }
+function withMediaSessionCookie(res, token, maxAge = SESSION_TTL_SECONDS) {
+  const headers = new Headers(res.headers);
+  headers.append("Set-Cookie", "alu_v101_media_session=" + encodeURIComponent(String(token || "")) + "; Domain=artistlevelup.com.ng; Path=/api/media; HttpOnly; Secure; SameSite=Lax; Max-Age=" + Math.max(0, Number(maxAge) || 0));
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+function clearMediaSessionCookie(res) {
+  const headers = new Headers(res.headers);
+  headers.append("Set-Cookie", "alu_v101_media_session=; Domain=artistlevelup.com.ng; Path=/api/media; HttpOnly; Secure; SameSite=Lax; Max-Age=0");
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
 __name(response, "response");
 function encode(bytes) {
   let binary = "";
@@ -362,7 +372,7 @@ async function loginPasswordAccount(request, env, cors, createSession) {
   if (!row.email_verified_at)
     return response({ error: "Please verify your email before signing in." }, 403, cors);
   const session = await createSession(env, row.user_id);
-  return response({ ...session, role: row.account_type === "artist" ? "artist" : "member", accountType: row.account_type }, 200, cors);
+  return withMediaSessionCookie(response({ ...session, role: row.account_type === "artist" ? "artist" : "member", accountType: row.account_type }, 200, cors), session.token);
 }
 __name(loginPasswordAccount, "loginPasswordAccount");
 async function requestPasswordlessLogin(request, env, cors) {
@@ -433,7 +443,7 @@ async function verifyPasswordlessLogin(request, env, cors, createSession) {
   if (!consumed?.meta?.changes)
     return response({ error: "This sign-in link has already been used." }, 400, cors);
   const session = await createSession(env, row.user_id);
-  return response({ ...session, ok: true }, 200, cors);
+  return withMediaSessionCookie(response({ ...session, ok: true }, 200, cors), session.token);
 }
 __name(verifyPasswordlessLogin, "verifyPasswordlessLogin");
 
@@ -468,7 +478,15 @@ __name(json, "json");
 function bearer(request) {
   const value = request.headers.get("Authorization") || "";
   const match = /^Bearer ([A-Za-z0-9_-]{40,})$/.exec(value);
-  return match ? match[1] : null;
+  if (match) return match[1];
+  let path = "";
+  try { path = new URL(request.url).pathname; } catch {}
+  if (path.startsWith("/api/media/")) {
+    const cookies = request.headers.get("Cookie") || "";
+    const cookie = /(?:^|;\\s*)alu_v101_media_session=([A-Za-z0-9_-]{40,})(?:;|$)/.exec(cookies);
+    if (cookie) return cookie[1];
+  }
+  return null;
 }
 __name(bearer, "bearer");
 function base64url(bytes) {
@@ -3500,7 +3518,7 @@ async function refreshSession(request, env) {
     }
     return json({ error: "Invalid or expired session" }, 401, cors);
   }
-  return json({ token: newSessionToken, expiresAt }, 200, cors);
+  return withMediaSessionCookie(json({ token: newSessionToken, expiresAt }, 200, cors), newSessionToken);
 }
 __name(refreshSession, "refreshSession");
 async function createUserSession(env, userId) {
@@ -3905,7 +3923,7 @@ async function googleLoginRoute(request,env,url,cors){
   await env.DB.prepare("INSERT INTO google_login_identities (google_sub,user_id,email_normalized,created_at) VALUES (?,?,?,?)").bind(sub,userId,email,now).run();
  }
  const session=await createUserSession(env,userId);
- return new Response(null,{status:302,headers:{Location:"https://artistlevelup.com.ng/#google_session="+encodeURIComponent(session.token)+"&google_email="+encodeURIComponent(email)+"&google_name="+encodeURIComponent(String(claims.name||"")),"Cache-Control":"no-store"}});
+ return new Response(null,{status:302,headers:{Location:"https://artistlevelup.com.ng/#google_session="+encodeURIComponent(session.token)+"&google_email="+encodeURIComponent(email)+"&google_name="+encodeURIComponent(String(claims.name||"")),"Cache-Control":"no-store","Set-Cookie":"alu_v101_media_session="+encodeURIComponent(session.token)+"; Domain=artistlevelup.com.ng; Path=/api/media; HttpOnly; Secure; SameSite=Lax; Max-Age="+SESSION_TTL_SECONDS}});
 }
 
 
@@ -4320,6 +4338,46 @@ async function artistLiveRoute(request, env, session, url) {
   return json({ error: "Method not allowed" }, 405, cors);
 }
 
+async function registeredMediaProxyRoute(request, env, url) {
+  const cors = corsHeaders(request, env);
+  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "Method not allowed" }, 405, cors);
+  const session = await validateSession(request, env);
+  if (!session || session.is_anonymous !== 0) return json({ error: "Registered member sign-in required." }, 401, cors);
+  if (!env.MEDIA_BUCKET || typeof env.MEDIA_BUCKET.get !== "function" || typeof env.MEDIA_BUCKET.head !== "function") return json({ error: "Media storage is unavailable." }, 503, cors);
+  let key = "";
+  try { key = decodeURIComponent(url.pathname.slice("/api/media/".length)); } catch { return new Response("Not found", { status: 404, headers: cors }); }
+  if (!key || key.length > 1024 || key.startsWith("/") || key.includes("\\") || /[\u0000-\u001f\u007f]/.test(key) || key.split("/").some(part => !part || part === "." || part === "..")) return new Response("Not found", { status: 404, headers: cors });
+  let head;
+  try { head = await env.MEDIA_BUCKET.head(key); } catch (error) { console.error("V101 media HEAD failed", error); return new Response("Media unavailable", { status: 502, headers: cors }); }
+  if (!head) return new Response("Not found", { status: 404, headers: cors });
+  const size = Number(head.size || 0), rangeHeader = request.headers.get("Range");
+  let range = null, status = 200;
+  if (rangeHeader) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+    const invalid = () => { const h = new Headers(cors); h.set("Content-Range", "bytes */" + size); h.set("Accept-Ranges", "bytes"); return new Response(null, { status: 416, headers: h }); };
+    if (!match || (!match[1] && !match[2]) || !Number.isSafeInteger(size) || size < 1) return invalid();
+    let start, end;
+    if (!match[1]) { const suffix = Number(match[2]); if (!Number.isSafeInteger(suffix) || suffix < 1) return invalid(); start = Math.max(0, size - suffix); end = size - 1; }
+    else { start = Number(match[1]); end = match[2] ? Number(match[2]) : size - 1; }
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || start >= size) return invalid();
+    end = Math.min(end, size - 1); range = { offset: start, length: end - start + 1 }; status = 206;
+  }
+  let object = head;
+  if (request.method === "GET") {
+    try { object = await env.MEDIA_BUCKET.get(key, range ? { range } : undefined); }
+    catch (error) { console.error("V101 media GET failed", error); return new Response("Media unavailable", { status: 502, headers: cors }); }
+    if (!object) return new Response("Not found", { status: 404, headers: cors });
+  }
+  const headers = new Headers(cors);
+  if (typeof object.writeHttpMetadata === "function") object.writeHttpMetadata(headers);
+  headers.set("Content-Type", object.httpMetadata?.contentType || head.httpMetadata?.contentType || "application/octet-stream");
+  headers.set("Accept-Ranges", "bytes"); headers.set("Cache-Control", "private, no-store, max-age=0"); headers.set("Vary", "Cookie"); headers.set("X-Content-Type-Options", "nosniff");
+  if (object.httpEtag || head.httpEtag) headers.set("ETag", object.httpEtag || head.httpEtag);
+  headers.set("Content-Length", String(range ? range.length : size));
+  if (range) headers.set("Content-Range", "bytes " + range.offset + "-" + (range.offset + range.length - 1) + "/" + size);
+  return new Response(request.method === "HEAD" ? null : object.body, { status, headers });
+}
+__name(registeredMediaProxyRoute, "registeredMediaProxyRoute");
 var worker_default = {
   async scheduled(controller, env) {
     const now = new Date(controller?.scheduledTime || Date.now());
@@ -4353,6 +4411,7 @@ var worker_default = {
       return new Response(null, { status: 204, headers: cors });
     }
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/media/")) return await registeredMediaProxyRoute(request, env, url);
     if (url.pathname === "/api/push/public-key") { const result = await pushRoute(request, env, null, url); if (result) return result; }
     if (url.pathname.startsWith("/api/me/push/")) { const session = await validateSession(request, env); const result = await pushRoute(request, env, session, url); if (result) return result; }
     if (url.pathname === "/health" && request.method === "GET") {
@@ -4896,7 +4955,7 @@ var worker_default = {
         ).bind(tokenHash).first();
         if (current?.family_id)
           await revokeSessionFamily(env, current.family_id, now);
-        return json({ ok: true }, 200, cors);
+        return clearMediaSessionCookie(json({ ok: true }, 200, cors));
       }
       return json({ error: "Not found" }, 404, cors);
     } catch (error) {

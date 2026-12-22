@@ -4919,7 +4919,12 @@ setTimeout(()=>{if(window.ALU_MEMBER_GATE_V101)syncLocalApprovedPictures().then(
           }
         }catch(e){console.warn('Local member logout:',e)}
         try{document.getElementById('modal')?.classList.remove('show')}catch(e){}
-        setTimeout(function(){location.reload()},150);
+        /* After logout, discard any private/app page route and return to the public homepage. */
+        try{history.replaceState({page:'home'},'',location.pathname+location.search)}catch(e){}
+        try{localStorage.setItem('alu_last_page_v101','home')}catch(e){}
+        try{sessionStorage.setItem('alu_v101_route_session','home')}catch(e){}
+        try{window.ALU_ACTIVE_PAGE='home';if(typeof go==='function')go('home',false)}catch(e){}
+        setTimeout(function(){location.replace(location.pathname+location.search)},150);
       });
       document.getElementById('modal')?.classList.add('show');return;
     }

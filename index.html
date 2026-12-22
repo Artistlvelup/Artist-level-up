@@ -2628,14 +2628,14 @@ async function aluSaveOfflineSong(song,title){
   if(!blob && typeof window.ALU_DURABLE_AUDIO_SOURCE==='function'){
     try{
       const resolved=await window.ALU_DURABLE_AUDIO_SOURCE(song);
-      if(resolved){const response=await fetch(String(resolved),{mode:'cors',credentials:'omit',cache:'no-store'});if(response.ok)blob=await response.blob();else sourceError=new Error('Durable audio request returned '+response.status)}
+      if(resolved){const response=await fetch(String(resolved),{mode:'cors',credentials:'same-origin',cache:'no-store'});if(response.ok)blob=await response.blob();else sourceError=new Error('Durable audio request returned '+response.status)}
     }catch(e){sourceError=e;console.warn('Durable audio resolver failed:',e)}
   }
   if(!blob){
     let url=String(song.audioRemoteUrl||song.audioUrl||song.audio_url||song.fileUrl||song.url||song.src||'').trim();
     if(!/^https?:\/\//i.test(url)&&typeof window.ALU_RESOLVE_CLOUD_AUDIO_URL==='function'){try{url=String(await window.ALU_RESOLVE_CLOUD_AUDIO_URL(song)||'').trim()}catch(e){sourceError=e}}
 if(!blob&&url){
-      try{const response=await fetch(url,{mode:'cors',credentials:'omit',cache:'no-store'});if(!response.ok)throw new Error('Audio download returned HTTP '+response.status);blob=await response.blob()}
+      try{const response=await fetch(url,{mode:'cors',credentials:'same-origin',cache:'no-store'});if(!response.ok)throw new Error('Audio download returned HTTP '+response.status);blob=await response.blob()}
       catch(e){sourceError=e;console.warn('Direct audio download failed:',e)}
     }
   }
@@ -7062,7 +7062,7 @@ async function api(path,method,body,bearer,timeoutMs){
  var controller=timeoutMs&&typeof AbortController==='function'?new AbortController():null;
  var timer=controller?setTimeout(function(){controller.abort()},timeoutMs):null;
  try{
-  var response=await fetch(API+path,{method:method||'GET',headers:headers,body:body==null?undefined:JSON.stringify(body),cache:'no-store',credentials:'omit',signal:controller?controller.signal:undefined});
+  var response=await fetch(API+path,{method:method||'GET',headers:headers,body:body==null?undefined:JSON.stringify(body),cache:'no-store',credentials:API===window.location.origin?'include':'omit',signal:controller?controller.signal:undefined});
   var data=await response.json().catch(function(){return {error:'Invalid Cloudflare response'}});
   if(!response.ok)throw new Error(data.error||('Cloudflare request failed ('+response.status+')'));
   return data;

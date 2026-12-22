@@ -4376,15 +4376,10 @@ var worker_default = {
     }
     try {
       if (url.pathname === "/api/live/discover" || url.pathname === "/api/me/wallet" || url.pathname === "/api/admin/live/financials" || url.pathname.startsWith("/api/me/live/") || url.pathname.startsWith("/api/live/") || url.pathname.startsWith("/api/private-message-rooms/")) {
-        if (url.pathname === "/api/live/discover" && request.method === "GET") {
-          const result = await artistLiveRoute(request, env, null, url);
-          if (result) return result;
-        } else {
-          const session = await validateSession(request, env);
-          if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
-          const result = await artistLiveRoute(request, env, session, url);
-          if (result) return result;
-        }
+        const session = await validateSession(request, env);
+        if (!session || session.is_anonymous !== 0) return json({ error: "Please register and sign in to use LIVE and private messaging." }, 401, cors);
+        const result = await artistLiveRoute(request, env, session, url);
+        if (result) return result;
       }
       if (url.pathname === "/auth/google/start" || url.pathname === "/api/auth/google/callback") {
         const result = await googleLoginRoute(request, env, url, cors);
@@ -4713,15 +4708,15 @@ var worker_default = {
         if (!session || session.is_anonymous !== 0) return json({ error: "Please register and sign in to view artist follows." }, 401, cors);
         return await artistFollowRoute(request, env, session.user_id);
       }
-      if (url.pathname === "/api/artist-follows") { const session=await validateSession(request,env); if(!session)return json({error:"Invalid or expired session"},401,cors); return await artistFollowRoute(request,env,session.user_id); }
+      if (url.pathname === "/api/artist-follows") { const session=await validateSession(request,env); if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in to follow artists."},401,cors); return await artistFollowRoute(request,env,session.user_id); }
       if (url.pathname === "/api/monthly-top20") {
         const session = await validateSession(request, env);
         if (!session || session.is_anonymous !== 0) return json({ error: "Please register and sign in to use Monthly Top 20." }, 401, cors);
         return await monthlyTop20Route(request, env, session.user_id, url);
       }
       if (url.pathname === "/api/admin/monthly-top20/revenue") { const session=await validateSession(request,env); if(!session)return json({error:"Invalid or expired session"},401,cors); if(session.role!=="admin")return json({error:"Admin access required"},403,cors); return await monthlyTop20RevenueRoute(request,env,session,url); }
-      if (url.pathname === "/api/artist-communities") { const session=await validateSession(request,env); if(!session)return json({error:"Invalid or expired session"},401,cors); return await artistCommunityRoute(request,env,session.user_id,url); }
-      if (url.pathname === "/api/community/posts") { const session=await validateSession(request,env); if(!session)return json({error:"Invalid or expired session"},401,cors); return await communityPostsRoute(request,env,session.user_id); }
+      if (url.pathname === "/api/artist-communities") { const session=await validateSession(request,env); if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in to use artist communities."},401,cors); return await artistCommunityRoute(request,env,session.user_id,url); }
+      if (url.pathname === "/api/community/posts") { const session=await validateSession(request,env); if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in to use the community."},401,cors); return await communityPostsRoute(request,env,session.user_id); }
       if (url.pathname === "/api/me/media/upload") {
         const session = await validateSession(request, env);
         if (!session)

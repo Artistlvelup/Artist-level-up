@@ -4792,6 +4792,8 @@ var worker_default = {
         return json({ error: "Method not allowed" }, 405, cors);
       }
       if (url.pathname.startsWith("/api/public/videos")) {
+        const session = await validateSession(request, env);
+        if (!session) return json({ error: "Register and sign in to use Artist Level Up." }, 401, cors);
         const result = await publicVideosRoute(request, env, url);
         if (result)
           return result;
@@ -4812,9 +4814,13 @@ var worker_default = {
         return await memberStreamingRoyaltiesRoute(request, env, session.user_id);
       }
       if (url.pathname === "/api/public/streams/start" || url.pathname === "/api/public/streams/heartbeat" || url.pathname === "/api/public/streams/complete") {
+        const session = await validateSession(request, env);
+        if (!session) return json({ error: "Register and sign in to listen to music." }, 401, cors);
         return await streamingListenRoute(request, env, url);
       }
       if (url.pathname.startsWith("/api/public/songs")) {
+        const session = await validateSession(request, env);
+        if (!session) return json({ error: "Register and sign in to listen to music." }, 401, cors);
         const result = await publicSongsRoute(request, env, url);
         if (result)
           return result;

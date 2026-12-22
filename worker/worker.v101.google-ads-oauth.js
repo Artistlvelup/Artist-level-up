@@ -4279,8 +4279,12 @@ async function artistLiveRoute(request, env, session, url) {
     if(!Number.isSafeInteger(totalCoins)||totalCoins<=0||totalCoins%5!==0)return json({error:"This gift cannot be split exactly under the approved revenue allocation."},409,cors);
     const subscription=await env.DB.prepare("SELECT plan,status,starts_at,expires_at FROM artist_pro_subscriptions WHERE user_id=? LIMIT 1").bind(live.host_user_id).first();
     const subscriptionActive=!!subscription&&subscription.status==="active"&&["Monthly","Yearly"].includes(subscription.plan)&&Date.parse(subscription.starts_at)<=Date.now()&&Date.parse(subscription.expires_at)>Date.now();
-    const campaign=await env.DB.prepare("SELECT c.id FROM ad_campaigns c WHERE c.user_id=? AND c.status IN ('approved','completed') AND EXISTS (SELECT 1 FROM ad_campaign_payments p WHERE p.campaign_id=c.id AND p.user_id=c.user_id AND p.status='paid') AND EXISTS (SELECT 1 FROM ad_campaign_events e WHERE e.campaign_id=c.id AND e.event_type='impression') LIMIT 1").bind(live.host_user_id).first();
-    const artistEligible=subscriptionActive&&!!campaign;
+    const eligibilityNow=new Date();
+    const campaignMonthStart=new Date(Date.UTC(eligibilityNow.getUTCFullYear(),eligibilityNow.getUTCMonth(),1)).toISOString();
+    const campaignNextMonthStart=new Date(Date.UTC(eligibilityNow.getUTCFullYear(),eligibilityNow.getUTCMonth()+1,1)).toISOString();
+    const campaign=await env.DB.prepare("SELECT c.id FROM ad_campaigns c WHERE c.user_id=? AND c.status IN ('approved','completed') AND EXISTS (SELECT 1 FROM ad_campaign_payments p WHERE p.campaign_id=c.id AND p.user_id=c.user_id AND p.status='paid') AND EXISTS (SELECT 1 FROM ad_campaign_events e WHERE e.campaign_id=c.id AND e.event_type='impression' AND e.created_at>=? AND e.created_at<?) LIMIT 1").bind(live.host_user_id,campaignMonthStart,campaignNextMonthStart).first();
+    const songCount=await env.DB.prepare("SELECT COUNT(*) AS total_songs FROM songs s JOIN artists a ON a.id=s.artist_id WHERE a.user_id=? AND s.status IN ('published','approved')").bind(live.host_user_id).first();
+    const artistEligible=subscriptionActive&&!!campaign&&Number(songCount?.total_songs||0)>=10;
     const artistShare=artistEligible?Math.floor(totalCoins*0.40):0;
     const reserveShare=Math.floor(totalCoins*0.20);
     const ownerShare=totalCoins-artistShare-reserveShare;

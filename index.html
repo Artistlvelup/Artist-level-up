@@ -4920,6 +4920,7 @@ setTimeout(()=>{if(window.ALU_MEMBER_GATE_V101)syncLocalApprovedPictures().then(
         }catch(e){console.warn('Local member logout:',e)}
         try{document.getElementById('modal')?.classList.remove('show')}catch(e){}
         /* After logout, discard any private/app page route and return to the public homepage. */
+        try{sessionStorage.setItem('alu_v101_post_logout_home','1');localStorage.setItem('alu_v101_post_logout_home','1')}catch(e){}
         try{history.replaceState({page:'home'},'',location.pathname+location.search)}catch(e){}
         try{localStorage.setItem('alu_last_page_v101','home')}catch(e){}
         try{sessionStorage.setItem('alu_v101_route_session','home')}catch(e){}
@@ -7888,7 +7889,7 @@ else addProfileLogout();
 })();
 </script>
 
-<script id="aluV101RestoreHashRoute">/* V101: restore routes without reopening artist registration. */(function(){'use strict';async function restore(){try{if(window.ALU_MEMBER_RESTORE_PROMISE){await window.ALU_MEMBER_RESTORE_PROMISE;}var raw=String(location.hash||'').replace(/^#/,'');if(raw.indexOf('discover-post=')===0)return;var saved='';try{saved=String(sessionStorage.getItem('alu_v101_route_session')||localStorage.getItem('alu_last_page_v101')||'')}catch(_){}var target=raw||saved||'home';if(target==='register'){target=(window.state&&window.state.artistRegistered===true)?'profile':'home';try{history.replaceState({},'',location.pathname+location.search)}catch(_){}}var page=document.getElementById(target);if(page&&page.classList.contains('page')&&typeof window.go==='function'){window.go(target,false);}}catch(e){console.warn('V101 page restore skipped:',e)}}function schedule(){setTimeout(restore,250)}if(document.readyState==='complete')schedule();else window.addEventListener('load',schedule,{once:true});window.addEventListener('pageshow',schedule);})();</script>
+<script id="aluV101RestoreHashRoute">/* V101: restore routes without reopening artist registration. */(function(){'use strict';async function restore(){try{if(window.ALU_MEMBER_RESTORE_PROMISE){await window.ALU_MEMBER_RESTORE_PROMISE;}var postLogoutHome=false;try{postLogoutHome=sessionStorage.getItem('alu_v101_post_logout_home')==='1'||localStorage.getItem('alu_v101_post_logout_home')==='1'}catch(_){}if(postLogoutHome){try{history.replaceState({page:'home'},'',location.pathname+location.search);localStorage.setItem('alu_last_page_v101','home');sessionStorage.setItem('alu_v101_route_session','home');sessionStorage.removeItem('alu_v101_post_logout_home');localStorage.removeItem('alu_v101_post_logout_home')}catch(_){}if(typeof window.go==='function')window.go('home',false);return;}var raw=String(location.hash||'').replace(/^#/,'');if(raw.indexOf('discover-post=')===0)return;var saved='';try{saved=String(sessionStorage.getItem('alu_v101_route_session')||localStorage.getItem('alu_last_page_v101')||'')}catch(_){}var target=raw||saved||'home';if(target==='register'){target=(window.state&&window.state.artistRegistered===true)?'profile':'home';try{history.replaceState({},'',location.pathname+location.search)}catch(_){}}var page=document.getElementById(target);if(page&&page.classList.contains('page')&&typeof window.go==='function'){window.go(target,false);}}catch(e){console.warn('V101 page restore skipped:',e)}}function schedule(){setTimeout(restore,250)}if(document.readyState==='complete')schedule();else window.addEventListener('load',schedule,{once:true});window.addEventListener('pageshow',schedule);})();</script>
 
 <script id="aluV101LaunchSafetyUX">
 (function(){
@@ -8226,10 +8227,11 @@ else addProfileLogout();
   var KEY='alu_last_page_v101', SESSION_KEY='alu_v101_route_session', ready=false;
   function pageById(id){var p=id&&document.getElementById(id);return p&&p.classList.contains('page')?p:null;}
   function activeId(){var p=document.querySelector('.app > .page.active')||document.querySelector('.page.active');return p&&p.id||'';}
-  function save(id){if(id==='register')id=(window.state&&window.state.artistRegistered===true)?'profile':'home';if(!pageById(id)||['admin','ownerDashboard','commissionEarningsPage'].indexOf(id)>=0)return;try{localStorage.setItem(KEY,id)}catch(_){}try{sessionStorage.setItem(SESSION_KEY,id)}catch(_){}window.ALU_ACTIVE_PAGE=id;}
+  function save(id){var postLogoutHome=false;try{postLogoutHome=sessionStorage.getItem('alu_v101_post_logout_home')==='1'||localStorage.getItem('alu_v101_post_logout_home')==='1'}catch(_){}if(postLogoutHome)id='home';if(id==='register')id=(window.state&&window.state.artistRegistered===true)?'profile':'home';if(!pageById(id)||['admin','ownerDashboard','commissionEarningsPage'].indexOf(id)>=0)return;try{localStorage.setItem(KEY,id)}catch(_){}try{sessionStorage.setItem(SESSION_KEY,id)}catch(_){}window.ALU_ACTIVE_PAGE=id;}
   async function restore(){
     try{
       if(window.ALU_MEMBER_RESTORE_PROMISE)await window.ALU_MEMBER_RESTORE_PROMISE;
+      var postLogoutHome=false;try{postLogoutHome=sessionStorage.getItem('alu_v101_post_logout_home')==='1'||localStorage.getItem('alu_v101_post_logout_home')==='1'}catch(_){}if(postLogoutHome){try{history.replaceState({page:'home'},'',location.pathname+location.search);localStorage.setItem(KEY,'home');sessionStorage.setItem(SESSION_KEY,'home');sessionStorage.removeItem('alu_v101_post_logout_home');localStorage.removeItem('alu_v101_post_logout_home')}catch(_){}if(typeof window.go==='function')window.go('home',false);ready=true;return;}
       var hash=String(location.hash||'').replace(/^#/,'');
       if(hash.indexOf('discover-post=')===0)return;
       var saved='';try{saved=sessionStorage.getItem(SESSION_KEY)||localStorage.getItem(KEY)||''}catch(_){}

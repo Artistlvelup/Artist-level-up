@@ -4463,7 +4463,13 @@ var worker_default = {
         return await loginPasswordAccount(request, env, cors, createUserSession);
       }
       if (url.pathname === "/api/marketplace/beats") {
-        const result = await marketplaceRoute(request, env, null, url);
+        // Legacy marketplace listing endpoint: do not leave a guest-accessible
+        // route alongside the registered-member public marketplace endpoint.
+        const session = await validateSession(request, env);
+        if (!session || session.is_anonymous !== 0) {
+          return json({ error: "Please register and sign in to use the marketplace." }, 401, cors);
+        }
+        const result = await marketplaceRoute(request, env, session.user_id, url);
         if (result)
           return result;
         return json({ error: "Method not allowed" }, 405, cors);

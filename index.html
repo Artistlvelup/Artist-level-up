@@ -4638,7 +4638,7 @@ async function render77(){
     try{
       const base=String(window.ALU_CLOUDFLARE_API_BASE||window.ALU_CLOUDFLARE_API||'').replace(/\/$/,'');
       if(!base)return;
-      const response=await fetch(base+'/api/public/videos?limit=50',{cache:'no-store'});
+      const response=await fetch(base+'/api/public/videos?limit=50',{headers:{Authorization:'Bearer '+(window.ALU_MEMBER_GATE_V101?.getToken?.()||'')},cache:'no-store'});
       if(!response.ok)throw new Error('Cloudflare video feed returned '+response.status);
       const data=await response.json();
       const cloud=(data?.videos||[]).map(v=>({

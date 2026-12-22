@@ -3555,7 +3555,7 @@ async function validateSession(request, env) {
     "UPDATE app_sessions SET expires_at = MIN(expires_at, created_at + ?) WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?"
   ).bind(SESSION_TTL_SECONDS, tokenHash, now).run();
   const row = await env.DB.prepare(
-    "SELECT s.user_id, s.expires_at, c.email_normalized, c.email_verified_at, CASE WHEN EXISTS (SELECT 1 FROM platform_admins pa WHERE pa.user_id = s.user_id AND pa.active = 1) THEN 'admin' ELSE 'user' END AS role FROM app_sessions s JOIN app_users u ON u.user_id = s.user_id JOIN app_session_families f ON f.family_id = s.family_id LEFT JOIN app_credentials c ON c.user_id = s.user_id WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.status = 'active' AND f.revoked_at IS NULL LIMIT 1"
+    "SELECT s.user_id, s.expires_at, u.is_anonymous, c.email_normalized, c.email_verified_at, CASE WHEN EXISTS (SELECT 1 FROM platform_admins pa WHERE pa.user_id = s.user_id AND pa.active = 1) THEN 'admin' ELSE 'user' END AS role FROM app_sessions s JOIN app_users u ON u.user_id = s.user_id JOIN app_session_families f ON f.family_id = s.family_id LEFT JOIN app_credentials c ON c.user_id = s.user_id WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.status = 'active' AND f.revoked_at IS NULL LIMIT 1"
   ).bind(tokenHash, now).first();
   if (!row)
     return null;
@@ -4786,6 +4786,8 @@ var worker_default = {
         return json({ error: "Method not allowed" }, 405, cors);
       }
       if (url.pathname.startsWith("/api/public/videos")) {
+        const session = await validateSession(request, env);
+        if (!session || session.is_anonymous !== 0) return json({ error: "Please register and sign in to use Artist Level Up." }, 401, cors);
         const result = await publicVideosRoute(request, env, url);
         if (result)
           return result;
@@ -4806,9 +4808,13 @@ var worker_default = {
         return await memberStreamingRoyaltiesRoute(request, env, session.user_id);
       }
       if (url.pathname === "/api/public/streams/start" || url.pathname === "/api/public/streams/heartbeat" || url.pathname === "/api/public/streams/complete") {
+        const session = await validateSession(request, env);
+        if (!session || session.is_anonymous !== 0) return json({ error: "Please register and sign in before listening." }, 401, cors);
         return await streamingListenRoute(request, env, url);
       }
       if (url.pathname.startsWith("/api/public/songs")) {
+        const session = await validateSession(request, env);
+        if (!session || session.is_anonymous !== 0) return json({ error: "Please register and sign in to use Artist Level Up." }, 401, cors);
         const result = await publicSongsRoute(request, env, url);
         if (result)
           return result;

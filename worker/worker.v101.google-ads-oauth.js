@@ -483,7 +483,7 @@ function bearer(request) {
   try { path = new URL(request.url).pathname; } catch {}
   if (path.startsWith("/api/media/")) {
     const cookies = request.headers.get("Cookie") || "";
-    const cookie = /(?:^|;\\s*)alu_v101_media_session=([A-Za-z0-9_-]{40,})(?:;|$)/.exec(cookies);
+    const cookie = /(?:^|;\s*)alu_v101_media_session=([A-Za-z0-9_-]{40,})(?:;|$)/.exec(cookies);
     if (cookie) return cookie[1];
   }
   return null;
@@ -4966,6 +4966,45 @@ var worker_default = {
       console.error("V101 auth Worker error", error);
       return json({ error: "Authentication request failed" }, 500, cors);
     }
+  }
+};
+
+var worker_router_v101_media = worker_default;
+function rewriteV101MediaUrls(value, baseText, apiOrigin) {
+  if (typeof value === "string") {
+    try {
+      const base = new URL(baseText);
+      const candidate = new URL(value);
+      const prefix = base.pathname.replace(/\/$/, "");
+      if (candidate.origin !== base.origin || !candidate.pathname.startsWith(prefix + "/")) return value;
+      const encodedKey = candidate.pathname.slice(prefix.length + 1);
+      if (!encodedKey) return value;
+      const key = encodedKey.split("/").map(part => encodeURIComponent(decodeURIComponent(part))).join("/");
+      return apiOrigin.replace(/\/$/, "") + "/api/media/" + key;
+    } catch { return value; }
+  }
+  if (Array.isArray(value)) return value.map(item => rewriteV101MediaUrls(item, baseText, apiOrigin));
+  if (value && typeof value === "object") {
+    for (const key of Object.keys(value)) value[key] = rewriteV101MediaUrls(value[key], baseText, apiOrigin);
+  }
+  return value;
+}
+worker_default = {
+  async scheduled(controller, env, ctx) {
+    if (worker_router_v101_media.scheduled) return worker_router_v101_media.scheduled(controller, env, ctx);
+  },
+  async fetch(request, env, ctx) {
+    const result = await worker_router_v101_media.fetch(request, env, ctx);
+    if (!String(result.headers.get("Content-Type") || "").toLowerCase().includes("application/json")) return result;
+    const base = String(env.R2_PUBLIC_BASE_URL || "").replace(/\/$/, "");
+    if (!base) return result;
+    let data;
+    try { data = await result.clone().json(); } catch { return result; }
+    const rewritten = rewriteV101MediaUrls(data, base, new URL(request.url).origin);
+    const headers = new Headers(result.headers);
+    headers.delete("Content-Length");
+    headers.delete("Content-Encoding");
+    return new Response(JSON.stringify(rewritten), { status: result.status, statusText: result.statusText, headers });
   }
 };
 export {

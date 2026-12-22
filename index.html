@@ -1,3 +1,23 @@
+<script id="aluRegisteredSessionApiHeadersV101">
+(function(){
+  'use strict';
+  if(window.__ALU_REGISTERED_API_HEADERS_V101)return;
+  window.__ALU_REGISTERED_API_HEADERS_V101=true;
+  var originalFetch=window.fetch.bind(window);
+  window.fetch=function(input,init){
+    var url='';
+    try{url=new URL(typeof input==='string'?input:input.url,location.href).pathname;}catch(e){}
+    if(!/^\/api\/public\/(?:songs|videos|streams\/(?:start|heartbeat|complete))$/.test(url))return originalFetch(input,init);
+    var token='';
+    try{token=localStorage.getItem('alu_v101_cloudflare_session')||sessionStorage.getItem('alu_v101_cloudflare_session')||'';}catch(e){}
+    var requestInit=init?Object.assign({},init):{};
+    var headers=new Headers(requestInit.headers||(input instanceof Request?input.headers:undefined));
+    if(token)headers.set('Authorization','Bearer '+token);
+    requestInit.headers=headers;
+    return originalFetch(input,requestInit);
+  };
+})();
+</script>
 
 <!DOCTYPE html>
 
@@ -2703,6 +2723,7 @@ window.ALU_STREAM_TRACKER_V101=window.ALU_STREAM_TRACKER_V101||(()=>{
     }catch(e){return crypto.randomUUID();}
   }
   function apiBase(){return String(window.ALU_CLOUDFLARE_API_BASE||window.ALU_CLOUDFLARE_API||'').replace(/\/$/,'');}
+  function authHeaders(){const t=localStorage.getItem('alu_v101_cloudflare_session')||sessionStorage.getItem('alu_v101_cloudflare_session')||'';return {'Content-Type':'application/json',Authorization:'Bearer '+t};}
   async function begin(song){
     const songId=String(song?.remoteSongId||'');
     if(!songId)return;
@@ -2711,7 +2732,7 @@ window.ALU_STREAM_TRACKER_V101=window.ALU_STREAM_TRACKER_V101||(()=>{
     const currentEvent=active;
     currentEvent.eventPromise=(async()=>{
       const base=apiBase();if(!base)return null;
-      const response=await fetch(base+'/api/public/streams/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({song_id:songId,listener_token:listenerToken()}),cache:'no-store'});
+      const response=await fetch(base+'/api/public/streams/start',{method:'POST',headers:authHeaders(),body:JSON.stringify({song_id:songId,listener_token:listenerToken()}),cache:'no-store'});
       const data=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(data.error||'Stream start failed');
       if(data.already_qualified)currentEvent.qualified=true;
@@ -2731,7 +2752,7 @@ window.ALU_STREAM_TRACKER_V101=window.ALU_STREAM_TRACKER_V101||(()=>{
       if(Date.now()-currentEvent.lastHeartbeatAt>=8000&&!currentEvent.heartbeatPromise){
         currentEvent.lastHeartbeatAt=Date.now();
         currentEvent.heartbeatPromise=(async()=>{
-          const response=await fetch(base+'/api/public/streams/heartbeat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({event_id:currentEvent.eventId,listener_token:listenerToken()}),cache:'no-store'});
+          const response=await fetch(base+'/api/public/streams/heartbeat',{method:'POST',headers:authHeaders(),body:JSON.stringify({event_id:currentEvent.eventId,listener_token:listenerToken()}),cache:'no-store'});
           const data=await response.json().catch(()=>({}));
           if(response.ok)currentEvent.serverPlayedSeconds=Number(data.played_seconds||currentEvent.serverPlayedSeconds||0);
         })().catch(error=>console.warn('ALU playback heartbeat deferred:',error)).finally(()=>{currentEvent.heartbeatPromise=null;});
@@ -2741,7 +2762,7 @@ window.ALU_STREAM_TRACKER_V101=window.ALU_STREAM_TRACKER_V101||(()=>{
       const threshold=duration>0?Math.max(1,Math.min(30,Math.ceil(duration*.5))):30;
       if(currentEvent.serverPlayedSeconds<threshold||Date.now()-currentEvent.lastAttemptAt<8000)return;
       currentEvent.lastAttemptAt=Date.now();
-      const response=await fetch(base+'/api/public/streams/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({event_id:currentEvent.eventId,listener_token:listenerToken()}),cache:'no-store'});
+      const response=await fetch(base+'/api/public/streams/complete',{method:'POST',headers:authHeaders(),body:JSON.stringify({event_id:currentEvent.eventId,listener_token:listenerToken()}),cache:'no-store'});
       const data=await response.json().catch(()=>({}));
       if(response.ok&&data.qualified)currentEvent.qualified=true;
       if(data.verified_played_seconds!=null)currentEvent.serverPlayedSeconds=Number(data.verified_played_seconds);
@@ -4242,7 +4263,7 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
   }
   async function refreshVideos(){
     const st=getState()||{}; repairVideoDurableUrls(st); let remote=[];
-    try{const base=String(window.ALU_CLOUDFLARE_API_BASE||window.ALU_CLOUDFLARE_API||'').replace(/\/$/,'');if(base){const response=await fetch(base+'/api/public/videos?limit=20',{cache:'no-store'});if(response.ok){const data=await response.json();remote=data?.videos||[];}}}catch(e){console.warn('Cloudflare video feed sync skipped:',e)}
+    try{const base=String(window.ALU_CLOUDFLARE_API_BASE||window.ALU_CLOUDFLARE_API||'').replace(/\/$/,'');if(base){const token=localStorage.getItem('alu_v101_cloudflare_session')||sessionStorage.getItem('alu_v101_cloudflare_session')||'';const response=await fetch(base+'/api/public/videos?limit=20',{headers:{Authorization:'Bearer '+token},cache:'no-store'});if(response.ok){const data=await response.json();remote=data?.videos||[];}}}catch(e){console.warn('Cloudflare video feed sync skipped:',e)}
     const locals=stateVideos(st);
     function localMatchesCloud(v,r){
       if(String(v.remoteVideoId||'')===String(r.id))return true;
@@ -6435,7 +6456,7 @@ document.addEventListener('click',function(e){if(e.target.closest?.('[data-actio
     try{
       const base=String(window.ALU_CLOUDFLARE_API_BASE||window.ALU_CLOUDFLARE_API||'').replace(/\/$/,'');
       if(!base)throw new Error('Cloudflare API is not configured.');
-      const response=await fetch(base+'/api/public/songs?limit=60',{cache:'no-store'});
+      const token=localStorage.getItem('alu_v101_cloudflare_session')||sessionStorage.getItem('alu_v101_cloudflare_session')||'';const response=await fetch(base+'/api/public/songs?limit=60',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
       if(!response.ok)throw new Error('Cloudflare music feed returned '+response.status);
       const payload=await response.json();
       const rows=Array.isArray(payload?.songs)?payload.songs:[];
@@ -9260,7 +9281,7 @@ const link=id=>location.origin+'/#share-song='+encodeURIComponent(id);
 async function share(id,title){const url=link(id),data={title:title||'Artist Level Up',text:(title||'Listen to this song')+' — Artist Level Up',url};try{if(navigator.share){await navigator.share(data);return;}if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url);window.toastMsg?.('Song link copied ✓');return;}window.prompt('Copy this song link',url);}catch(e){if(e?.name!=='AbortError'){try{await navigator.clipboard.writeText(url);window.toastMsg?.('Song link copied ✓');}catch(_){window.prompt('Copy this song link',url);}}}}
 window.ALU_SHARE_SONG_V101=(id,title)=>{if(!id){window.toastMsg?.('This song is not available for sharing yet.');return;}share(String(id),title||'Artist Level Up song');};
 function ensure(){let el=document.getElementById('aluMusicSharePageV101');if(!el){const st=document.createElement('style');st.id='aluMusicShareStyleV101';st.textContent='.alu-music-share-page{position:fixed;inset:0;z-index:999999;background:#080b12;color:#fff;overflow:auto;padding:22px 16px;display:none}.alu-music-share-box{max-width:620px;margin:6vh auto;background:#151b27;border:1px solid #30394a;border-radius:18px;padding:20px}.alu-music-share-box img{width:100%;max-height:48vh;object-fit:contain;border-radius:12px}.alu-music-share-box audio{width:100%;margin:14px 0}.alu-music-share-box button{padding:12px 16px;border:0;border-radius:10px;margin:8px 8px 0 0;font-weight:800}.alu-music-share-primary{background:#e8b94f;color:#151515}.alu-music-share-muted{background:#30394a;color:#fff}';document.head.appendChild(st);el=document.createElement('div');el.id='aluMusicSharePageV101';el.className='alu-music-share-page';el.innerHTML='<div class="alu-music-share-box"><div id="aluMusicShareContentV101">Loading song…</div><button class="alu-music-share-primary" id="aluMusicShareOpenV101">Open Artist Level Up</button><button class="alu-music-share-muted" id="aluMusicShareCloseV101">Close</button></div>';document.body.appendChild(el);el.querySelector('#aluMusicShareCloseV101').onclick=()=>{el.style.display='none';history.replaceState({},'',location.pathname+location.search+'#home');};el.querySelector('#aluMusicShareOpenV101').onclick=()=>{el.style.display='none';history.replaceState({},'',location.pathname+location.search+'#home');if(typeof window.go==='function')window.go('home');};}return el;}
-async function route(){const m=String(location.hash||'').match(/^#share-song=([^&]+)/);if(!m)return;const id=decodeURIComponent(m[1]),el=ensure(),content=el.querySelector('#aluMusicShareContentV101');el.style.display='block';content.textContent='Loading song…';try{const r=await fetch(api()+'/api/public/songs?id='+encodeURIComponent(id),{cache:'no-store'}),data=await r.json();if(!r.ok)throw new Error(data.error||'Published song not found.');const song=data.song;if(!song)throw new Error('This song is unavailable or is no longer published.');const media=String(song.audio_url||'');if(!/^https?:\/\//i.test(media))throw new Error('The song audio is not currently available.');content.innerHTML='<div style="color:#e8b94f;font-weight:900">ARTIST LEVEL UP · MUSIC</div><h2>'+esc(song.title||'Untitled song')+'</h2><p>'+esc(song.artist_name||'Artist')+'</p>'+(song.cover_url?'<img src="'+esc(song.cover_url)+'" alt="Song cover">':'')+'<audio controls preload="metadata" src="'+esc(media)+'"></audio><p>Shared from Artist Level Up.</p><button class="alu-music-share-primary" id="aluMusicShareAgainV101">↗ Share this song</button>';content.querySelector('#aluMusicShareAgainV101').onclick=()=>share(id,song.title||'Artist Level Up song');}catch(e){content.innerHTML='<h2>Song unavailable</h2><p>'+esc(e.message||'This song cannot be played right now.')+'</p><p>It may be unpublished or its audio file may be unavailable.</p>';}}
+async function route(){const m=String(location.hash||'').match(/^#share-song=([^&]+)/);if(!m)return;const id=decodeURIComponent(m[1]),el=ensure(),content=el.querySelector('#aluMusicShareContentV101');el.style.display='block';content.textContent='Loading song…';try{const token=localStorage.getItem('alu_v101_cloudflare_session')||sessionStorage.getItem('alu_v101_cloudflare_session')||'';const r=await fetch(api()+'/api/public/songs?id='+encodeURIComponent(id),{headers:{Authorization:'Bearer '+token},cache:'no-store'}),data=await r.json();if(!r.ok)throw new Error(data.error||'Published song not found.');const song=data.song;if(!song)throw new Error('This song is unavailable or is no longer published.');const media=String(song.audio_url||'');if(!/^https?:\/\//i.test(media))throw new Error('The song audio is not currently available.');content.innerHTML='<div style="color:#e8b94f;font-weight:900">ARTIST LEVEL UP · MUSIC</div><h2>'+esc(song.title||'Untitled song')+'</h2><p>'+esc(song.artist_name||'Artist')+'</p>'+(song.cover_url?'<img src="'+esc(song.cover_url)+'" alt="Song cover">':'')+'<audio controls preload="metadata" src="'+esc(media)+'"></audio><p>Shared from Artist Level Up.</p><button class="alu-music-share-primary" id="aluMusicShareAgainV101">↗ Share this song</button>';content.querySelector('#aluMusicShareAgainV101').onclick=()=>share(id,song.title||'Artist Level Up song');}catch(e){content.innerHTML='<h2>Song unavailable</h2><p>'+esc(e.message||'This song cannot be played right now.')+'</p><p>It may be unpublished or its audio file may be unavailable.</p>';}}
 window.addEventListener('hashchange',route);if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',route,{once:true});else route();
 })();
 </script>

@@ -1,0 +1,31 @@
+name: Check Artist Level Up V101 Worker Build
+
+on:
+  pull_request:
+    paths:
+      - "worker/worker.v101.google-ads-oauth.js"
+      - "wrangler.toml"
+      - ".github/workflows/check-v101-worker-build.yml"
+  push:
+    branches:
+      - "fix/v101-registered-access-gate-20261222"
+    paths:
+      - "worker/worker.v101.google-ads-oauth.js"
+      - "wrangler.toml"
+      - ".github/workflows/check-v101-worker-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  dry-run-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout V101
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Bundle Worker without deploying
+        run: npx --yes wrangler@4 deploy --dry-run --config wrangler.toml --outdir /tmp/alu-v101-worker-dry-run

@@ -1485,7 +1485,7 @@ async function adminDashboardRoute(request, env, session) {
   const [sales, beats, users, orders, recent, music, videos, pictures] = await Promise.all([
     env.DB.prepare("SELECT COALESCE(SUM(CASE WHEN status = 'paid' THEN amount_ngn ELSE 0 END), 0) AS totalSales, COALESCE(SUM(CASE WHEN status = 'paid' THEN platform_fee_ngn ELSE 0 END), 0) AS platformCommission, COALESCE(SUM(CASE WHEN status = 'paid' THEN producer_payout_ngn ELSE 0 END), 0) AS producerPayouts, SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END) AS paidOrders, SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pendingOrders, COUNT(*) AS totalOrders FROM marketplace_orders").first(),
     env.DB.prepare("SELECT COUNT(*) AS publishedBeats, (SELECT COUNT(*) FROM marketplace_producer_payouts WHERE status = 'active') AS connectedProducers FROM marketplace_beats WHERE status = 'published'").first(),
-    env.DB.prepare("SELECT COUNT(*) AS totalUsers FROM app_users WHERE status = 'active'").first(),
+    env.DB.prepare("SELECT COUNT(*) AS totalUsers FROM app_users WHERE status = 'active' AND is_anonymous = 0").first(),
     env.DB.prepare("SELECT COUNT(*) AS totalOrders FROM marketplace_orders").first(),
     env.DB.prepare("SELECT beat_title, producer_name, amount_ngn, platform_fee_ngn, producer_payout_ngn, paid_at, paystack_reference FROM marketplace_orders WHERE status = 'paid' ORDER BY paid_at DESC LIMIT 10").all(),
     env.DB.prepare("SELECT COUNT(*) AS totalMusic, SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pendingMusic FROM songs").first(),
@@ -3561,7 +3561,7 @@ async function validateSession(request, env) {
     "UPDATE app_sessions SET expires_at = MIN(expires_at, created_at + ?) WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?"
   ).bind(SESSION_TTL_SECONDS, tokenHash, now).run();
   const row = await env.DB.prepare(
-    "SELECT s.user_id, s.expires_at, c.email_normalized, c.email_verified_at, CASE WHEN EXISTS (SELECT 1 FROM platform_admins pa WHERE pa.user_id = s.user_id AND pa.active = 1) THEN 'admin' ELSE 'user' END AS role FROM app_sessions s JOIN app_users u ON u.user_id = s.user_id JOIN app_session_families f ON f.family_id = s.family_id LEFT JOIN app_credentials c ON c.user_id = s.user_id WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.status = 'active' AND f.revoked_at IS NULL LIMIT 1"
+    "SELECT s.user_id, s.expires_at, c.email_normalized, c.email_verified_at, CASE WHEN EXISTS (SELECT 1 FROM platform_admins pa WHERE pa.user_id = s.user_id AND pa.active = 1) THEN 'admin' ELSE 'user' END AS role FROM app_sessions s JOIN app_users u ON u.user_id = s.user_id JOIN app_session_families f ON f.family_id = s.family_id LEFT JOIN app_credentials c ON c.user_id = s.user_id WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.status = 'active' AND u.is_anonymous = 0 AND f.revoked_at IS NULL LIMIT 1"
   ).bind(tokenHash, now).first();
   if (!row)
     return null;

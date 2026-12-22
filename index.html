@@ -8950,6 +8950,8 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
   panel.innerHTML='<div style="display:flex;align-items:center;gap:10px"><span style="font-size:22px">📢</span><div style="flex:1;min-width:0"><b style="color:#f4c542">Sponsored Audio Promotion</b><div id="aluAudioPromoText" style="font-size:12px;color:#ddd;margin-top:3px">Artist promotion</div></div><button type="button" id="aluAudioPromoStop" style="background:#f4c542;color:#111;border:0;border-radius:9px;padding:8px 10px;font-weight:800">Stop</button></div>';
   document.body.appendChild(panel);
   const label=panel.querySelector('#aluAudioPromoText');
+  let promoObjectUrl=null;
+  async function setPromoAudioSource(url){const token=window.ALU_MEMBER_GATE_V101?.getToken?.()||'';if(!token)throw new Error('Please register and sign in to listen to promotions.');const response=await fetch(url,{headers:{Authorization:'Bearer '+token},cache:'no-store'});if(!response.ok)throw new Error('The promotion audio is unavailable ('+response.status+').');const blob=await response.blob();if(!blob.size)throw new Error('The promotion audio file is empty.');if(promoObjectUrl)URL.revokeObjectURL(promoObjectUrl);promoObjectUrl=URL.createObjectURL(blob);promoAudio.src=promoObjectUrl;promoAudio.load();}
   async function report(campaignId,eventType,playbackId){
     try{
       const r=await fetch(API+'/api/public/audio-promotions/event',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(window.ALU_MEMBER_GATE_V101?.getToken?.()||'')},body:JSON.stringify({campaign_id:campaignId,event_type:eventType,playback_id:playbackId||undefined}),keepalive:true});
@@ -8965,7 +8967,7 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
     }catch(e){console.warn('Audio promotion feed unavailable',e);}
   }
   function clearPromoAudio(){
-    if(promoAudio){promoAudio.pause();promoAudio.removeAttribute('src');promoAudio.load();}
+    if(promoAudio){promoAudio.pause();promoAudio.removeAttribute('src');promoAudio.load();}if(promoObjectUrl){URL.revokeObjectURL(promoObjectUrl);promoObjectUrl=null;}
     panel.style.display='none';
   }
   function finishPromo(resume,completed){
@@ -8983,12 +8985,12 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
     if(finished&&completed)report(finished.id,'completed',finished.playbackId);
     shouldResume=false;userStopped=false;
   }
-  function startHook(){
+  async function startHook(){
     if(!promo||phase!=='intro')return;
     phase='hook';
     label.textContent=(promo.artist_name||'Artist')+' · '+(promo.song_title||'New release')+' (song preview)';
     try{
-      promoAudio.src=promo.audio_url;
+      await setPromoAudioSource(promo.audio_url);
       const start=Math.max(0,Number(promo.hook_start_seconds)||0);
       const end=Math.max(0,Number(promo.hook_end_seconds)||0);
       let started=false;
@@ -9029,7 +9031,7 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
       const started=await report(promo.id,'intro_started');
       if(!started||!started.recorded||!started.playback_id)throw new Error('Could not verify the promotion playback session.');
       promo.playbackId=started.playback_id;
-      promoAudio.src=promo.intro_audio_url;
+      await setPromoAudioSource(promo.intro_audio_url);
       promoAudio.onended=startHook;
       await promoAudio.play();
       if(typeof syncFullPlayer==='function')syncFullPlayer();

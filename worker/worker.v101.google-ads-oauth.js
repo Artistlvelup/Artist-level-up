@@ -14,6 +14,16 @@ function response(data, status, cors) {
   headers.set("X-Content-Type-Options", "nosniff");
   return new Response(JSON.stringify(data), { status, headers });
 }
+function withMediaSessionCookie(res, token, maxAge = SESSION_TTL_SECONDS) {
+  const headers = new Headers(res.headers);
+  headers.append("Set-Cookie", "alu_v101_media_session=" + encodeURIComponent(String(token || "")) + "; Domain=artistlevelup.com.ng; Path=/api/media; HttpOnly; Secure; SameSite=Lax; Max-Age=" + Math.max(0, Number(maxAge) || 0));
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+function clearMediaSessionCookie(res) {
+  const headers = new Headers(res.headers);
+  headers.append("Set-Cookie", "alu_v101_media_session=; Domain=artistlevelup.com.ng; Path=/api/media; HttpOnly; Secure; SameSite=Lax; Max-Age=0");
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
 __name(response, "response");
 function encode(bytes) {
   let binary = "";
@@ -362,7 +372,7 @@ async function loginPasswordAccount(request, env, cors, createSession) {
   if (!row.email_verified_at)
     return response({ error: "Please verify your email before signing in." }, 403, cors);
   const session = await createSession(env, row.user_id);
-  return response({ ...session, role: row.account_type === "artist" ? "artist" : "member", accountType: row.account_type }, 200, cors);
+  return withMediaSessionCookie(response({ ...session, role: row.account_type === "artist" ? "artist" : "member", accountType: row.account_type }, 200, cors), session.token);
 }
 __name(loginPasswordAccount, "loginPasswordAccount");
 async function requestPasswordlessLogin(request, env, cors) {
@@ -433,7 +443,7 @@ async function verifyPasswordlessLogin(request, env, cors, createSession) {
   if (!consumed?.meta?.changes)
     return response({ error: "This sign-in link has already been used." }, 400, cors);
   const session = await createSession(env, row.user_id);
-  return response({ ...session, ok: true }, 200, cors);
+  return withMediaSessionCookie(response({ ...session, ok: true }, 200, cors), session.token);
 }
 __name(verifyPasswordlessLogin, "verifyPasswordlessLogin");
 
@@ -468,7 +478,15 @@ __name(json, "json");
 function bearer(request) {
   const value = request.headers.get("Authorization") || "";
   const match = /^Bearer ([A-Za-z0-9_-]{40,})$/.exec(value);
-  return match ? match[1] : null;
+  if (match) return match[1];
+  let path = "";
+  try { path = new URL(request.url).pathname; } catch {}
+  if (path.startsWith("/api/media/")) {
+    const cookies = request.headers.get("Cookie") || "";
+    const cookie = /(?:^|;\s*)alu_v101_media_session=([A-Za-z0-9_-]{40,})(?:;|$)/.exec(cookies);
+    if (cookie) return cookie[1];
+  }
+  return null;
 }
 __name(bearer, "bearer");
 function base64url(bytes) {
@@ -3500,7 +3518,7 @@ async function refreshSession(request, env) {
     }
     return json({ error: "Invalid or expired session" }, 401, cors);
   }
-  return json({ token: newSessionToken, expiresAt }, 200, cors);
+  return withMediaSessionCookie(json({ token: newSessionToken, expiresAt }, 200, cors), newSessionToken);
 }
 __name(refreshSession, "refreshSession");
 async function createUserSession(env, userId) {
@@ -3555,7 +3573,7 @@ async function validateSession(request, env) {
     "UPDATE app_sessions SET expires_at = MIN(expires_at, created_at + ?) WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?"
   ).bind(SESSION_TTL_SECONDS, tokenHash, now).run();
   const row = await env.DB.prepare(
-    "SELECT s.user_id, s.expires_at, c.email_normalized, c.email_verified_at, CASE WHEN EXISTS (SELECT 1 FROM platform_admins pa WHERE pa.user_id = s.user_id AND pa.active = 1) THEN 'admin' ELSE 'user' END AS role FROM app_sessions s JOIN app_users u ON u.user_id = s.user_id JOIN app_session_families f ON f.family_id = s.family_id LEFT JOIN app_credentials c ON c.user_id = s.user_id WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.status = 'active' AND f.revoked_at IS NULL LIMIT 1"
+    "SELECT s.user_id, s.expires_at, u.is_anonymous, c.email_normalized, c.email_verified_at, CASE WHEN EXISTS (SELECT 1 FROM platform_admins pa WHERE pa.user_id = s.user_id AND pa.active = 1) THEN 'admin' ELSE 'user' END AS role FROM app_sessions s JOIN app_users u ON u.user_id = s.user_id JOIN app_session_families f ON f.family_id = s.family_id LEFT JOIN app_credentials c ON c.user_id = s.user_id WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.status = 'active' AND f.revoked_at IS NULL LIMIT 1"
   ).bind(tokenHash, now).first();
   if (!row)
     return null;
@@ -3905,7 +3923,7 @@ async function googleLoginRoute(request,env,url,cors){
   await env.DB.prepare("INSERT INTO google_login_identities (google_sub,user_id,email_normalized,created_at) VALUES (?,?,?,?)").bind(sub,userId,email,now).run();
  }
  const session=await createUserSession(env,userId);
- return new Response(null,{status:302,headers:{Location:"https://artistlevelup.com.ng/#google_session="+encodeURIComponent(session.token)+"&google_email="+encodeURIComponent(email)+"&google_name="+encodeURIComponent(String(claims.name||"")),"Cache-Control":"no-store"}});
+ return new Response(null,{status:302,headers:{Location:"https://artistlevelup.com.ng/#google_session="+encodeURIComponent(session.token)+"&google_email="+encodeURIComponent(email)+"&google_name="+encodeURIComponent(String(claims.name||"")),"Cache-Control":"no-store","Set-Cookie":"alu_v101_media_session="+encodeURIComponent(session.token)+"; Domain=artistlevelup.com.ng; Path=/api/media; HttpOnly; Secure; SameSite=Lax; Max-Age="+SESSION_TTL_SECONDS}});
 }
 
 
@@ -3962,7 +3980,7 @@ async function sendPushToUser(env,userId,payload){
 }
 async function pushRoute(request,env,session,url){
  if(url.pathname==="/api/push/public-key"&&request.method==="GET")return json({publicKey:String(env.VAPID_PUBLIC_KEY||"")},200,corsHeaders(request,env));
- if(!session)return json({error:"Invalid or expired session"},401,corsHeaders(request,env));
+ if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in to use push notifications."},401,corsHeaders(request,env));
  if(url.pathname==="/api/me/push/status"&&request.method==="GET"){
   const row=await env.DB.prepare("SELECT COUNT(*) AS count FROM push_subscriptions WHERE user_id = ?").bind(session.user_id).first();
   return json({enabled:Number(row?.count||0)>0,subscriptions:Number(row?.count||0)},200,corsHeaders(request,env));
@@ -4320,6 +4338,46 @@ async function artistLiveRoute(request, env, session, url) {
   return json({ error: "Method not allowed" }, 405, cors);
 }
 
+async function registeredMediaProxyRoute(request, env, url) {
+  const cors = corsHeaders(request, env);
+  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "Method not allowed" }, 405, cors);
+  const session = await validateSession(request, env);
+  if (!session || session.is_anonymous !== 0) return json({ error: "Registered member sign-in required." }, 401, cors);
+  if (!env.MEDIA_BUCKET || typeof env.MEDIA_BUCKET.get !== "function" || typeof env.MEDIA_BUCKET.head !== "function") return json({ error: "Media storage is unavailable." }, 503, cors);
+  let key = "";
+  try { key = decodeURIComponent(url.pathname.slice("/api/media/".length)); } catch { return new Response("Not found", { status: 404, headers: cors }); }
+  if (!key || key.length > 1024 || key.startsWith("/") || key.includes("\\") || /[\u0000-\u001f\u007f]/.test(key) || key.split("/").some(part => !part || part === "." || part === "..")) return new Response("Not found", { status: 404, headers: cors });
+  let head;
+  try { head = await env.MEDIA_BUCKET.head(key); } catch (error) { console.error("V101 media HEAD failed", error); return new Response("Media unavailable", { status: 502, headers: cors }); }
+  if (!head) return new Response("Not found", { status: 404, headers: cors });
+  const size = Number(head.size || 0), rangeHeader = request.headers.get("Range");
+  let range = null, status = 200;
+  if (rangeHeader) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+    const invalid = () => { const h = new Headers(cors); h.set("Content-Range", "bytes */" + size); h.set("Accept-Ranges", "bytes"); return new Response(null, { status: 416, headers: h }); };
+    if (!match || (!match[1] && !match[2]) || !Number.isSafeInteger(size) || size < 1) return invalid();
+    let start, end;
+    if (!match[1]) { const suffix = Number(match[2]); if (!Number.isSafeInteger(suffix) || suffix < 1) return invalid(); start = Math.max(0, size - suffix); end = size - 1; }
+    else { start = Number(match[1]); end = match[2] ? Number(match[2]) : size - 1; }
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || start >= size) return invalid();
+    end = Math.min(end, size - 1); range = { offset: start, length: end - start + 1 }; status = 206;
+  }
+  let object = head;
+  if (request.method === "GET") {
+    try { object = await env.MEDIA_BUCKET.get(key, range ? { range } : undefined); }
+    catch (error) { console.error("V101 media GET failed", error); return new Response("Media unavailable", { status: 502, headers: cors }); }
+    if (!object) return new Response("Not found", { status: 404, headers: cors });
+  }
+  const headers = new Headers(cors);
+  if (typeof object.writeHttpMetadata === "function") object.writeHttpMetadata(headers);
+  headers.set("Content-Type", object.httpMetadata?.contentType || head.httpMetadata?.contentType || "application/octet-stream");
+  headers.set("Accept-Ranges", "bytes"); headers.set("Cache-Control", "private, no-store, max-age=0"); headers.set("Vary", "Cookie"); headers.set("X-Content-Type-Options", "nosniff");
+  if (object.httpEtag || head.httpEtag) headers.set("ETag", object.httpEtag || head.httpEtag);
+  headers.set("Content-Length", String(range ? range.length : size));
+  if (range) headers.set("Content-Range", "bytes " + range.offset + "-" + (range.offset + range.length - 1) + "/" + size);
+  return new Response(request.method === "HEAD" ? null : object.body, { status, headers });
+}
+__name(registeredMediaProxyRoute, "registeredMediaProxyRoute");
 var worker_default = {
   async scheduled(controller, env) {
     const now = new Date(controller?.scheduledTime || Date.now());
@@ -4353,6 +4411,7 @@ var worker_default = {
       return new Response(null, { status: 204, headers: cors });
     }
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/media/")) return await registeredMediaProxyRoute(request, env, url);
     if (url.pathname === "/api/push/public-key") { const result = await pushRoute(request, env, null, url); if (result) return result; }
     if (url.pathname.startsWith("/api/me/push/")) { const session = await validateSession(request, env); const result = await pushRoute(request, env, session, url); if (result) return result; }
     if (url.pathname === "/health" && request.method === "GET") {
@@ -4369,17 +4428,17 @@ var worker_default = {
     if (!validConfig(env)) {
       return json({ error: "Authentication service is not configured" }, 503, cors);
     }
+    // Every member/admin API requires a real registered account, never an anonymous guest session.
+    if (url.pathname.startsWith("/api/me/") || url.pathname.startsWith("/api/admin/")) {
+      const memberSession = await validateSession(request, env);
+      if (!memberSession || memberSession.is_anonymous !== 0) return json({ error: "Please register and sign in to use Artist Level Up." }, 401, cors);
+    }
     try {
       if (url.pathname === "/api/live/discover" || url.pathname === "/api/me/wallet" || url.pathname === "/api/admin/live/financials" || url.pathname.startsWith("/api/me/live/") || url.pathname.startsWith("/api/live/") || url.pathname.startsWith("/api/private-message-rooms/")) {
-        if (url.pathname === "/api/live/discover" && request.method === "GET") {
-          const result = await artistLiveRoute(request, env, null, url);
-          if (result) return result;
-        } else {
-          const session = await validateSession(request, env);
-          if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
-          const result = await artistLiveRoute(request, env, session, url);
-          if (result) return result;
-        }
+        const session = await validateSession(request, env);
+        if (!session || session.is_anonymous !== 0) return json({ error: "Please register and sign in to use LIVE and private messaging." }, 401, cors);
+        const result = await artistLiveRoute(request, env, session, url);
+        if (result) return result;
       }
       if (url.pathname === "/auth/google/start" || url.pathname === "/api/auth/google/callback") {
         const result = await googleLoginRoute(request, env, url, cors);
@@ -4458,7 +4517,13 @@ var worker_default = {
         return await loginPasswordAccount(request, env, cors, createUserSession);
       }
       if (url.pathname === "/api/marketplace/beats") {
-        const result = await marketplaceRoute(request, env, null, url);
+        // Legacy marketplace listing endpoint: do not leave a guest-accessible
+        // route alongside the registered-member public marketplace endpoint.
+        const session = await validateSession(request, env);
+        if (!session || session.is_anonymous !== 0) {
+          return json({ error: "Please register and sign in to use the marketplace." }, 401, cors);
+        }
+        const result = await marketplaceRoute(request, env, session.user_id, url);
         if (result)
           return result;
         return json({ error: "Method not allowed" }, 405, cors);
@@ -4551,7 +4616,9 @@ var worker_default = {
           return result;
       }
       if (url.pathname === "/api/public/pictures" && request.method === "GET") {
-        return await picturePostsRoute(request, env, null, url, "public");
+        const session = await validateSession(request, env);
+        if (!session || session.is_anonymous !== 0) return json({ error: "Please register and sign in to view pictures." }, 401, cors);
+        return await picturePostsRoute(request, env, session.user_id, url, "public");
       }
       if (url.pathname === "/api/marketplace/beats" && request.method === "GET") {
         const result = await marketplaceRoute(request, env, null, url);
@@ -4559,7 +4626,9 @@ var worker_default = {
           return result;
       }
       if (url.pathname === "/api/public/marketplace/beats" && request.method === "GET") {
-        const result = await marketplaceBeatsRoute(request, env, null, url, false);
+        const session = await validateSession(request, env);
+        if (!session || session.is_anonymous !== 0) return json({ error: "Please register and sign in to use the marketplace." }, 401, cors);
+        const result = await marketplaceBeatsRoute(request, env, session.user_id, url, false);
         if (result)
           return result;
       }
@@ -4569,9 +4638,9 @@ var worker_default = {
           return json({ error: "Invalid or expired session" }, 401, cors);
         return await courseCheckoutRoute(request, env, session.user_id);
       }
-      if (url.pathname === "/api/public/audio-promotions/feed" && request.method === "GET") return await publicAudioPromoFeedRoute(request,env);
-      if (url.pathname === "/api/public/audio-promotions/event" && request.method === "POST") return await audioPromoEventRoute(request,env);
-      if (url.pathname.startsWith("/api/public/audio-promotions/audio/")) return await audioPromoAudioRoute(request,env,url);
+      if (url.pathname === "/api/public/audio-promotions/feed" && request.method === "GET") { const session=await validateSession(request,env); if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in to listen to promotions."},401,cors); return await publicAudioPromoFeedRoute(request,env); }
+      if (url.pathname === "/api/public/audio-promotions/event" && request.method === "POST") { const session=await validateSession(request,env); if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in."},401,cors); return await audioPromoEventRoute(request,env); }
+      if (url.pathname.startsWith("/api/public/audio-promotions/audio/")) { const session=await validateSession(request,env); if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in to listen."},401,cors); return await audioPromoAudioRoute(request,env,url); }
       if (url.pathname === "/api/me/audio-promotions/upload" || url.pathname === "/api/me/audio-promotions/upload-intent" || url.pathname === "/api/me/audio-promotions" || url.pathname === "/api/me/audio-promotions/checkout" || url.pathname === "/api/me/audio-promotions/verify") {
         const session=await validateSession(request,env);
         if(!session) return json({error:"Invalid or expired session"},401,cors);
@@ -4586,10 +4655,14 @@ var worker_default = {
         if(!session) return json({error:"Invalid or expired session"},401,cors);
         return await adminAudioPromoRoute(request,env,session,url);
       }
-      if (url.pathname === "/api/public/advertising/fx" && request.method === "GET") return await publicAdFxRoute(request,env);
-      if (url.pathname === "/api/public/advertising/feed" && request.method === "GET") return await publicAdFeedRoute(request,env);
-      if (url.pathname === "/api/public/advertising/visit" && request.method === "GET") return await publicAdLandingRoute(request,env,url);
-      if (url.pathname === "/api/public/advertising/event" && request.method === "POST") return await adCampaignEventRoute(request,env);
+      if (url.pathname === "/api/public/advertising/fx" && request.method === "GET") { const session=await validateSession(request,env); if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in."},401,cors); return await publicAdFxRoute(request,env); }
+      if (url.pathname === "/api/public/advertising/feed" && request.method === "GET") { const session=await validateSession(request,env); if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in."},401,cors); return await publicAdFeedRoute(request,env); }
+      if (url.pathname === "/api/public/advertising/visit" && request.method === "GET") {
+        const session = await validateSession(request, env);
+        if (!session || session.is_anonymous !== 0) return json({ error: "Please register and sign in to view this promotion." }, 401, cors);
+        return await publicAdLandingRoute(request, env, url);
+      }
+      if (url.pathname === "/api/public/advertising/event" && request.method === "POST") { const session=await validateSession(request,env); if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in."},401,cors); return await adCampaignEventRoute(request,env); }
       if (url.pathname === "/api/me/advertising/report") {
         const session=await validateSession(request,env);
         if(!session) return json({error:"Invalid or expired session"},401,cors);
@@ -4689,12 +4762,20 @@ var worker_default = {
           return result;
         return json({ error: "Method not allowed" }, 405, cors);
       }
-      if (url.pathname === "/api/public/artist-follows" && request.method === "GET") { const session=await validateSession(request,env); return await artistFollowRoute(request,env,session?.user_id||null); }
-      if (url.pathname === "/api/artist-follows") { const session=await validateSession(request,env); if(!session)return json({error:"Invalid or expired session"},401,cors); return await artistFollowRoute(request,env,session.user_id); }
-      if (url.pathname === "/api/monthly-top20") { const session=await validateSession(request,env); if(request.method==="POST"&&!session)return json({error:"Invalid or expired session"},401,cors); return await monthlyTop20Route(request,env,session?.user_id||null,url); }
+      if (url.pathname === "/api/public/artist-follows" && request.method === "GET") {
+        const session = await validateSession(request, env);
+        if (!session || session.is_anonymous !== 0) return json({ error: "Please register and sign in to view artist follows." }, 401, cors);
+        return await artistFollowRoute(request, env, session.user_id);
+      }
+      if (url.pathname === "/api/artist-follows") { const session=await validateSession(request,env); if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in to follow artists."},401,cors); return await artistFollowRoute(request,env,session.user_id); }
+      if (url.pathname === "/api/monthly-top20") {
+        const session = await validateSession(request, env);
+        if (!session || session.is_anonymous !== 0) return json({ error: "Please register and sign in to use Monthly Top 20." }, 401, cors);
+        return await monthlyTop20Route(request, env, session.user_id, url);
+      }
       if (url.pathname === "/api/admin/monthly-top20/revenue") { const session=await validateSession(request,env); if(!session)return json({error:"Invalid or expired session"},401,cors); if(session.role!=="admin")return json({error:"Admin access required"},403,cors); return await monthlyTop20RevenueRoute(request,env,session,url); }
-      if (url.pathname === "/api/artist-communities") { const session=await validateSession(request,env); if(!session)return json({error:"Invalid or expired session"},401,cors); return await artistCommunityRoute(request,env,session.user_id,url); }
-      if (url.pathname === "/api/community/posts") { const session=await validateSession(request,env); if(!session)return json({error:"Invalid or expired session"},401,cors); return await communityPostsRoute(request,env,session.user_id); }
+      if (url.pathname === "/api/artist-communities") { const session=await validateSession(request,env); if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in to use artist communities."},401,cors); return await artistCommunityRoute(request,env,session.user_id,url); }
+      if (url.pathname === "/api/community/posts") { const session=await validateSession(request,env); if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in to use the community."},401,cors); return await communityPostsRoute(request,env,session.user_id); }
       if (url.pathname === "/api/me/media/upload") {
         const session = await validateSession(request, env);
         if (!session)
@@ -4786,6 +4867,8 @@ var worker_default = {
         return json({ error: "Method not allowed" }, 405, cors);
       }
       if (url.pathname.startsWith("/api/public/videos")) {
+        const session = await validateSession(request, env);
+        if (!session || session.is_anonymous !== 0) return json({ error: "Please register and sign in to use Artist Level Up." }, 401, cors);
         const result = await publicVideosRoute(request, env, url);
         if (result)
           return result;
@@ -4806,9 +4889,13 @@ var worker_default = {
         return await memberStreamingRoyaltiesRoute(request, env, session.user_id);
       }
       if (url.pathname === "/api/public/streams/start" || url.pathname === "/api/public/streams/heartbeat" || url.pathname === "/api/public/streams/complete") {
+        const session = await validateSession(request, env);
+        if (!session || session.is_anonymous !== 0) return json({ error: "Please register and sign in before listening." }, 401, cors);
         return await streamingListenRoute(request, env, url);
       }
       if (url.pathname.startsWith("/api/public/songs")) {
+        const session = await validateSession(request, env);
+        if (!session || session.is_anonymous !== 0) return json({ error: "Please register and sign in to use Artist Level Up." }, 401, cors);
         const result = await publicSongsRoute(request, env, url);
         if (result)
           return result;
@@ -4868,7 +4955,7 @@ var worker_default = {
         ).bind(tokenHash).first();
         if (current?.family_id)
           await revokeSessionFamily(env, current.family_id, now);
-        return json({ ok: true }, 200, cors);
+        return clearMediaSessionCookie(json({ ok: true }, 200, cors));
       }
       return json({ error: "Not found" }, 404, cors);
     } catch (error) {
@@ -4879,6 +4966,45 @@ var worker_default = {
       console.error("V101 auth Worker error", error);
       return json({ error: "Authentication request failed" }, 500, cors);
     }
+  }
+};
+
+var worker_router_v101_media = worker_default;
+function rewriteV101MediaUrls(value, baseText, apiOrigin) {
+  if (typeof value === "string") {
+    try {
+      const base = new URL(baseText);
+      const candidate = new URL(value);
+      const prefix = base.pathname.replace(/\/$/, "");
+      if (candidate.origin !== base.origin || !candidate.pathname.startsWith(prefix + "/")) return value;
+      const encodedKey = candidate.pathname.slice(prefix.length + 1);
+      if (!encodedKey) return value;
+      const key = encodedKey.split("/").map(part => encodeURIComponent(decodeURIComponent(part))).join("/");
+      return apiOrigin.replace(/\/$/, "") + "/api/media/" + key;
+    } catch { return value; }
+  }
+  if (Array.isArray(value)) return value.map(item => rewriteV101MediaUrls(item, baseText, apiOrigin));
+  if (value && typeof value === "object") {
+    for (const key of Object.keys(value)) value[key] = rewriteV101MediaUrls(value[key], baseText, apiOrigin);
+  }
+  return value;
+}
+worker_default = {
+  async scheduled(controller, env, ctx) {
+    if (worker_router_v101_media.scheduled) return worker_router_v101_media.scheduled(controller, env, ctx);
+  },
+  async fetch(request, env, ctx) {
+    const result = await worker_router_v101_media.fetch(request, env, ctx);
+    if (!String(result.headers.get("Content-Type") || "").toLowerCase().includes("application/json")) return result;
+    const base = String(env.R2_PUBLIC_BASE_URL || "").replace(/\/$/, "");
+    if (!base) return result;
+    let data;
+    try { data = await result.clone().json(); } catch { return result; }
+    const rewritten = rewriteV101MediaUrls(data, base, new URL(request.url).origin);
+    const headers = new Headers(result.headers);
+    headers.delete("Content-Length");
+    headers.delete("Content-Encoding");
+    return new Response(JSON.stringify(rewritten), { status: result.status, statusText: result.statusText, headers });
   }
 };
 export {

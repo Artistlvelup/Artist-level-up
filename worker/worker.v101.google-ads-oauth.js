@@ -706,13 +706,15 @@ __name(songsRoute, "songsRoute");
 async function streamingListenRoute(request, env, url) {
   const cors = corsHeaders(request, env);
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, cors);
+  const registeredSession = await validateSession(request, env);
+  if (!registeredSession) return json({ error: "Register or sign in before listening." }, 401, cors);
   const origin = request.headers.get("Origin") || "";
   if (!origin || !allowedOrigins(env).has(origin)) return json({ error: "Listening must start inside Artist Level Up." }, 403, cors);
   if (!env.SESSION_PEPPER) return json({ error: "Streaming service is temporarily unavailable" }, 503, cors);
   const body = await readJson(request);
   const listenerToken = cleanText(body?.listener_token, 128, true);
   if (!listenerToken || listenerToken.length < 20) return json({ error: "A valid listener token is required" }, 400, cors);
-  const listenerHash = await hashToken2("alu-stream-listener:" + listenerToken, env.SESSION_PEPPER);
+  const listenerHash = await hashToken2("alu-registered-listener:" + registeredSession.user_id + ":" + listenerToken, env.SESSION_PEPPER);
   const now = new Date().toISOString();
   if (url.pathname === "/api/public/streams/start") {
     const songId = cleanText(body?.song_id, 80, true);
@@ -1003,6 +1005,8 @@ __name(communityPostsRoute,"communityPostsRoute");
 async function publicVideosRoute(request, env, url) {
   if (request.method !== "GET" || url.pathname !== "/api/public/videos")
     return null;
+  const registeredSession = await validateSession(request, env);
+  if (!registeredSession) return json({ error: "Register or sign in to use Artist Level Up." }, 401, corsHeaders(request, env));
   const rawLimit = Number(url.searchParams.get("limit") || 20);
   if (!Number.isInteger(rawLimit) || rawLimit < 1)
     return json({ error: "Invalid limit" }, 400, corsHeaders(request, env));
@@ -1024,6 +1028,8 @@ __name(publicVideosRoute, "publicVideosRoute");
 async function publicSongsRoute(request, env, url) {
   if (request.method !== "GET" || url.pathname !== "/api/public/songs")
     return null;
+  const registeredSession = await validateSession(request, env);
+  if (!registeredSession) return json({ error: "Register or sign in to use Artist Level Up." }, 401, corsHeaders(request, env));
   const requestedId = String(url.searchParams.get("id") || "").trim();
   if (requestedId) {
     const row = await env.DB.prepare(
@@ -4835,8 +4841,7 @@ var worker_default = {
         return await refreshSession(request, env);
       }
       if (url.pathname === "/auth/anonymous" && request.method === "POST") {
-        const session = await createAnonymous(env);
-        return json(session, 201, cors);
+        return json({ error: "Anonymous access is disabled. Register or sign in to continue." }, 403, cors);
       }
       if (url.pathname === "/auth/session" && request.method === "GET") {
         const session = await validateSession(request, env);

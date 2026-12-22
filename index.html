@@ -8658,7 +8658,7 @@ window.addEventListener('pageshow',()=>{if(window.ALU_ACTIVE_PAGE==='admin')load
 <script id="aluInternalAdvertisingCentreV101">
 (function(){
  const $=id=>document.getElementById(id);
- async function api(path,options={}){const response=await fetch(path,{credentials:'include',...options,headers:{'Content-Type':'application/json',...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Request failed. Please try again.');return data}
+ async function api(path,options={}){const headers={'Content-Type':'application/json',...(options.headers||{})};const token=window.ALU_MEMBER_GATE_V101?.getToken?.()||'';if(token)headers.Authorization='Bearer '+token;const response=await fetch(path,{credentials:'include',...options,headers});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Request failed. Please try again.');return data}
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const money=v=>'₦'+Number(v||0).toLocaleString('en-NG');
  function validHttpUrl(value){try{const u=new URL(value);return (u.protocol==='https:'||u.protocol==='http:')&&!u.username&&!u.password}catch(_){return false}}

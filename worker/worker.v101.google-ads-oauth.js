@@ -3980,7 +3980,7 @@ async function sendPushToUser(env,userId,payload){
 }
 async function pushRoute(request,env,session,url){
  if(url.pathname==="/api/push/public-key"&&request.method==="GET")return json({publicKey:String(env.VAPID_PUBLIC_KEY||"")},200,corsHeaders(request,env));
- if(!session)return json({error:"Invalid or expired session"},401,corsHeaders(request,env));
+ if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in to use push notifications."},401,corsHeaders(request,env));
  if(url.pathname==="/api/me/push/status"&&request.method==="GET"){
   const row=await env.DB.prepare("SELECT COUNT(*) AS count FROM push_subscriptions WHERE user_id = ?").bind(session.user_id).first();
   return json({enabled:Number(row?.count||0)>0,subscriptions:Number(row?.count||0)},200,corsHeaders(request,env));

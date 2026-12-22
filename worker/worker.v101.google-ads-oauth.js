@@ -4369,6 +4369,11 @@ var worker_default = {
     if (!validConfig(env)) {
       return json({ error: "Authentication service is not configured" }, 503, cors);
     }
+    // Every member/admin API requires a real registered account, never an anonymous guest session.
+    if (url.pathname.startsWith("/api/me/") || url.pathname.startsWith("/api/admin/")) {
+      const memberSession = await validateSession(request, env);
+      if (!memberSession || memberSession.is_anonymous !== 0) return json({ error: "Please register and sign in to use Artist Level Up." }, 401, cors);
+    }
     try {
       if (url.pathname === "/api/live/discover" || url.pathname === "/api/me/wallet" || url.pathname === "/api/admin/live/financials" || url.pathname.startsWith("/api/me/live/") || url.pathname.startsWith("/api/live/") || url.pathname.startsWith("/api/private-message-rooms/")) {
         if (url.pathname === "/api/live/discover" && request.method === "GET") {
@@ -4551,7 +4556,9 @@ var worker_default = {
           return result;
       }
       if (url.pathname === "/api/public/pictures" && request.method === "GET") {
-        return await picturePostsRoute(request, env, null, url, "public");
+        const session = await validateSession(request, env);
+        if (!session || session.is_anonymous !== 0) return json({ error: "Please register and sign in to view pictures." }, 401, cors);
+        return await picturePostsRoute(request, env, session.user_id, url, "public");
       }
       if (url.pathname === "/api/marketplace/beats" && request.method === "GET") {
         const result = await marketplaceRoute(request, env, null, url);
@@ -4559,7 +4566,9 @@ var worker_default = {
           return result;
       }
       if (url.pathname === "/api/public/marketplace/beats" && request.method === "GET") {
-        const result = await marketplaceBeatsRoute(request, env, null, url, false);
+        const session = await validateSession(request, env);
+        if (!session || session.is_anonymous !== 0) return json({ error: "Please register and sign in to use the marketplace." }, 401, cors);
+        const result = await marketplaceBeatsRoute(request, env, session.user_id, url, false);
         if (result)
           return result;
       }
@@ -4569,9 +4578,9 @@ var worker_default = {
           return json({ error: "Invalid or expired session" }, 401, cors);
         return await courseCheckoutRoute(request, env, session.user_id);
       }
-      if (url.pathname === "/api/public/audio-promotions/feed" && request.method === "GET") return await publicAudioPromoFeedRoute(request,env);
-      if (url.pathname === "/api/public/audio-promotions/event" && request.method === "POST") return await audioPromoEventRoute(request,env);
-      if (url.pathname.startsWith("/api/public/audio-promotions/audio/")) return await audioPromoAudioRoute(request,env,url);
+      if (url.pathname === "/api/public/audio-promotions/feed" && request.method === "GET") { const session=await validateSession(request,env); if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in to listen to promotions."},401,cors); return await publicAudioPromoFeedRoute(request,env); }
+      if (url.pathname === "/api/public/audio-promotions/event" && request.method === "POST") { const session=await validateSession(request,env); if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in."},401,cors); return await audioPromoEventRoute(request,env); }
+      if (url.pathname.startsWith("/api/public/audio-promotions/audio/")) { const session=await validateSession(request,env); if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in to listen."},401,cors); return await audioPromoAudioRoute(request,env,url); }
       if (url.pathname === "/api/me/audio-promotions/upload" || url.pathname === "/api/me/audio-promotions/upload-intent" || url.pathname === "/api/me/audio-promotions" || url.pathname === "/api/me/audio-promotions/checkout" || url.pathname === "/api/me/audio-promotions/verify") {
         const session=await validateSession(request,env);
         if(!session) return json({error:"Invalid or expired session"},401,cors);
@@ -4586,10 +4595,10 @@ var worker_default = {
         if(!session) return json({error:"Invalid or expired session"},401,cors);
         return await adminAudioPromoRoute(request,env,session,url);
       }
-      if (url.pathname === "/api/public/advertising/fx" && request.method === "GET") return await publicAdFxRoute(request,env);
-      if (url.pathname === "/api/public/advertising/feed" && request.method === "GET") return await publicAdFeedRoute(request,env);
+      if (url.pathname === "/api/public/advertising/fx" && request.method === "GET") { const session=await validateSession(request,env); if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in."},401,cors); return await publicAdFxRoute(request,env); }
+      if (url.pathname === "/api/public/advertising/feed" && request.method === "GET") { const session=await validateSession(request,env); if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in."},401,cors); return await publicAdFeedRoute(request,env); }
       if (url.pathname === "/api/public/advertising/visit" && request.method === "GET") return await publicAdLandingRoute(request,env,url);
-      if (url.pathname === "/api/public/advertising/event" && request.method === "POST") return await adCampaignEventRoute(request,env);
+      if (url.pathname === "/api/public/advertising/event" && request.method === "POST") { const session=await validateSession(request,env); if(!session||session.is_anonymous!==0)return json({error:"Please register and sign in."},401,cors); return await adCampaignEventRoute(request,env); }
       if (url.pathname === "/api/me/advertising/report") {
         const session=await validateSession(request,env);
         if(!session) return json({error:"Invalid or expired session"},401,cors);

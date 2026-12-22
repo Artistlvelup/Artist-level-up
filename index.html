@@ -2156,6 +2156,18 @@ window.ALU_REQUIRE_SERVER_ADMIN=async function(){
   'use strict';
   const base=/^(www\.)?artistlevelup\.com\.ng$/i.test(window.location.hostname)?window.location.origin:'https://artist-level-up-v101.otunbacashmonnie1.workers.dev';
   window.ALU_CLOUDFLARE_API_BASE=base;
+  window.ALU_SECURE_MEDIA_URL_V101=function(value){
+    var raw=String(value||'').trim();if(!raw)return raw;
+    try{
+      var mediaBase=new URL(String(window.ALU_R2_PUBLIC_BASE_URL||''));
+      var candidate=new URL(raw,window.location.href);
+      var prefix=mediaBase.pathname.replace(/\/$/,'');
+      if(candidate.origin!==mediaBase.origin||!candidate.pathname.startsWith(prefix+'/'))return raw;
+      var encodedKey=candidate.pathname.slice(prefix.length+1);
+      var key=encodedKey.split('/').map(function(part){return encodeURIComponent(decodeURIComponent(part))}).join('/');
+      return String(window.ALU_CLOUDFLARE_API_BASE||window.location.origin).replace(/\/$/,'')+'/api/media/'+key;
+    }catch(e){return raw}
+  };
   window.ALU_CLOUDFLARE_REQUEST=async function(path,options){
     const settings=options||{};
     const headers=new Headers(settings.headers||{});
@@ -3598,7 +3610,7 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
     const cached=s.audioKey?(aluAudioUrlCache.get(String(s.audioKey))||''):'';
     if(cached)return Promise.resolve(cached);
     if(s.audioDataUrl)return Promise.resolve(s.audioDataUrl);
-    if(/^https?:\/\//i.test(String(s.audioRemoteUrl||'')))return Promise.resolve(String(s.audioRemoteUrl));
+    if(/^https?:\/\//i.test(String(s.audioRemoteUrl||'')))return Promise.resolve(window.ALU_SECURE_MEDIA_URL_V101?window.ALU_SECURE_MEDIA_URL_V101(s.audioRemoteUrl):String(s.audioRemoteUrl));
     if(s.audioStoragePath&&window.ALU_R2_PUBLIC_BASE_URL){
       const base=String(window.ALU_R2_PUBLIC_BASE_URL).replace(/\/$/,'');
       return Promise.resolve(base+'/'+String(s.audioStoragePath).split('/').map(encodeURIComponent).join('/'));
@@ -4041,16 +4053,16 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
   function toastMsg(m){if(typeof window.toast==='function')window.toast(m);else{const t=document.querySelector('.toast');if(t){t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2500)}}}
   function stateVideos(st){st.videos=Array.isArray(st.videos)?st.videos:[];return st.videos}
   function durableVideoPublicUrl(v){
-    const direct=String(v?.videoUrl||'').trim(); if(/^https?:\/\//i.test(direct)) return direct;
+    const direct=String(v?.videoUrl||'').trim(); if(/^https?:\/\//i.test(direct)) return window.ALU_SECURE_MEDIA_URL_V101?window.ALU_SECURE_MEDIA_URL_V101(direct):direct;
     const path=String(v?.storagePath||'').trim(); const base=String(window.ALU_R2_PUBLIC_BASE_URL||'').replace(/\/$/,'');
-    if(base&&path) return base+'/'+path.split('/').map(encodeURIComponent).join('/');
+    if(base&&path) return window.ALU_SECURE_MEDIA_URL_V101?window.ALU_SECURE_MEDIA_URL_V101(base+'/'+path.split('/').map(encodeURIComponent).join('/')):base+'/'+path.split('/').map(encodeURIComponent).join('/');
     return '';
   }
   function repairVideoDurableUrls(st){
     let changed=false; for(const v of stateVideos(st)){ const u=durableVideoPublicUrl(v); if(u && v.videoUrl!==u){v.videoUrl=u;changed=true;} }
     if(changed) saveState(st); return changed;
   }  function mediaSrc(v){return String(durableVideoPublicUrl(v)||v?.localUrl||'').trim()}
-  function thumbSrc(v){return String(v?.thumbnailUrl||v?.thumbnail||'').trim()}
+  function thumbSrc(v){const raw=String(v?.thumbnailUrl||v?.thumbnail||'').trim();return window.ALU_SECURE_MEDIA_URL_V101?window.ALU_SECURE_MEDIA_URL_V101(raw):raw}
   function statusLabel(v){return v.status||'Pending Review'}
   function renderVideos(){
     const box=document.getElementById('aluVideoFeed');if(!box)return;

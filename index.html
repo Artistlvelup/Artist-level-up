@@ -1542,7 +1542,7 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
   <p class="muted"><b>No payment is being requested yet.</b> We will open checkout only after the YouTube delivery process is ready, tested and verified.</p>
 </div>
 </section>
-<section class="page" id="customerWallet"><span class="pill">CUSTOMER WALLET</span><h1>My Coins &amp; Wallet 🪙</h1><div class="hero" style="border:2px solid var(--gold);background:linear-gradient(135deg,#211b05,#15161c)"><div class="muted">Available LIVE coins</div><div id="aluCustomerWalletBalance" style="font-size:36px;font-weight:900">—</div><p class="tiny muted" id="aluCustomerWalletBalanceNote">Sign in to view your secure coin balance.</p><button class="btn primary full" id="aluCustomerWalletBuyCoinsBtn" type="button" disabled>Buy Coins — Coming Soon</button><p class="tiny muted" style="margin-bottom:0">Your coin balance is the same wallet used when sending gifts in LIVE. Coin purchases are not open yet.</p></div><div class="card"><h2>How your coins work</h2><p class="muted">Use ALU coins to send virtual gifts to artists during their LIVE broadcasts. Coins are for gifting and are not cash withdrawals.</p></div></section>
+<section class="page" id="customerWallet"><span class="pill">CUSTOMER WALLET</span><h1>My Coins &amp; Wallet 🪙</h1><div class="hero" style="border:2px solid var(--gold);background:linear-gradient(135deg,#211b05,#15161c)"><div class="muted">Available LIVE coins</div><div id="aluCustomerWalletBalance" style="font-size:36px;font-weight:900">—</div><p class="tiny muted" id="aluCustomerWalletBalanceNote">Sign in to view your secure coin balance.</p><button class="btn primary full" id="aluCustomerWalletBuyCoinsBtn" type="button" disabled>Buy Coins — Coming Soon</button><p class="tiny muted" style="margin-bottom:0">Your coin balance is the same wallet used when sending gifts in LIVE. Coin purchases are not open yet.</p></div><div class="card"><h2>How your coins work</h2><p class="muted">Use ALU coins to send virtual gifts during LIVE broadcasts. Coins are for gifting and are not cash withdrawals.</p></div><div class="card" id="aluListenerLiveEarningsCard"><h2>🔴 My Listener LIVE Earnings</h2><p class="muted" id="aluListenerLiveEarningsStatus">Loading your listener-hosted LIVE gift earnings…</p><div class="grid3"><div class="stat"><span class="muted">Total earned</span><b id="aluListenerLiveEarnedTotal">₦0</b></div><div class="stat"><span class="muted">Available</span><b id="aluListenerLiveEarnedAvailable">₦0</b></div><div class="stat"><span class="muted">Pending</span><b id="aluListenerLiveEarnedPending">₦0</b></div></div><p class="tiny muted">These earnings come only from gifts received during your listener-hosted LIVE sessions. Withdrawals are not enabled yet.</p></div></section>
 <style id="aluArtistWalletRoomV101">
 /* Expand the Wallet Room beyond the compact mobile app frame on wider screens */
 .app:has(#wallet.active){max-width:900px}
@@ -9272,3 +9272,35 @@ window.addEventListener('hashchange',route);if(document.readyState==='loading')d
 })();
 </script>
 
+
+<script id="aluListenerLiveEarningsViewV101">
+(function(){
+  'use strict';
+  async function refresh(){
+    const status=document.getElementById('aluListenerLiveEarningsStatus');
+    if(!status)return;
+    const gate=window.ALU_MEMBER_GATE_V101;
+    if(!gate||typeof gate.request!=='function'){status.textContent='Sign in to view your listener LIVE earnings.';return;}
+    status.textContent='Loading your listener-hosted LIVE gift earnings…';
+    try{
+      const data=await gate.request('/api/me/live/listener-earnings','GET');
+      const money=v=>'₦'+Number(v||0).toLocaleString('en-NG');
+      const total=document.getElementById('aluListenerLiveEarnedTotal');
+      const available=document.getElementById('aluListenerLiveEarnedAvailable');
+      const pending=document.getElementById('aluListenerLiveEarnedPending');
+      if(total)total.textContent=money(data.total_earned_ngn);
+      if(available)available.textContent=money(data.available_ngn);
+      if(pending)pending.textContent=money(data.pending_ngn);
+      status.textContent='Listener-hosted LIVE gift earnings · 20% host share.';
+    }catch(e){status.textContent=e?.message||'Could not load listener LIVE earnings.';}
+  }
+  const original=window.go;
+  if(typeof original==='function'&&!original.__aluListenerLiveEarningsWrapped){
+    const wrapped=function(id){const result=original.apply(this,arguments);if(id==='customerWallet')setTimeout(refresh,0);return result;};
+    wrapped.__aluListenerLiveEarningsWrapped=true;
+    window.go=wrapped;
+  }
+  window.ALU_REFRESH_LISTENER_LIVE_EARNINGS_V101=refresh;
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&document.getElementById('customerWallet')?.classList.contains('active'))refresh();});
+})();
+</script>

@@ -4114,7 +4114,16 @@ async function listenerLiveRoute(request, env, session, url) {
       "FROM listener_live_sessions l LEFT JOIN profiles p ON p.id=l.host_user_id " +
       "WHERE l.host_user_id=? AND l.status='live' ORDER BY l.started_at DESC LIMIT 1"
     ).bind(session.user_id).first();
-    if (row) return json({live:row},200,cors);
+    if (row) {
+      if (!await hasActiveListenerPro(session.user_id)) {
+        await env.DB.batch([
+          env.DB.prepare("UPDATE listener_live_sessions SET status='ended',ended_at=?,updated_at=? WHERE id=? AND status='live'").bind(now,now,row.id),
+          env.DB.prepare("UPDATE listener_live_participants SET left_at=?,last_seen_at=? WHERE listener_live_session_id=? AND left_at IS NULL").bind(now,now,row.id)
+        ]);
+        return json({live:null},200,cors);
+      }
+      return json({live:row},200,cors);
+    }
     return null;
   }
 

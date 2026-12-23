@@ -4270,7 +4270,7 @@ async function listenerLiveRoute(request, env, session, url) {
       return json({messages:(rows.results||[]).reverse()},200,cors);
     }
     const body = await readJson(request);
-    const message = typeof body?.message === "string" ? body.message.trim().slice(0,500) : "";
+    const message = typeof body?.message === "string" ? body.message.trim().split("").filter(ch => { const code=ch.charCodeAt(0); return code>=32 && code!==127; }).join("").slice(0,500) : "";
     if (!message) return json({error:"Enter a message first."},400,cors);
     const recent = await env.DB.prepare(
       "SELECT id FROM listener_live_chat_messages WHERE user_id=? AND created_at>=? ORDER BY created_at DESC LIMIT 1"

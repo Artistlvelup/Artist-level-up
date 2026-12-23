@@ -1,6 +1,6 @@
 -- V101 listener-hosted LIVE support.
 -- Listener hosting is isolated from artist records and artist eligibility.
--- Hosting requires an active Pro subscription; this migration does not activate gifts or withdrawals.
+-- All verified listeners may host; Pro status determines gift rewards, not hosting access.
 
 CREATE TABLE IF NOT EXISTS listener_live_sessions (
   id TEXT PRIMARY KEY NOT NULL,
@@ -80,11 +80,15 @@ CREATE TABLE IF NOT EXISTS live_listener_gift_financial_allocations (
   transaction_id TEXT NOT NULL UNIQUE REFERENCES live_gift_transactions(id) ON DELETE CASCADE,
   coin_total INTEGER NOT NULL CHECK(coin_total>0 AND coin_total%5=0),
   amount_ngn INTEGER NOT NULL CHECK(amount_ngn=coin_total*15),
-  listener_coins INTEGER NOT NULL CHECK(listener_coins*5=coin_total),
-  reserve_coins INTEGER NOT NULL CHECK(reserve_coins*5=coin_total),
-  owner_coins INTEGER NOT NULL CHECK(owner_coins*5=coin_total*3),
+  listener_coins INTEGER NOT NULL CHECK(listener_coins IN (0,coin_total/5)),
+  reserve_coins INTEGER NOT NULL CHECK(reserve_coins IN (0,coin_total/5)),
+  owner_coins INTEGER NOT NULL CHECK(owner_coins IN (coin_total,coin_total*3/5)),
   created_at TEXT NOT NULL,
-  CHECK(listener_coins+reserve_coins+owner_coins=coin_total)
+  CHECK(
+    (listener_coins=coin_total/5 AND reserve_coins=coin_total/5 AND owner_coins=coin_total*3/5)
+    OR
+    (listener_coins=0 AND reserve_coins=0 AND owner_coins=coin_total)
+  )
 );
 CREATE INDEX IF NOT EXISTS idx_live_listener_allocations_created
   ON live_listener_gift_financial_allocations(created_at DESC);

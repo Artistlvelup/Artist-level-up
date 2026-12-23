@@ -4048,7 +4048,7 @@ async function listenerLiveRoute(request, env, session, url) {
     await env.DB.prepare(
       "UPDATE listener_live_sessions SET status='ended',ended_at=?,updated_at=? WHERE status='live' AND id IN (" +
       "SELECT l.id FROM listener_live_sessions l LEFT JOIN listener_live_participants p ON p.listener_live_session_id=l.id AND p.role='host' " +
-      "WHERE p.id IS NULL OR p.left_at IS NOT NULL OR p.last_seen_at<?)"
+      "WHERE p.id IS NULL OR p.left_at IS NOT NULL OR p.last_seen_at<? OR EXISTS (SELECT 1 FROM app_users u WHERE u.user_id=l.host_user_id AND u.status<>'active'))"
     ).bind(now, now, staleCutoff).run();
     await env.DB.prepare(
       "UPDATE listener_live_participants SET left_at=?,last_seen_at=? WHERE left_at IS NULL AND listener_live_session_id IN " +
@@ -4118,6 +4118,10 @@ async function listenerLiveRoute(request, env, session, url) {
       "LEFT JOIN app_credentials c ON c.user_id=u.user_id WHERE u.user_id=? AND u.status='active' LIMIT 1"
     ).bind(session.user_id).first();
     if (account?.account_type !== "member") return null;
+    const approvedArtist = await env.DB.prepare(
+      "SELECT id FROM artists WHERE user_id=? AND status='approved' AND suspended=0 LIMIT 1"
+    ).bind(session.user_id).first();
+    if (approvedArtist) return null;
     if (Number(account.is_anonymous) !== 0 || !account.email_verified_at) {
       return json({error:"A verified member account is required to host LIVE."},403,cors);
     }

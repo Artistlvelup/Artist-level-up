@@ -145,15 +145,22 @@ try{
  else if(view==='payments'){const d=await request('/api/payments/health');$('records').innerHTML='<div class="notice">Paystack secret configured: <strong>'+ (d.paystack_configured?'Yes':'No') +'</strong>. A live transaction and webhook still need a real end-to-end test.</div><div class="panel"><h2>Paystack card checkout test</h2><p class="muted">Admin-only ₦100 sandbox transaction. Uses the separate Paystack test key. It does not charge a real card or create a customer order.</p><button id="startPaystackSandbox">Start ₦100 sandbox card test</button><p id="paystackSandboxStatus" class="muted" aria-live="polite">Sandbox test is separate from live payments.</p></div>';rows=[];}
  else if(view==='liveFinancials'){
    const d=await request('/api/admin/live/financials');
-   const t=d.gift_totals||{},fmt=v=>'₦'+Number(v||0).toLocaleString('en-NG'),coins=v=>Number(v||0).toLocaleString('en-NG')+' coins';
-   const unspent=Number(d.unspent_viewer_coins||0),alloc=d.allocation_percentages||{};
-   const cards=[
-    ['Gift value recorded',fmt(t.gift_value_ngn),'Based on gifts actually sent'],
-    ['Artists · '+Number(alloc.artist||60)+'%',fmt(t.artist_value_ngn),coins(t.artist_coins)],
-    ['LIVE operating reserve · '+Number(alloc.operating_reserve||20)+'%',fmt(t.reserve_value_ngn),coins(t.reserve_coins)],
-    ['Owner share · '+Number(alloc.owner||20)+'%',fmt(t.owner_value_ngn),coins(t.owner_coins)]
+   const t=d.gift_totals||{},lt=d.listener_host_gift_totals||{};
+   const fmt=v=>'₦'+Number(v||0).toLocaleString('en-NG'),coins=v=>Number(v||0).toLocaleString('en-NG')+' coins';
+   const unspent=Number(d.unspent_viewer_coins||0),alloc=d.allocation_percentages||{},listenerAlloc=d.listener_host_allocation_percentages||{};
+   const artistCards=[
+    ['Artist-hosted gift value',fmt(t.gift_value_ngn),'Based on gifts actually sent'],
+    ['Artist share · 40% eligible',fmt(t.artist_value_ngn),coins(t.artist_coins)],
+    ['LIVE operating reserve · 20%',fmt(t.reserve_value_ngn),coins(t.reserve_coins)],
+    ['ALU main account · 40% eligible / 80% ineligible',fmt(t.owner_value_ngn),coins(t.owner_coins)]
    ];
-   $('records').innerHTML='<div class="notice"><strong>Admin-only financial control.</strong> These are accounting allocations, not bank transfers. The 20% operating reserve is intended for the separate Wema account. Existing Access Bank/Paystack settlement settings are unchanged.</div><div class="grid">'+cards.map(c=>'<div class="stat"><span>'+esc(c[0])+'</span><strong>'+esc(c[1])+'</strong><small>'+esc(c[2])+'</small></div>').join('')+'</div><div class="panel"><h2>Viewer coin obligations</h2><p>Unspent viewer wallet balance: <strong>'+esc(coins(unspent))+'</strong></p><p>Value backing those unspent coins: <strong>'+esc(fmt(d.unspent_viewer_value_ngn))+'</strong></p><p class="muted">Unspent coin value is not counted as gift revenue or owner profit.</p></div><div class="panel"><h2>Bank transfer status</h2><p>Automatic bank transfers: <strong>Disabled</strong></p><p>Bank destination configured: <strong>No</strong></p><p class="muted">No money has been transferred to Wema or any personal account. Transfer functionality requires a separately approved, secure bank integration.</p></div><p class="muted">Approved allocation: 60% artists · 20% operating reserve · 20% owner share. Coin valuation: ₦15 per coin. Totals update from recorded LIVE gifts.</p>';rows=[];
+   const listenerCards=[
+    ['Listener-hosted gift value',fmt(lt.gift_value_ngn),'Based on gifts sent during listener LIVE'],
+    ['Listener rewards · Pro hosts only',fmt(lt.listener_value_ngn),coins(lt.listener_coins)],
+    ['Operating reserve · Pro-hosted gifts',fmt(lt.reserve_value_ngn),coins(lt.reserve_coins)],
+    ['ALU main account · includes 100% of non-Pro gifts',fmt(lt.owner_value_ngn),coins(lt.owner_coins)]
+   ];
+   $('records').innerHTML='<div class="notice"><strong>Admin-only financial control.</strong> These are accounting allocations, not bank transfers. The 20% operating reserve is intended for the separate Wema account. Existing Paystack settlement settings are unchanged.</div><div class="panel"><h2>Artist-hosted LIVE gifts</h2><p class="muted">40% eligible artist · 40% ALU main account · 20% operating reserve. Artists who do not meet the existing eligibility rules receive 0%; their 80% platform share goes to ALU main account.</p><div class="grid">'+artistCards.map(c=>'<div class="stat"><span>'+esc(c[0])+'</span><strong>'+esc(c[1])+'</strong><small>'+esc(c[2])+'</small></div>').join('')+'</div></div><div class="panel"><h2>Listener-hosted LIVE gifts</h2><p class="muted">All verified listeners may host. Pro hosts: 20% listener · 60% ALU main account · 20% reserve. Non-Pro hosts: 0% listener · 0% reserve · 100% ALU main account.</p><div class="grid">'+listenerCards.map(c=>'<div class="stat"><span>'+esc(c[0])+'</span><strong>'+esc(c[1])+'</strong><small>'+esc(c[2])+'</small></div>').join('')+'</div></div><div class="panel"><h2>Viewer coin obligations</h2><p>Unspent viewer wallet balance: <strong>'+esc(coins(unspent))+'</strong></p><p>Value backing those unspent coins: <strong>'+esc(fmt(d.unspent_viewer_value_ngn))+'</strong></p><p class="muted">Unspent coin value is not counted as gift revenue or owner profit.</p></div><div class="panel"><h2>Bank transfer status</h2><p>Automatic bank transfers: <strong>Disabled</strong></p><p>Bank destination configured: <strong>No</strong></p><p class="muted">No money has been transferred to Wema or any personal account. Transfer functionality requires a separately approved, secure bank integration.</p></div><p class="muted">Coin valuation: ₦15 per coin. Totals update from recorded LIVE gifts. Existing artist and listener hosting allocations remain separate.</p>';rows=[];
  }
  $('message').textContent='Loaded from V101 Cloudflare backend.';
  }catch(e){$('message').textContent=e.message;$('records').innerHTML='<div class="notice error">'+esc(e.message)+'</div>';if(/session|admin access|expired/i.test(e.message))signedOut(e.message);}

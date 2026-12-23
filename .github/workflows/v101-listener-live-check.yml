@@ -1,0 +1,60 @@
+name: V101 listener LIVE checks
+on:
+  push:
+    branches:
+      - feature/v101-listener-live-pro-subscription-20261223
+  pull_request:
+    paths:
+      - 'worker/worker.v101.google-ads-oauth.js'
+      - 'migrations/0024_listener_live_pro_hosting.sql'
+      - '.github/workflows/v101-listener-live-check.yml'
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check Worker JavaScript syntax
+        run: node --check worker/worker.v101.google-ads-oauth.js
+      - name: Validate Pro and non-Pro listener LIVE allocations
+        run: |
+          python - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          db = sqlite3.connect(':memory:')
+          db.execute('PRAGMA foreign_keys=ON')
+          db.executescript("""
+          CREATE TABLE app_users(user_id TEXT PRIMARY KEY);
+          CREATE TABLE live_sessions(id TEXT PRIMARY KEY);
+          CREATE TABLE live_gift_transactions(
+            id TEXT PRIMARY KEY,
+            live_session_id TEXT REFERENCES live_sessions(id) ON DELETE SET NULL,
+            created_at TEXT NOT NULL DEFAULT '2026-12-23T00:00:00Z'
+          );
+          INSERT INTO app_users VALUES('listener-1');
+          """)
+          db.executescript(Path('migrations/0024_listener_live_pro_hosting.sql').read_text())
+          db.execute("INSERT INTO listener_live_sessions(id,host_user_id,room_name,title,started_at,created_at,updated_at) VALUES('room-1','listener-1','room-name','Test LIVE','2026-12-23T00:00:00Z','2026-12-23T00:00:00Z','2026-12-23T00:00:00Z')")
+          db.execute("INSERT INTO live_gift_transactions(id,listener_live_session_id) VALUES('gift-1','room-1')")
+          db.execute("""INSERT INTO live_listener_gift_financial_allocations
+            (id,transaction_id,coin_total,amount_ngn,listener_coins,reserve_coins,owner_coins,created_at)
+            VALUES('alloc-1','gift-1',100,1500,20,20,60,'2026-12-23T00:00:00Z')""")
+          assert db.execute("SELECT listener_coins,reserve_coins,owner_coins FROM live_listener_gift_financial_allocations WHERE id='alloc-1'").fetchone() == (20,20,60)
+          db.execute("INSERT INTO live_gift_transactions(id,listener_live_session_id) VALUES('gift-2','room-1')")
+          db.execute("""INSERT INTO live_listener_gift_financial_allocations
+            (id,transaction_id,coin_total,amount_ngn,listener_coins,reserve_coins,owner_coins,created_at)
+            VALUES('alloc-2','gift-2',100,1500,0,0,100,'2026-12-23T00:00:00Z')""")
+          assert db.execute("SELECT listener_coins,reserve_coins,owner_coins FROM live_listener_gift_financial_allocations WHERE id='alloc-2'").fetchone() == (0,0,100)
+          db.execute("INSERT INTO live_gift_transactions(id,listener_live_session_id) VALUES('gift-3','room-1')")
+          try:
+            db.execute("""INSERT INTO live_listener_gift_financial_allocations
+              (id,transaction_id,coin_total,amount_ngn,listener_coins,reserve_coins,owner_coins,created_at)
+              VALUES('alloc-3','gift-3',100,1500,40,20,40,'2026-12-23T00:00:00Z')""")
+          except sqlite3.IntegrityError:
+            pass
+          else:
+            raise AssertionError('Incorrect listener LIVE split was accepted')
+          print('Listener LIVE Pro 20/60/20 and non-Pro 0/0/100 allocation checks passed')
+          PY

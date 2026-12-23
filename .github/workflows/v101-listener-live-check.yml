@@ -18,7 +18,7 @@ jobs:
           node-version: '22'
       - name: Check Worker JavaScript syntax
         run: node --check worker/worker.v101.google-ads-oauth.js
-      - name: Validate listener LIVE schema and 20/60/20 allocation
+      - name: Validate Pro and non-Pro listener LIVE allocations
         run: |
           python - <<'PY'
           import sqlite3
@@ -41,15 +41,20 @@ jobs:
           db.execute("""INSERT INTO live_listener_gift_financial_allocations
             (id,transaction_id,coin_total,amount_ngn,listener_coins,reserve_coins,owner_coins,created_at)
             VALUES('alloc-1','gift-1',100,1500,20,20,60,'2026-12-23T00:00:00Z')""")
-          assert db.execute("SELECT listener_coins,reserve_coins,owner_coins FROM live_listener_gift_financial_allocations").fetchone() == (20,20,60)
+          assert db.execute("SELECT listener_coins,reserve_coins,owner_coins FROM live_listener_gift_financial_allocations WHERE id='alloc-1'").fetchone() == (20,20,60)
           db.execute("INSERT INTO live_gift_transactions(id,listener_live_session_id) VALUES('gift-2','room-1')")
+          db.execute("""INSERT INTO live_listener_gift_financial_allocations
+            (id,transaction_id,coin_total,amount_ngn,listener_coins,reserve_coins,owner_coins,created_at)
+            VALUES('alloc-2','gift-2',100,1500,0,0,100,'2026-12-23T00:00:00Z')""")
+          assert db.execute("SELECT listener_coins,reserve_coins,owner_coins FROM live_listener_gift_financial_allocations WHERE id='alloc-2'").fetchone() == (0,0,100)
+          db.execute("INSERT INTO live_gift_transactions(id,listener_live_session_id) VALUES('gift-3','room-1')")
           try:
             db.execute("""INSERT INTO live_listener_gift_financial_allocations
               (id,transaction_id,coin_total,amount_ngn,listener_coins,reserve_coins,owner_coins,created_at)
-              VALUES('alloc-2','gift-2',100,1500,40,20,40,'2026-12-23T00:00:00Z')""")
+              VALUES('alloc-3','gift-3',100,1500,40,20,40,'2026-12-23T00:00:00Z')""")
           except sqlite3.IntegrityError:
             pass
           else:
             raise AssertionError('Incorrect listener LIVE split was accepted')
-          print('Listener LIVE schema and 20/60/20 allocation checks passed')
+          print('Listener LIVE Pro 20/60/20 and non-Pro 0/0/100 allocation checks passed')
           PY

@@ -4033,6 +4033,13 @@ async function listenerLiveRoute(request, env, session, url) {
   const cors = corsHeaders(request, env);
   const path = url.pathname;
   const now = new Date().toISOString();
+  const hasActiveListenerPro = async userId => {
+    const sub = await env.DB.prepare(
+      "SELECT plan,status,starts_at,expires_at FROM artist_pro_subscriptions WHERE user_id=? LIMIT 1"
+    ).bind(userId).first();
+    return !!sub && sub.status === "active" && ["Monthly","Yearly"].includes(sub.plan) &&
+      Date.parse(sub.starts_at) <= Date.now() && Date.parse(sub.expires_at) > Date.now();
+  };
 
   if (path === "/api/live/discover" && request.method === "GET") {
     const staleCutoff = new Date(Date.now() - 60000).toISOString();
@@ -4125,12 +4132,7 @@ async function listenerLiveRoute(request, env, session, url) {
     if (Number(account.is_anonymous) !== 0 || !account.email_verified_at) {
       return json({error:"A verified member account is required to host LIVE."},403,cors);
     }
-    const subscription = await env.DB.prepare(
-      "SELECT plan,status,starts_at,expires_at FROM artist_pro_subscriptions WHERE user_id=? LIMIT 1"
-    ).bind(session.user_id).first();
-    const subscriptionActive = !!subscription && subscription.status === "active" &&
-      ["Monthly","Yearly"].includes(subscription.plan) &&
-      Date.parse(subscription.starts_at) <= Date.now() && Date.parse(subscription.expires_at) > Date.now();
+    const subscriptionActive = await hasActiveListenerPro(session.user_id);
     if (!subscriptionActive) {
       return json({error:"An active Pro subscription is required for listeners to host LIVE. Open Pro Membership to subscribe."},403,cors);
     }
@@ -4194,6 +4196,9 @@ async function listenerLiveRoute(request, env, session, url) {
   if (action === "join" && request.method === "POST") {
     if (live.status !== "live") return json({error:"This LIVE broadcast has ended."},410,cors);
     const host = live.host_user_id === session.user_id;
+    if (host && !await hasActiveListenerPro(session.user_id)) {
+      return json({error:"An active Pro subscription is required to resume hosting LIVE."},403,cors);
+    }
     let access;
     try { access = await createLiveKitAccessToken(env,session.user_id,live.room_name,host); }
     catch (error) { if (error?.message === "LIVEKIT_NOT_CONFIGURED") return json({error:"LIVE_STREAM_PROVIDER_NOT_CONFIGURED"},503,cors); throw error; }
@@ -4219,6 +4224,13 @@ async function listenerLiveRoute(request, env, session, url) {
   }
 
   if (action === "heartbeat" && request.method === "POST") {
+    if (live.host_user_id === session.user_id && !await hasActiveListenerPro(session.user_id)) {
+      await env.DB.batch([
+        env.DB.prepare("UPDATE listener_live_sessions SET status='ended',ended_at=?,updated_at=? WHERE id=? AND status='live'").bind(now,now,liveId),
+        env.DB.prepare("UPDATE listener_live_participants SET left_at=?,last_seen_at=? WHERE listener_live_session_id=? AND left_at IS NULL").bind(now,now,liveId)
+      ]);
+      return json({error:"Your Pro subscription is no longer active. Renew Pro to host LIVE."},403,cors);
+    }
     const updated = await env.DB.prepare(
       "UPDATE listener_live_participants SET last_seen_at=? WHERE listener_live_session_id=? AND user_id=? AND left_at IS NULL"
     ).bind(now,liveId,session.user_id).run();
@@ -4292,12 +4304,7 @@ async function listenerLiveRoute(request, env, session, url) {
     if (!Number.isSafeInteger(totalCoins) || totalCoins <= 0 || totalCoins % 5 !== 0) {
       return json({error:"This gift cannot be split exactly under the listener 20/60/20 allocation."},409,cors);
     }
-    const subscription = await env.DB.prepare(
-      "SELECT plan,status,starts_at,expires_at FROM artist_pro_subscriptions WHERE user_id=? LIMIT 1"
-    ).bind(live.host_user_id).first();
-    const hostProActive = !!subscription && subscription.status === "active" &&
-      ["Monthly","Yearly"].includes(subscription.plan) &&
-      Date.parse(subscription.starts_at) <= Date.now() && Date.parse(subscription.expires_at) > Date.now();
+    const hostProActive = await hasActiveListenerPro(live.host_user_id);
     if (!hostProActive) return json({error:"The listener host's Pro subscription is no longer active."},403,cors);
 
     const listenerShare = Math.floor(totalCoins * 0.20);

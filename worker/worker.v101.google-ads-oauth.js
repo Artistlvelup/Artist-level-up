@@ -4037,6 +4037,15 @@ async function listenerLiveRoute(request, env, session, url) {
   if (path === "/api/live/discover" && request.method === "GET") {
     const staleCutoff = new Date(Date.now() - 60000).toISOString();
     await env.DB.prepare(
+      "UPDATE live_sessions SET status='ended',ended_at=?,updated_at=? WHERE status='live' AND id IN (" +
+      "SELECT l.id FROM live_sessions l JOIN artists a ON a.id=l.artist_id LEFT JOIN live_participants p ON p.live_session_id=l.id AND p.role='host' " +
+      "WHERE a.suspended<>0 OR p.id IS NULL OR p.left_at IS NOT NULL OR p.last_seen_at<?)"
+    ).bind(now, now, staleCutoff).run();
+    await env.DB.prepare(
+      "UPDATE live_participants SET left_at=?,last_seen_at=? WHERE left_at IS NULL AND live_session_id IN " +
+      "(SELECT id FROM live_sessions WHERE status='ended' AND ended_at=?)"
+    ).bind(now, now, now).run();
+    await env.DB.prepare(
       "UPDATE listener_live_sessions SET status='ended',ended_at=?,updated_at=? WHERE status='live' AND id IN (" +
       "SELECT l.id FROM listener_live_sessions l LEFT JOIN listener_live_participants p ON p.listener_live_session_id=l.id AND p.role='host' " +
       "WHERE p.id IS NULL OR p.left_at IS NOT NULL OR p.last_seen_at<?)"
@@ -4383,12 +4392,13 @@ async function artistLiveRoute(request, env, session, url) {
   }
   if (path === "/api/admin/live/financials" && request.method === "GET") {
     if(session.role!=="admin")return json({error:"Admin access required."},403,cors);
-    const [totals,accounts,unspent]=await Promise.all([
+    const [totals,accounts,unspent,listenerHostTotals]=await Promise.all([
       env.DB.prepare("SELECT COALESCE(SUM(coin_total),0) AS gift_coins,COALESCE(SUM(amount_ngn),0) AS gift_value_ngn,COALESCE(SUM(artist_coins),0) AS artist_coins,COALESCE(SUM(reserve_coins),0) AS reserve_coins,COALESCE(SUM(owner_coins),0) AS owner_coins,COALESCE(SUM(artist_coins),0)*15 AS artist_value_ngn,COALESCE(SUM(reserve_coins),0)*15 AS reserve_value_ngn,COALESCE(SUM(owner_coins),0)*15 AS owner_value_ngn,COALESCE(SUM(CASE WHEN eligibility_status='eligible' THEN coin_total ELSE 0 END),0) AS eligible_gift_coins,COALESCE(SUM(CASE WHEN eligibility_status='ineligible' THEN coin_total ELSE 0 END),0) AS ineligible_gift_coins FROM live_gift_financial_allocations").first(),
       env.DB.prepare("SELECT account_key,balance_coins,balance_coins*15 AS balance_ngn FROM live_gift_wallets WHERE account_key IN ('platform:live-operating-reserve','platform:live-owner-share')").all(),
-      env.DB.prepare("SELECT COALESCE(SUM(balance_coins),0) AS unspent_viewer_coins FROM live_gift_wallets WHERE account_type='user'").first()
+      env.DB.prepare("SELECT COALESCE(SUM(balance_coins),0) AS unspent_viewer_coins FROM live_gift_wallets WHERE account_type='user'").first(),
+      env.DB.prepare("SELECT COALESCE(SUM(coin_total),0) AS gift_coins,COALESCE(SUM(amount_ngn),0) AS gift_value_ngn,COALESCE(SUM(listener_coins),0) AS listener_coins,COALESCE(SUM(reserve_coins),0) AS reserve_coins,COALESCE(SUM(owner_coins),0) AS owner_coins,COALESCE(SUM(listener_coins),0)*15 AS listener_value_ngn,COALESCE(SUM(reserve_coins),0)*15 AS reserve_value_ngn,COALESCE(SUM(owner_coins),0)*15 AS owner_value_ngn FROM live_listener_gift_financial_allocations").first()
     ]);
-    return json({ok:true,currency:"NGN",coin_price_ngn:15,allocation_percentages:{eligible_artist:40,operating_reserve:20,owner:40,ineligible_artist:0,ineligible_reserve:20,ineligible_owner:80},gift_totals:totals,platform_accounts:accounts.results||[],unspent_viewer_coins:Number(unspent?.unspent_viewer_coins||0),unspent_viewer_value_ngn:Number(unspent?.unspent_viewer_coins||0)*15,bank_transfers_enabled:false,bank_destination_configured:false},200,cors);
+    return json({ok:true,currency:"NGN",coin_price_ngn:15,allocation_percentages:{eligible_artist:40,operating_reserve:20,owner:40,ineligible_artist:0,ineligible_reserve:20,ineligible_owner:80},gift_totals:totals,listener_host_allocation_percentages:{listener:20,operating_reserve:20,owner:60},listener_host_gift_totals:listenerHostTotals,platform_accounts:accounts.results||[],unspent_viewer_coins:Number(unspent?.unspent_viewer_coins||0),unspent_viewer_value_ngn:Number(unspent?.unspent_viewer_coins||0)*15,bank_transfers_enabled:false,bank_destination_configured:false},200,cors);
   }
   if (path === "/api/live/discover" && request.method === "GET") {
     const staleCutoff = new Date(Date.now() - 60000).toISOString();

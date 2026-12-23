@@ -4355,7 +4355,7 @@ async function listenerLiveRoute(request, env, session, url) {
     return json({
       ok:true,gift:{gift_key:gift.gift_key,name:gift.name,coin_cost:gift.coin_cost,animation_key:gift.animation_key},
       balance_coins:Number(balance?.balance_coins||0),transaction_id:txId,
-      allocation:{listener_percent:20,main_account_percent:60,reserve_percent:20}
+      allocation:{listener_percent:hostProActive?20:0,main_account_percent:hostProActive?60:100,reserve_percent:hostProActive?20:0}
     },201,cors);
   }
 

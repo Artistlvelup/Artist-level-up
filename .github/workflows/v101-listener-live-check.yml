@@ -56,5 +56,8 @@ jobs:
             pass
           else:
             raise AssertionError('Incorrect listener LIVE split was accepted')
-          print('Listener LIVE Pro 20/60/20 and non-Pro 0/0/100 allocation checks passed')
+          worker = Path('worker/worker.v101.google-ads-oauth.js').read_text()
+          expected = 'allocation:{listener_percent:hostProActive?20:0,main_account_percent:hostProActive?60:100,reserve_percent:hostProActive?20:0}'
+          assert expected in worker, 'Listener LIVE API response must report Pro 20/60/20 and non-Pro 0/100/0'
+          print('Listener LIVE Pro/non-Pro ledger and API response allocation checks passed')
           PY

@@ -41,6 +41,7 @@ jobs:
             (id,transaction_id,coin_total,amount_ngn,listener_coins,reserve_coins,owner_coins,created_at)
             VALUES('alloc-1','gift-1',100,1500,20,20,60,'2026-12-23T00:00:00Z')""")
           assert db.execute("SELECT listener_coins,reserve_coins,owner_coins FROM live_listener_gift_financial_allocations").fetchone() == (20,20,60)
+          db.execute("INSERT INTO live_gift_transactions(id,listener_live_session_id) VALUES('gift-2','room-1')")
           try:
             db.execute("""INSERT INTO live_listener_gift_financial_allocations
               (id,transaction_id,coin_total,amount_ngn,listener_coins,reserve_coins,owner_coins,created_at)

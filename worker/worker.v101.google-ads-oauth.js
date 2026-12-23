@@ -4115,13 +4115,6 @@ async function listenerLiveRoute(request, env, session, url) {
       "WHERE l.host_user_id=? AND l.status='live' ORDER BY l.started_at DESC LIMIT 1"
     ).bind(session.user_id).first();
     if (row) {
-      if (!await hasActiveListenerPro(session.user_id)) {
-        await env.DB.batch([
-          env.DB.prepare("UPDATE listener_live_sessions SET status='ended',ended_at=?,updated_at=? WHERE id=? AND status='live'").bind(now,now,row.id),
-          env.DB.prepare("UPDATE listener_live_participants SET left_at=?,last_seen_at=? WHERE listener_live_session_id=? AND left_at IS NULL").bind(now,now,row.id)
-        ]);
-        return json({live:null},200,cors);
-      }
       return json({live:row},200,cors);
     }
     return null;
@@ -4143,10 +4136,6 @@ async function listenerLiveRoute(request, env, session, url) {
     if (artistRecord?.status === "approved") return null;
     if (Number(account.is_anonymous) !== 0 || !account.email_verified_at) {
       return json({error:"A verified member account is required to host LIVE."},403,cors);
-    }
-    const subscriptionActive = await hasActiveListenerPro(session.user_id);
-    if (!subscriptionActive) {
-      return json({error:"An active Pro subscription is required for listeners to host LIVE. Open Pro Membership to subscribe."},403,cors);
     }
     const body = await readJson(request);
     const title = cleanText(body?.title,120,true);
@@ -4208,9 +4197,6 @@ async function listenerLiveRoute(request, env, session, url) {
   if (action === "join" && request.method === "POST") {
     if (live.status !== "live") return json({error:"This LIVE broadcast has ended."},410,cors);
     const host = live.host_user_id === session.user_id;
-    if (host && !await hasActiveListenerPro(session.user_id)) {
-      return json({error:"An active Pro subscription is required to resume hosting LIVE."},403,cors);
-    }
     let access;
     try { access = await createLiveKitAccessToken(env,session.user_id,live.room_name,host); }
     catch (error) { if (error?.message === "LIVEKIT_NOT_CONFIGURED") return json({error:"LIVE_STREAM_PROVIDER_NOT_CONFIGURED"},503,cors); throw error; }
@@ -4236,13 +4222,6 @@ async function listenerLiveRoute(request, env, session, url) {
   }
 
   if (action === "heartbeat" && request.method === "POST") {
-    if (live.host_user_id === session.user_id && !await hasActiveListenerPro(session.user_id)) {
-      await env.DB.batch([
-        env.DB.prepare("UPDATE listener_live_sessions SET status='ended',ended_at=?,updated_at=? WHERE id=? AND status='live'").bind(now,now,liveId),
-        env.DB.prepare("UPDATE listener_live_participants SET left_at=?,last_seen_at=? WHERE listener_live_session_id=? AND left_at IS NULL").bind(now,now,liveId)
-      ]);
-      return json({error:"Your Pro subscription is no longer active. Renew Pro to host LIVE."},403,cors);
-    }
     const updated = await env.DB.prepare(
       "UPDATE listener_live_participants SET last_seen_at=? WHERE listener_live_session_id=? AND user_id=? AND left_at IS NULL"
     ).bind(now,liveId,session.user_id).run();
@@ -4313,14 +4292,16 @@ async function listenerLiveRoute(request, env, session, url) {
       return json({error:"LIVE gifts remain closed until the approved platform allocation is configured."},503,cors);
     }
     const totalCoins = Number(gift.coin_cost);
-    if (!Number.isSafeInteger(totalCoins) || totalCoins <= 0 || totalCoins % 5 !== 0) {
-      return json({error:"This gift cannot be split exactly under the listener 20/60/20 allocation."},409,cors);
+    if (!Number.isSafeInteger(totalCoins) || totalCoins <= 0) {
+      return json({error:"This gift has an invalid coin value."},409,cors);
     }
     const hostProActive = await hasActiveListenerPro(live.host_user_id);
-    if (!hostProActive) return json({error:"The listener host's Pro subscription is no longer active."},403,cors);
+    if (hostProActive && totalCoins % 5 !== 0) {
+      return json({error:"This gift cannot be split exactly under the Pro listener 20/60/20 allocation."},409,cors);
+    }
 
-    const listenerShare = Math.floor(totalCoins * 0.20);
-    const reserveShare = Math.floor(totalCoins * 0.20);
+    const listenerShare = hostProActive ? Math.floor(totalCoins * 0.20) : 0;
+    const reserveShare = hostProActive ? Math.floor(totalCoins * 0.20) : 0;
     const ownerShare = totalCoins - listenerShare - reserveShare;
     const senderKey = "user:" + session.user_id;
     const reserveKey = "platform:live-operating-reserve";

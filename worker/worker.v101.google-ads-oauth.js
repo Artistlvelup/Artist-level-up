@@ -4134,10 +4134,13 @@ async function listenerLiveRoute(request, env, session, url) {
       "LEFT JOIN app_credentials c ON c.user_id=u.user_id WHERE u.user_id=? AND u.status='active' LIMIT 1"
     ).bind(session.user_id).first();
     if (account?.account_type !== "member") return null;
-    const approvedArtist = await env.DB.prepare(
-      "SELECT id FROM artists WHERE user_id=? AND status='approved' AND suspended=0 LIMIT 1"
+    const artistRecord = await env.DB.prepare(
+      "SELECT id,status,suspended FROM artists WHERE user_id=? LIMIT 1"
     ).bind(session.user_id).first();
-    if (approvedArtist) return null;
+    if (Number(artistRecord?.suspended) !== 0 && artistRecord) {
+      return json({error:"This account's artist access is suspended and cannot host LIVE."},403,cors);
+    }
+    if (artistRecord?.status === "approved") return null;
     if (Number(account.is_anonymous) !== 0 || !account.email_verified_at) {
       return json({error:"A verified member account is required to host LIVE."},403,cors);
     }

@@ -9273,6 +9273,34 @@ window.addEventListener('hashchange',route);if(document.readyState==='loading')d
 </script>
 
 
+<script id="aluArtistLiveEarningsViewV101">
+(function(){
+  'use strict';
+  async function refresh(){
+    const note=document.getElementById('liveArtistEarningsNote');
+    const gate=window.ALU_MEMBER_GATE_V101;
+    if(!gate||typeof gate.request!=='function'){
+      if(note)note.textContent='Sign in to view your artist LIVE gift earnings.';
+      return;
+    }
+    if(note)note.textContent='Loading verified LIVE gift earnings…';
+    try{
+      const data=await gate.request('/api/me/live/artist-earnings','GET');
+      const money=v=>'₦'+Number(v||0).toLocaleString('en-NG');
+      const available=money(data.available_ngn),pending=money(data.pending_ngn);
+      ['liveArtistAvailable','earningsAvailable'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=available;});
+      ['liveArtistPending','earningsPending'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=pending;});
+      if(note)note.textContent='Verified artist-hosted LIVE gift earnings only. Minimum withdrawal ₦'+Number(data.minimum_withdrawal_ngn||50000).toLocaleString('en-NG')+'. Bank withdrawals are not enabled yet.';
+    }catch(e){
+      if(note)note.textContent=e?.message||'Could not load artist LIVE earnings.';
+    }
+  }
+  window.ALU_REFRESH_ARTIST_EARNINGS_V101=refresh;
+  window.refreshArtistLiveEarnings=refresh;
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&document.getElementById('wallet')?.classList.contains('active'))refresh();});
+})();
+</script>
+
 <script id="aluListenerLiveEarningsViewV101">
 (function(){
   'use strict';
@@ -9291,7 +9319,7 @@ window.addEventListener('hashchange',route);if(document.readyState==='loading')d
       if(total)total.textContent=money(data.total_earned_ngn);
       if(available)available.textContent=money(data.available_ngn);
       if(pending)pending.textContent=money(data.pending_ngn);
-      status.textContent='Listener-hosted LIVE gift earnings · 20% host share.';
+      status.textContent='Listener-hosted LIVE gift earnings · '+Number(data.listener_share_percent||0)+'% host share.';
     }catch(e){status.textContent=e?.message||'Could not load listener LIVE earnings.';}
   }
   const original=window.go;

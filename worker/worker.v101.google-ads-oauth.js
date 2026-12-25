@@ -2334,6 +2334,18 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
     const rows=ledger.results||[];
     const amount=rows.reduce((sum,row)=>sum+Number(row.amount_ngn||0),0);
     if(!Number.isSafeInteger(amount)||amount<50000)return json({error:"Your available, verified LIVE gift earnings have not reached the ₦50,000 minimum.",available_ngn:amount,minimum_withdrawal_ngn:50000},400,cors);
+    // Check the dedicated ALU integration balance before reserving earnings or creating a transfer.
+    // Paystack reports NGN balances in kobo; this never consults the legacy/main account key.
+    let ngnBalance;
+    try{
+      const balances=await liveOwnerPaystackApi(env,"/balance");
+      ngnBalance=(Array.isArray(balances)?balances:[]).find(item=>String(item?.currency||"").toUpperCase()==="NGN");
+    }catch(e){
+      return json({error:"The dedicated Artist Level Up Paystack balance could not be checked. No payout was created and your earnings remain available."},503,cors);
+    }
+    const balanceKobo=Number(ngnBalance?.balance);
+    if(!ngnBalance||!Number.isSafeInteger(balanceKobo)||balanceKobo<amount*100)
+      return json({error:"The dedicated Artist Level Up Paystack NGN balance is not enough for this payout yet. No payout was created and your earnings remain available.",available_balance_ngn:Number.isFinite(balanceKobo)?Math.floor(balanceKobo/100):0,required_ngn:amount},409,cors);
     const id=crypto.randomUUID(),reference="alu-live-"+crypto.randomUUID().replace(/-/g,"").toLowerCase(),now=new Date().toISOString();
     await env.DB.prepare("INSERT INTO live_owner_payouts (id,user_id,host_type,amount_ngn,currency,transfer_reference,recipient_code,status,source_ledger_count,created_at,updated_at) VALUES (?,?,?,?,'NGN',?,?, 'initiating',?,?,?)")
       .bind(id,userId,hostType,amount,reference,account.recipient_code,rows.length,now,now).run();
@@ -2359,9 +2371,19 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
       }
       return json({ok:true,payout_id:id,status,amount_ngn:amount,bank_name:account.bank_name,account_last4:account.account_last4},status==="success"?200:202,cors);
     }catch(e){
+      const providerMessage=String(e?.message||"Provider outcome requires reconciliation.");
+      // A definitive insufficient-balance rejection means Paystack did not queue a transfer.
+      // Release this payout's reservation so the owner can retry after settlement/top-up.
+      if(/balance.*not enough|insufficient.*balance|not enough.*balance/i.test(providerMessage)){
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM live_owner_payout_items WHERE payout_id=?").bind(id),
+          env.DB.prepare("UPDATE live_owner_payouts SET status='failed',failure_reason=?,updated_at=? WHERE id=? AND status='initiating'").bind(providerMessage.slice(0,300),new Date().toISOString(),id)
+        ]);
+        return json({error:"Paystack rejected the transfer because the dedicated account balance, including fees, is insufficient. Your earnings are available again; retry after the account has settled.",payout_id:id,status:"failed"},409,cors);
+      }
       // Keep the reservation while the provider outcome is uncertain; releasing it here could permit a duplicate payment.
       await env.DB.prepare("UPDATE live_owner_payouts SET failure_reason=?,updated_at=? WHERE id=? AND status='initiating'")
-        .bind(String(e?.message||"Provider outcome requires reconciliation.").slice(0,300),new Date().toISOString(),id).run();
+        .bind(providerMessage.slice(0,300),new Date().toISOString(),id).run();
       return json({error:"Paystack did not confirm the payout result. Your earnings are safely reserved while the payout is reconciled.",payout_id:id,status:"initiating"},202,cors);
     }
   }

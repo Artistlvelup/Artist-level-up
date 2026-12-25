@@ -9367,7 +9367,7 @@ window.addEventListener('hashchange',route);if(document.readyState==='loading')d
       const [banks,existing]=await Promise.all([g.request(api+'banks','GET'),g.request(api+'status','GET')]);
       root.innerHTML='<option value="">Choose your bank</option>';
       (banks.banks||[]).forEach(bank=>{const option=document.createElement('option');option.value=bank.code;option.textContent=bank.name;root.appendChild(option);});
-      if(existing.connected&&existing.payout){say('Connected: '+existing.payout.account_name+' · '+existing.payout.bank_name+' · ****'+existing.payout.account_last4);}
+      if(existing.connected&&existing.payout){const latest=existing.latest_payout;const latestText=latest?' · Last payout: '+latest.status+(latest.amount_ngn?' (₦'+Number(latest.amount_ngn).toLocaleString('en-NG')+')':''):'';say('Connected: '+existing.payout.account_name+' · '+existing.payout.bank_name+' · ****'+existing.payout.account_last4+' · Available: ₦'+Number(existing.available_ngn||0).toLocaleString('en-NG')+latestText);}
     }catch(e){root.innerHTML='<option value="">Bank list unavailable</option>';say(e?.message||'Could not load payout banks.');}
     resolve?.addEventListener('click',async()=>{
       verified=null;if(save)save.disabled=true;

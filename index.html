@@ -1542,7 +1542,18 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
   <p class="muted"><b>No payment is being requested yet.</b> We will open checkout only after the YouTube delivery process is ready, tested and verified.</p>
 </div>
 </section>
-<section class="page" id="customerWallet"><span class="pill">CUSTOMER WALLET</span><h1>My Coins &amp; Wallet 🪙</h1><div class="hero" style="border:2px solid var(--gold);background:linear-gradient(135deg,#211b05,#15161c)"><div class="muted">Available LIVE coins</div><div id="aluCustomerWalletBalance" style="font-size:36px;font-weight:900">—</div><p class="tiny muted" id="aluCustomerWalletBalanceNote">Sign in to view your secure coin balance.</p><button class="btn primary full" id="aluCustomerWalletBuyCoinsBtn" type="button" disabled>Buy Coins — Coming Soon</button><p class="tiny muted" style="margin-bottom:0">Your coin balance is the same wallet used when sending gifts in LIVE. Coin purchases are not open yet.</p></div><div class="card"><h2>How your coins work</h2><p class="muted">Use ALU coins to send virtual gifts during LIVE broadcasts. Coins are for gifting and are not cash withdrawals.</p></div><div class="card" id="aluListenerLiveEarningsCard"><h2>🔴 My Listener LIVE Earnings</h2><p class="muted" id="aluListenerLiveEarningsStatus">Loading your listener-hosted LIVE gift earnings…</p><div class="grid3"><div class="stat"><span class="muted">Total earned</span><b id="aluListenerLiveEarnedTotal">₦0</b></div><div class="stat"><span class="muted">Available</span><b id="aluListenerLiveEarnedAvailable">₦0</b></div><div class="stat"><span class="muted">Pending</span><b id="aluListenerLiveEarnedPending">₦0</b></div></div><p class="tiny muted">These earnings come only from gifts received during your listener-hosted LIVE sessions. Withdrawals are not enabled yet.</p></div></section>
+<section class="page" id="customerWallet"><span class="pill">CUSTOMER WALLET</span><h1>My Coins &amp; Wallet 🪙</h1><div class="hero" style="border:2px solid var(--gold);background:linear-gradient(135deg,#211b05,#15161c)"><div class="muted">Available LIVE coins</div><div id="aluCustomerWalletBalance" style="font-size:36px;font-weight:900">—</div><p class="tiny muted" id="aluCustomerWalletBalanceNote">Sign in to view your secure coin balance.</p><button class="btn primary full" id="aluCustomerWalletBuyCoinsBtn" type="button" disabled>Buy Coins — Coming Soon</button><p class="tiny muted" style="margin-bottom:0">Your coin balance is the same wallet used when sending gifts in LIVE. Coin purchases are not open yet.</p></div><div class="card"><h2>How your coins work</h2><p class="muted">Use ALU coins to send virtual gifts during LIVE broadcasts. Coins are for gifting and are not cash withdrawals.</p></div><div class="card" id="aluListenerLiveEarningsCard"><h2>🔴 My Listener LIVE Earnings</h2><p class="muted" id="aluListenerLiveEarningsStatus">Loading your listener-hosted LIVE gift earnings…</p><div class="grid3"><div class="stat"><span class="muted">Total earned</span><b id="aluListenerLiveEarnedTotal">₦0</b></div><div class="stat"><span class="muted">Available</span><b id="aluListenerLiveEarnedAvailable">₦0</b></div><div class="stat"><span class="muted">Pending</span><b id="aluListenerLiveEarnedPending">₦0</b></div></div><p class="tiny muted">These earnings come only from gifts received during your listener-hosted LIVE sessions. Only the eligible Pro listener share can be paid out.</p></div>
+<div class="card" id="aluListenerPayoutSetupV101"><h2>🏦 My Listener LIVE Payout Account</h2><p class="tiny muted">Connect your own bank account. Paystack verifies the account name before saving it.</p>
+<label for="aluListenerPayoutBank">Bank</label><select id="aluListenerPayoutBank"><option value="">Loading Nigerian banks…</option></select>
+<label for="aluListenerPayoutAccount">10-digit account number</label><input id="aluListenerPayoutAccount" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="Enter account number"/>
+<button class="btn" id="aluListenerPayoutResolve" type="button">Verify Bank Account</button>
+<p class="tiny muted" id="aluListenerPayoutResolved" aria-live="polite">Account name will appear after verification.</p>
+<button class="btn primary full" id="aluListenerPayoutSave" type="button" disabled>Save My Payout Account</button>
+<p class="tiny muted" id="aluListenerPayoutStatus" aria-live="polite">Your bank details are not connected yet.</p>
+</div>
+<button class="btn primary full" id="aluListenerPayoutRequest" type="button">Request Payout of Available Earnings</button>
+<p class="tiny muted" id="aluListenerPayoutRequestStatus" aria-live="polite">Minimum payout: ₦50,000. Only available eligible listener LIVE earnings count.</p>
+</section>
 <style id="aluArtistWalletRoomV101">
 /* Expand the Wallet Room beyond the compact mobile app frame on wider screens */
 .app:has(#wallet.active){max-width:900px}
@@ -1627,13 +1638,16 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
   </div>
   <div class="wallet-room-panel" data-wallet-panel="payout" hidden>
     <button class="btn wallet-room-back" type="button" data-wallet-room="overview">← Wallet Overview</button>
-    <div class="card"><h2>🏦 Payout Bank Account</h2><p class="muted tiny">Secure server-side bank-detail storage is not open yet. Do not enter bank details here until this room is enabled.</p>
-      <label>Account holder name</label><input id="payeeName" autocomplete="name" placeholder="Name on bank account" disabled/>
-      <label>Bank name</label><input id="payeeBank" autocomplete="organization" placeholder="e.g. Access Bank" disabled/>
-      <label>Account number</label><input id="payeeAccount" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="10-digit account number" disabled/>
-      <button class="btn full" data-action="savePaymentMethod" type="button" disabled>💾 Save Payout Account</button>
-      <div class="tiny muted" id="paymentMethodStatus" style="margin-top:8px">Secure payout-account saving is not open yet.</div>
+    <div class="card" id="aluArtistPayoutSetupV101"><h2>🏦 Payout Bank Account</h2><p class="muted tiny">Connect the bank account that belongs to you. Paystack verifies the account name before it is saved.</p>
+      <label for="aluArtistPayoutBank">Bank</label><select id="aluArtistPayoutBank"><option value="">Loading Nigerian banks…</option></select>
+      <label for="aluArtistPayoutAccount">10-digit account number</label><input id="aluArtistPayoutAccount" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="Enter account number"/>
+      <button class="btn" id="aluArtistPayoutResolve" type="button">Verify Bank Account</button>
+      <p class="tiny muted" id="aluArtistPayoutResolved" aria-live="polite">Account name will appear after verification.</p>
+      <button class="btn primary full" id="aluArtistPayoutSave" type="button" disabled>Save My Payout Account</button>
+      <div class="tiny muted" id="paymentMethodStatus" style="margin-top:8px" aria-live="polite">Your bank details are not connected yet.</div>
     </div>
+    <button class="btn primary full" id="aluArtistPayoutRequest" type="button">Request Payout of Available Earnings</button>
+    <p class="tiny muted" id="aluArtistPayoutRequestStatus" aria-live="polite">Minimum payout: ₦50,000. Only available verified artist LIVE earnings count.</p>
   </div>
   <div class="wallet-room-panel" data-wallet-panel="history" hidden>
     <button class="btn wallet-room-back" type="button" data-wallet-room="overview">← Wallet Overview</button>
@@ -9330,5 +9344,68 @@ window.addEventListener('hashchange',route);if(document.readyState==='loading')d
   }
   window.ALU_REFRESH_LISTENER_LIVE_EARNINGS_V101=refresh;
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&document.getElementById('customerWallet')?.classList.contains('active'))refresh();});
+})();
+</script>
+
+<script id="aluLiveOwnerPayoutControlsV101">
+(function(){
+  'use strict';
+  const configs=[
+    {type:'artist',prefix:'aluArtistPayout',status:'paymentMethodStatus'},
+    {type:'listener',prefix:'aluListenerPayout',status:'aluListenerPayoutStatus'}
+  ];
+  function gate(){return window.ALU_MEMBER_GATE_V101&&typeof window.ALU_MEMBER_GATE_V101.request==='function'?window.ALU_MEMBER_GATE_V101:null;}
+  async function setup(cfg){
+    const root=document.getElementById(cfg.prefix+'Bank');if(!root)return;
+    const status=document.getElementById(cfg.status), resolved=document.getElementById(cfg.prefix+'Resolved');
+    const account=document.getElementById(cfg.prefix+'Account'), resolve=document.getElementById(cfg.prefix+'Resolve'), save=document.getElementById(cfg.prefix+'Save');
+    let verified=null;
+    function say(message){if(status)status.textContent=message;}
+    const api='/api/me/live/'+cfg.type+'-payout/';
+    try{
+      const g=gate();if(!g){root.innerHTML='<option value="">Sign in to connect your bank</option>';say('Sign in to connect your payout account.');return;}
+      const [banks,existing]=await Promise.all([g.request(api+'banks','GET'),g.request(api+'status','GET')]);
+      root.innerHTML='<option value="">Choose your bank</option>';
+      (banks.banks||[]).forEach(bank=>{const option=document.createElement('option');option.value=bank.code;option.textContent=bank.name;root.appendChild(option);});
+      if(existing.connected&&existing.payout){say('Connected: '+existing.payout.account_name+' · '+existing.payout.bank_name+' · ****'+existing.payout.account_last4);}
+    }catch(e){root.innerHTML='<option value="">Bank list unavailable</option>';say(e?.message||'Could not load payout banks.');}
+    resolve?.addEventListener('click',async()=>{
+      verified=null;if(save)save.disabled=true;
+      const bankCode=root.value,number=String(account?.value||'').replace(/\D/g,'');
+      if(!bankCode||!/^\d{10}$/.test(number)){say('Choose a bank and enter a valid 10-digit account number.');return;}
+      say('Verifying your bank account with Paystack…');
+      try{
+        const result=await gate().request(api+'resolve','POST',{account_number:number,bank_code:bankCode});
+        verified={account_number:number,bank_code:bankCode,confirmed_account_name:result.account_name};
+        if(resolved)resolved.textContent='Verified account name: '+result.account_name;
+        if(save)save.disabled=false;say('Account verified. Save it to connect your payout destination.');
+      }catch(e){if(resolved)resolved.textContent='';say(e?.message||'Bank account verification failed.');}
+    });
+    save?.addEventListener('click',async()=>{
+      if(!verified){say('Verify your bank account first.');return;}
+      save.disabled=true;say('Saving your verified payout account…');
+      try{
+        const result=await gate().request(api+'connect','POST',verified);
+        say('Connected: '+result.payout.account_name+' · '+result.payout.bank_name+' · ****'+result.payout.account_last4);
+        if(resolved)resolved.textContent='Your verified bank account is saved.';
+      }catch(e){say(e?.message||'Could not save your payout account.');save.disabled=false;}
+    });
+  }
+  async function requestPayout(type,statusId){
+    const status=document.getElementById(statusId);if(!status)return;
+    const g=gate();if(!g){status.textContent='Sign in to request a payout.';return;}
+    if(!window.confirm('Request payout of all your available eligible LIVE earnings to your saved bank account?'))return;
+    status.textContent='Submitting your payout request securely…';
+    try{
+      const result=await g.request('/api/me/live/'+type+'-payout/request','POST',{});
+      status.textContent='Payout status: '+result.status+' · ₦'+Number(result.amount_ngn||0).toLocaleString('en-NG')+' · ****'+(result.account_last4||'');
+    }catch(e){status.textContent=e?.message||'Payout request could not be submitted.';}
+  }
+  function init(){
+    configs.forEach(setup);
+    document.getElementById('aluListenerPayoutRequest')?.addEventListener('click',()=>requestPayout('listener','aluListenerPayoutRequestStatus'));
+    document.getElementById('aluArtistPayoutRequest')?.addEventListener('click',()=>requestPayout('artist','aluArtistPayoutRequestStatus'));
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
 </script>

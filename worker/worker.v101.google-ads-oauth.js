@@ -2217,6 +2217,83 @@ async function paystackPayoutApi(env, path, method = "GET", body) {
   if (!response.ok || payload.status !== true) throw new Error(payload.message || "Paystack request failed.");
   return payload.data;
 }
+async function liveOwnerPaystackApi(env, path, method = "GET", body) {
+  if (!env.ALU_PAYSTACK_SECRET_KEY) throw new Error("Artist Level Up's dedicated Paystack payout connection is not configured.");
+  const response = await fetch("https://api.paystack.co" + path, {
+    method,
+    headers: { Authorization: "Bearer " + env.ALU_PAYSTACK_SECRET_KEY, "Content-Type": "application/json" },
+    body: body == null ? undefined : JSON.stringify(body)
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || payload.status !== true) throw new Error(payload.message || "Paystack payout request failed.");
+  return payload.data;
+}
+async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
+  const cors = corsHeaders(request, env);
+  if (!new Set(["artist","listener"]).has(hostType)) return json({error:"Invalid LIVE host type."},400,cors);
+  if (hostType === "listener" && !await hasActiveListenerPro(userId))
+    return json({error:"Only Pro listeners with eligible LIVE gift earnings can connect a payout account."},403,cors);
+  if (hostType === "artist") {
+    const artist = await env.DB.prepare("SELECT id,status,suspended FROM artists WHERE user_id=? LIMIT 1").bind(userId).first();
+    if (!artist || artist.suspended || !["approved","active"].includes(String(artist.status||"").toLowerCase()))
+      return json({error:"An approved, active artist account is required."},403,cors);
+  }
+  if (action === "banks") {
+    if (request.method !== "GET") return json({error:"Method not allowed"},405,cors);
+    try {
+      const data=await liveOwnerPaystackApi(env,"/bank?country=nigeria&perPage=200");
+      const banks=(Array.isArray(data)?data:[]).filter(b=>b&&b.active!==false&&(!b.type||b.type==="nuban")).map(b=>({name:String(b.name||""),code:String(b.code||"")})).filter(b=>b.name&&b.code);
+      return json({ok:true,banks},200,cors);
+    } catch(e) { return json({error:String(e?.message||"Could not load payout banks.")},503,cors); }
+  }
+  if (action === "resolve") {
+    if (request.method !== "POST") return json({error:"Method not allowed"},405,cors);
+    let body; try{body=await readJson(request);}catch{return json({error:"Invalid JSON body"},400,cors);}
+    const account=String(body?.account_number||"").replace(/\D/g,"");
+    const bank=cleanText(body?.bank_code,12,true);
+    if(!/^\d{10}$/.test(account)||!/^\d{2,8}$/.test(bank))return json({error:"Enter a valid 10-digit Nigerian account number and choose a bank."},400,cors);
+    try{
+      const data=await liveOwnerPaystackApi(env,"/bank/resolve?account_number="+encodeURIComponent(account)+"&bank_code="+encodeURIComponent(bank));
+      if(!data?.account_name)return json({error:"Paystack could not verify this account."},422,cors);
+      return json({ok:true,account_name:String(data.account_name),bank_code:bank},200,cors);
+    }catch(e){return json({error:String(e?.message||"Account verification failed.")},422,cors);}
+  }
+  if (action === "connect") {
+    if (request.method !== "POST") return json({error:"Method not allowed"},405,cors);
+    let body; try{body=await readJson(request);}catch{return json({error:"Invalid JSON body"},400,cors);}
+    const account=String(body?.account_number||"").replace(/\D/g,"");
+    const bankCode=cleanText(body?.bank_code,12,true);
+    const expected=cleanText(body?.confirmed_account_name,120,true);
+    if(!/^\d{10}$/.test(account)||!/^\d{2,8}$/.test(bankCode)||!expected)return json({error:"Verify the bank account and confirm the exact account name first."},400,cors);
+    const existing=await env.DB.prepare("SELECT recipient_code,bank_name,account_name,account_last4,status FROM live_owner_payout_accounts WHERE user_id=? AND host_type=? LIMIT 1").bind(userId,hostType).first();
+    if(existing?.recipient_code&&existing.status==="active")return json({ok:true,connected:true,payout:{bank_name:existing.bank_name,account_name:existing.account_name,account_last4:existing.account_last4}},200,cors);
+    try{
+      const resolved=await liveOwnerPaystackApi(env,"/bank/resolve?account_number="+encodeURIComponent(account)+"&bank_code="+encodeURIComponent(bankCode));
+      const normalize=v=>String(v||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+      if(!resolved?.account_name||normalize(resolved.account_name)!==normalize(expected))return json({error:"The confirmed account name does not match Paystack's verified account name."},422,cors);
+      const bankList=await liveOwnerPaystackApi(env,"/bank?country=nigeria&perPage=200");
+      const bank=(Array.isArray(bankList)?bankList:[]).find(b=>String(b.code)===bankCode&&b.active!==false);
+      if(!bank)return json({error:"Choose an active bank from Paystack's Nigerian bank list."},400,cors);
+      const credentials=await env.DB.prepare("SELECT email_normalized FROM app_credentials WHERE user_id=? LIMIT 1").bind(userId).first();
+      if(!credentials?.email_normalized)return json({error:"A verified member email is required."},403,cors);
+      const recipient=await liveOwnerPaystackApi(env,"/transferrecipient","POST",{
+        type:"nuban",name:String(resolved.account_name).slice(0,100),account_number:account,bank_code:bankCode,currency:"NGN",
+        description:"Artist Level Up "+hostType+" LIVE earnings"
+      });
+      if(!recipient?.recipient_code)throw new Error("Paystack did not return a payout recipient code.");
+      const now=new Date().toISOString();
+      await env.DB.prepare("INSERT INTO live_owner_payout_accounts (user_id,host_type,recipient_code,bank_code,bank_name,account_name,account_last4,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,'active',?,?) ON CONFLICT(user_id,host_type) DO UPDATE SET recipient_code=excluded.recipient_code,bank_code=excluded.bank_code,bank_name=excluded.bank_name,account_name=excluded.account_name,account_last4=excluded.account_last4,status='active',updated_at=excluded.updated_at")
+        .bind(userId,hostType,recipient.recipient_code,bankCode,String(bank.name),String(resolved.account_name),account.slice(-4),now,now).run();
+      return json({ok:true,connected:true,payout:{bank_name:String(bank.name),account_name:String(resolved.account_name),account_last4:account.slice(-4)}},201,cors);
+    }catch(e){return json({error:String(e?.message||"Could not connect the LIVE payout account.")},503,cors);}
+  }
+  if (action === "status") {
+    if(request.method!=="GET")return json({error:"Method not allowed"},405,cors);
+    const payout=await env.DB.prepare("SELECT bank_name,account_name,account_last4,status,created_at FROM live_owner_payout_accounts WHERE user_id=? AND host_type=? LIMIT 1").bind(userId,hostType).first();
+    return json({ok:true,connected:!!(payout&&payout.status==="active"),payout:payout||null,minimum_withdrawal_ngn:50000},200,cors);
+  }
+  return json({error:"Unknown payout action."},404,cors);
+}
 async function marketplacePayoutBanksRoute(request, env) {
   const cors = corsHeaders(request, env);
   if (request.method !== "GET") return json({ error: "Method not allowed" }, 405, cors);
@@ -4978,6 +5055,12 @@ var worker_default = {
         if (!session)
           return json({ error: "Invalid or expired session" }, 401, cors);
         return await courseAccessRoute(request, env, session.user_id);
+      }
+      const livePayoutMatch=url.pathname.match(/^\/api\/me\/live\/(artist|listener)-payout\/(banks|resolve|connect|status)$/);
+      if(livePayoutMatch){
+        const session=await validateSession(request,env);
+        if(!session)return json({error:"Invalid or expired session"},401,cors);
+        return await liveOwnerPayoutRoute(request,env,session.user_id,livePayoutMatch[1],livePayoutMatch[2]);
       }
       if (url.pathname === "/api/me/marketplace/payout/banks") {
         const session = await validateSession(request, env);

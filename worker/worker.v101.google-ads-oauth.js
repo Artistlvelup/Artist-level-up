@@ -2005,12 +2005,12 @@ async function paystackWebhookRoute(request, env) {
     const now=new Date().toISOString();
     if(eventName==="transfer.success"){
       const ops=(items.results||[]).map(item=>env.DB.prepare("UPDATE "+ledgerTable+" SET status='withdrawn' WHERE id=? AND "+ownerColumn+"=? AND status='available'").bind(item.ledger_entry_id,payout.user_id));
-      ops.push(env.DB.prepare("UPDATE live_owner_payouts SET status='success',transfer_code=COALESCE(?,transfer_code),failure_reason=NULL,updated_at=?,settled_at=? WHERE id=?").bind(String(event?.data?.transfer_code||""),now,now,payout.id));
+      ops.push(env.DB.prepare("UPDATE live_owner_payouts SET status='success',transfer_code=COALESCE(?,transfer_code),failure_reason=NULL,updated_at=?,settled_at=? WHERE id=?").bind(event?.data?.transfer_code?String(event.data.transfer_code):null,now,now,payout.id));
       await env.DB.batch(ops);
     }else if(eventName==="transfer.failed"||eventName==="transfer.reversed"){
       const restore=eventName==="transfer.reversed"?(items.results||[]).map(item=>env.DB.prepare("UPDATE "+ledgerTable+" SET status='available' WHERE id=? AND "+ownerColumn+"=? AND status='withdrawn'").bind(item.ledger_entry_id,payout.user_id)):[];
       restore.push(env.DB.prepare("DELETE FROM live_owner_payout_items WHERE payout_id=?").bind(payout.id));
-      restore.push(env.DB.prepare("UPDATE live_owner_payouts SET status=?,failure_reason=?,transfer_code=COALESCE(?,transfer_code),updated_at=? WHERE id=?").bind(eventName==="transfer.reversed"?"reversed":"failed",String(event?.data?.reason||event?.data?.message||eventName).slice(0,300),String(event?.data?.transfer_code||""),now,payout.id));
+      restore.push(env.DB.prepare("UPDATE live_owner_payouts SET status=?,failure_reason=?,transfer_code=COALESCE(?,transfer_code),updated_at=? WHERE id=?").bind(eventName==="transfer.reversed"?"reversed":"failed",String(event?.data?.reason||event?.data?.message||eventName).slice(0,300),event?.data?.transfer_code?String(event.data.transfer_code):null,now,payout.id));
       await env.DB.batch(restore);
     }
     return json({received:true},200);
@@ -2297,8 +2297,6 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
       const bankList=await liveOwnerPaystackApi(env,"/bank?country=nigeria&perPage=200");
       const bank=(Array.isArray(bankList)?bankList:[]).find(b=>String(b.code)===bankCode&&b.active!==false);
       if(!bank)return json({error:"Choose an active bank from Paystack's Nigerian bank list."},400,cors);
-      const credentials=await env.DB.prepare("SELECT email_normalized FROM app_credentials WHERE user_id=? LIMIT 1").bind(userId).first();
-      if(!credentials?.email_normalized)return json({error:"A verified member email is required."},403,cors);
       const recipient=await liveOwnerPaystackApi(env,"/transferrecipient","POST",{
         type:"nuban",name:String(resolved.account_name).slice(0,100),account_number:account,bank_code:bankCode,currency:"NGN",
         description:"Artist Level Up "+hostType+" LIVE earnings"
@@ -2360,7 +2358,7 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
     const otp=String(body?.otp||"").replace(/\D/g,"");
     const payoutId=cleanText(body?.payout_id,80,true);
     if(!payoutId||!/^\d{4,8}$/.test(otp))return json({error:"Enter the payout reference and the Paystack OTP."},400,cors);
-    const payout=await env.DB.prepare("SELECT transfer_code,transfer_reference FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? AND status='otp_required' LIMIT 1").bind(payoutId,userId,hostType).first();
+    const payout=await env.DB.prepare("SELECT transfer_code,transfer_reference,amount_ngn FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? AND status='otp_required' LIMIT 1").bind(payoutId,userId,hostType).first();
     if(!payout?.transfer_code)return json({error:"No payout is waiting for OTP confirmation."},404,cors);
     try{
       const result=await liveOwnerPaystackApi(env,"/transfer/finalize_transfer","POST",{transfer_code:payout.transfer_code,otp});
@@ -2372,13 +2370,18 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
         const items=await env.DB.prepare("SELECT ledger_entry_id FROM live_owner_payout_items WHERE payout_id=?").bind(payoutId).all();
         await env.DB.batch((items.results||[]).map(item=>env.DB.prepare("UPDATE "+table+" SET status='withdrawn' WHERE id=? AND "+owner+"=? AND status='available'").bind(item.ledger_entry_id,userId)));
       }
-      return json({ok:true,payout_id:payoutId,status},200,cors);
+      const destination=await env.DB.prepare("SELECT bank_name,account_last4 FROM live_owner_payout_accounts WHERE user_id=? AND host_type=? LIMIT 1").bind(userId,hostType).first();
+      return json({ok:true,payout_id:payoutId,status,amount_ngn:Number(payout.amount_ngn||0),bank_name:destination?.bank_name||"",account_last4:destination?.account_last4||""},200,cors);
     }catch(e){return json({error:String(e?.message||"Could not confirm the payout OTP.")},422,cors);}
   }
   if (action === "status") {
     if(request.method!=="GET")return json({error:"Method not allowed"},405,cors);
     const payout=await env.DB.prepare("SELECT bank_name,account_name,account_last4,status,created_at FROM live_owner_payout_accounts WHERE user_id=? AND host_type=? LIMIT 1").bind(userId,hostType).first();
-    return json({ok:true,connected:!!(payout&&payout.status==="active"),payout:payout||null,minimum_withdrawal_ngn:50000},200,cors);
+    const ledgerTable=hostType==="artist"?"live_artist_cash_ledger":"live_listener_cash_ledger";
+    const ownerColumn=hostType==="artist"?"artist_user_id":"listener_user_id";
+    const balance=await env.DB.prepare("SELECT COALESCE(SUM(amount_ngn),0) AS available_ngn,COUNT(*) AS available_items FROM "+ledgerTable+" WHERE "+ownerColumn+"=? AND status='available'").bind(userId).first();
+    const latest=await env.DB.prepare("SELECT id,amount_ngn,status,failure_reason,created_at,updated_at,settled_at FROM live_owner_payouts WHERE user_id=? AND host_type=? ORDER BY created_at DESC LIMIT 1").bind(userId,hostType).first();
+    return json({ok:true,connected:!!(payout&&payout.status==="active"),payout:payout||null,latest_payout:latest||null,available_ngn:Number(balance?.available_ngn||0),available_items:Number(balance?.available_items||0),minimum_withdrawal_ngn:50000},200,cors);
   }
   return json({error:"Unknown payout action."},404,cors);
 }

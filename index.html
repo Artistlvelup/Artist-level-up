@@ -1553,6 +1553,7 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
 </div>
 <button class="btn primary full" id="aluListenerPayoutRequest" type="button">Request Payout of Available Earnings</button>
 <p class="tiny muted" id="aluListenerPayoutRequestStatus" aria-live="polite">Minimum payout: ₦50,000. Only available eligible listener LIVE earnings count.</p>
+    <button class="btn" id="aluListenerPayoutReconcile" type="button">Check Payout Status</button>
 </section>
 <style id="aluArtistWalletRoomV101">
 /* Expand the Wallet Room beyond the compact mobile app frame on wider screens */
@@ -1648,6 +1649,7 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
     </div>
     <button class="btn primary full" id="aluArtistPayoutRequest" type="button">Request Payout of Available Earnings</button>
     <p class="tiny muted" id="aluArtistPayoutRequestStatus" aria-live="polite">Minimum payout: ₦50,000. Only available verified artist LIVE earnings count.</p>
+    <button class="btn" id="aluArtistPayoutReconcile" type="button">Check Payout Status</button>
   </div>
   <div class="wallet-room-panel" data-wallet-panel="history" hidden>
     <button class="btn wallet-room-back" type="button" data-wallet-room="overview">← Wallet Overview</button>
@@ -9406,10 +9408,32 @@ window.addEventListener('hashchange',route);if(document.readyState==='loading')d
       status.textContent='Payout status: '+result.status+' · ₦'+Number(result.amount_ngn||0).toLocaleString('en-NG')+' · ****'+(result.account_last4||'');
     }catch(e){status.textContent=e?.message||'Payout request could not be submitted.';}
   }
+  async function reconcilePayout(type,statusId){
+    const status=document.getElementById(statusId);if(!status)return;
+    const g=gate();if(!g){status.textContent='Sign in to check your payout.';return;}
+    status.textContent='Checking payout directly with Paystack…';
+    try{
+      const current=await g.request('/api/me/live/'+type+'-payout/status','GET');
+      const payout=current.latest_payout;
+      if(!payout){status.textContent='No previous payout was found.';return;}
+      if(!['initiating','pending','otp_required'].includes(payout.status)){
+        status.textContent='Latest payout status: '+payout.status+' · ₦'+Number(payout.amount_ngn||0).toLocaleString('en-NG');return;
+      }
+      let result=await g.request('/api/me/live/'+type+'-payout/reconcile','POST',{payout_id:payout.id});
+      if(result.status==='otp_required'){
+        const otp=window.prompt('Paystack requires an OTP to complete this payout. Enter the OTP:');
+        if(!otp){status.textContent='Paystack is waiting for OTP confirmation. Your earnings remain reserved.';return;}
+        result=await g.request('/api/me/live/'+type+'-payout/finalize','POST',{payout_id:payout.id,otp});
+      }
+      status.textContent='Payout status: '+result.status+' · ₦'+Number(result.amount_ngn||payout.amount_ngn||0).toLocaleString('en-NG')+' · ****'+(result.account_last4||'');
+    }catch(e){status.textContent=e?.message||'Could not verify the payout status yet. Earnings remain reserved.';}
+  }
   function init(){
     configs.forEach(setup);
     document.getElementById('aluListenerPayoutRequest')?.addEventListener('click',()=>requestPayout('listener','aluListenerPayoutRequestStatus'));
     document.getElementById('aluArtistPayoutRequest')?.addEventListener('click',()=>requestPayout('artist','aluArtistPayoutRequestStatus'));
+    document.getElementById('aluListenerPayoutReconcile')?.addEventListener('click',()=>reconcilePayout('listener','aluListenerPayoutRequestStatus'));
+    document.getElementById('aluArtistPayoutReconcile')?.addEventListener('click',()=>reconcilePayout('artist','aluArtistPayoutRequestStatus'));
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();

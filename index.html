@@ -9357,6 +9357,18 @@ window.addEventListener('hashchange',route);if(document.readyState==='loading')d
     {type:'listener',prefix:'aluListenerPayout',status:'aluListenerPayoutStatus'}
   ];
   function gate(){return window.ALU_MEMBER_GATE_V101&&typeof window.ALU_MEMBER_GATE_V101.request==='function'?window.ALU_MEMBER_GATE_V101:null;}
+  async function refreshEarnings(type){
+    try{
+      if(type==='artist'&&typeof window.ALU_REFRESH_ARTIST_EARNINGS_V101==='function')await window.ALU_REFRESH_ARTIST_EARNINGS_V101();
+      if(type==='listener'&&typeof window.ALU_REFRESH_LISTENER_LIVE_EARNINGS_V101==='function')await window.ALU_REFRESH_LISTENER_LIVE_EARNINGS_V101();
+    }catch(e){console.warn('LIVE payout earnings refresh failed:',e);}
+  }
+  async function refreshPayoutSummary(type){
+    const g=gate();if(!g)return null;
+    const current=await g.request('/api/me/live/'+type+'-payout/status','GET');
+    await refreshEarnings(type);
+    return current;
+  }
   async function setup(cfg){
     const root=document.getElementById(cfg.prefix+'Bank');if(!root)return;
     const status=document.getElementById(cfg.status), resolved=document.getElementById(cfg.prefix+'Resolved');
@@ -9390,6 +9402,7 @@ window.addEventListener('hashchange',route);if(document.readyState==='loading')d
         const result=await gate().request(api+'connect','POST',verified);
         say('Connected: '+result.payout.account_name+' · '+result.payout.bank_name+' · ****'+result.payout.account_last4);
         if(resolved)resolved.textContent='Your verified bank account is saved.';
+        await refreshPayoutSummary(cfg.type);
       }catch(e){say(e?.message||'Could not save your payout account.');save.disabled=false;}
     });
   }
@@ -9406,6 +9419,7 @@ window.addEventListener('hashchange',route);if(document.readyState==='loading')d
         result=await g.request('/api/me/live/'+type+'-payout/finalize','POST',{payout_id:result.payout_id,otp});
       }
       status.textContent='Payout status: '+result.status+' · ₦'+Number(result.amount_ngn||0).toLocaleString('en-NG')+' · ****'+(result.account_last4||'');
+      await refreshPayoutSummary(type);
     }catch(e){status.textContent=e?.message||'Payout request could not be submitted.';}
   }
   async function reconcilePayout(type,statusId){
@@ -9426,6 +9440,7 @@ window.addEventListener('hashchange',route);if(document.readyState==='loading')d
         result=await g.request('/api/me/live/'+type+'-payout/finalize','POST',{payout_id:payout.id,otp});
       }
       status.textContent='Payout status: '+result.status+' · ₦'+Number(result.amount_ngn||payout.amount_ngn||0).toLocaleString('en-NG')+' · ****'+(result.account_last4||'');
+      await refreshPayoutSummary(type);
     }catch(e){status.textContent=e?.message||'Could not verify the payout status yet. Earnings remain reserved.';}
   }
   function init(){

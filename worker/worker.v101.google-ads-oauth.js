@@ -5120,7 +5120,7 @@ var worker_default = {
           return json({ error: "Invalid or expired session" }, 401, cors);
         return await courseAccessRoute(request, env, session.user_id);
       }
-      const livePayoutMatch=url.pathname.match(/^\/api\/me\/live\/(artist|listener)-payout\/(banks|resolve|connect|status)$/);
+      const livePayoutMatch=url.pathname.match(/^\/api\/me\/live\/(artist|listener)-payout\/(banks|resolve|connect|status|request|finalize)$/);
       if(livePayoutMatch){
         const session=await validateSession(request,env);
         if(!session)return json({error:"Invalid or expired session"},401,cors);

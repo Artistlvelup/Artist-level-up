@@ -2334,7 +2334,7 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
     const rows=ledger.results||[];
     const amount=rows.reduce((sum,row)=>sum+Number(row.amount_ngn||0),0);
     if(!Number.isSafeInteger(amount)||amount<50000)return json({error:"Your available, verified LIVE gift earnings have not reached the ₦50,000 minimum.",available_ngn:amount,minimum_withdrawal_ngn:50000},400,cors);
-    const id=crypto.randomUUID(),reference="ALU-LIVE-"+crypto.randomUUID().replace(/-/g,"").toUpperCase(),now=new Date().toISOString();
+    const id=crypto.randomUUID(),reference="alu-live-"+crypto.randomUUID().replace(/-/g,"").toLowerCase(),now=new Date().toISOString();
     await env.DB.prepare("INSERT INTO live_owner_payouts (id,user_id,host_type,amount_ngn,currency,transfer_reference,recipient_code,status,source_ledger_count,created_at,updated_at) VALUES (?,?,?,?,'NGN',?,?, 'initiating',?,?,?)")
       .bind(id,userId,hostType,amount,reference,account.recipient_code,rows.length,now,now).run();
     await env.DB.batch(rows.map(row=>env.DB.prepare("INSERT OR IGNORE INTO live_owner_payout_items (payout_id,host_type,ledger_entry_id,amount_ngn,created_at) VALUES (?,?,?,?,?)").bind(id,hostType,row.id,Number(row.amount_ngn),now)));

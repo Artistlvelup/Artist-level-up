@@ -1996,21 +1996,34 @@ async function paystackWebhookRoute(request, env) {
     if(!verifiedALU)return json({error:"LIVE payout webhook must be signed by the dedicated Artist Level Up Paystack account."},401);
     const reference=String(event?.data?.reference||"").trim();
     if(!reference)return json({error:"Missing payout reference"},400);
-    const payout=await env.DB.prepare("SELECT id,user_id,host_type,status FROM live_owner_payouts WHERE transfer_reference=? LIMIT 1").bind(reference).first();
+    const payout=await env.DB.prepare("SELECT id,user_id,host_type,status,amount_ngn,currency,recipient_code FROM live_owner_payouts WHERE transfer_reference=? LIMIT 1").bind(reference).first();
     if(!payout)return json({received:true},200);
+    if(Number(event?.data?.amount)!==Number(payout.amount_ngn)*100||String(event?.data?.currency||"")!=="NGN"||(event?.data?.recipient?.recipient_code&&String(event.data.recipient.recipient_code)!==String(payout.recipient_code)))
+      return json({error:"LIVE payout webhook details do not match the reserved payout."},400);
     const hostType=payout.host_type;
     const ledgerTable=hostType==="artist"?"live_artist_cash_ledger":"live_listener_cash_ledger";
     const ownerColumn=hostType==="artist"?"artist_user_id":"listener_user_id";
     const items=await env.DB.prepare("SELECT ledger_entry_id FROM live_owner_payout_items WHERE payout_id=?").bind(payout.id).all();
     const now=new Date().toISOString();
+    const openStatuses=["initiating","pending","otp_required"];
     if(eventName==="transfer.success"){
+      if(payout.status==="success")return json({received:true,duplicate:true},200);
+      if(!openStatuses.includes(payout.status))return json({received:true,ignored:true},200);
       const ops=(items.results||[]).map(item=>env.DB.prepare("UPDATE "+ledgerTable+" SET status='withdrawn' WHERE id=? AND "+ownerColumn+"=? AND status='available'").bind(item.ledger_entry_id,payout.user_id));
-      ops.push(env.DB.prepare("UPDATE live_owner_payouts SET status='success',transfer_code=COALESCE(?,transfer_code),failure_reason=NULL,updated_at=?,settled_at=? WHERE id=?").bind(event?.data?.transfer_code?String(event.data.transfer_code):null,now,now,payout.id));
+      ops.push(env.DB.prepare("UPDATE live_owner_payouts SET status='success',transfer_code=COALESCE(?,transfer_code),failure_reason=NULL,updated_at=?,settled_at=? WHERE id=? AND status IN ('initiating','pending','otp_required')").bind(event?.data?.transfer_code?String(event.data.transfer_code):null,now,now,payout.id));
       await env.DB.batch(ops);
-    }else if(eventName==="transfer.failed"||eventName==="transfer.reversed"){
-      const restore=eventName==="transfer.reversed"?(items.results||[]).map(item=>env.DB.prepare("UPDATE "+ledgerTable+" SET status='available' WHERE id=? AND "+ownerColumn+"=? AND status='withdrawn'").bind(item.ledger_entry_id,payout.user_id)):[];
+    }else if(eventName==="transfer.failed"){
+      if(!openStatuses.includes(payout.status))return json({received:true,ignored:true},200);
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM live_owner_payout_items WHERE payout_id=?").bind(payout.id),
+        env.DB.prepare("UPDATE live_owner_payouts SET status='failed',failure_reason=?,transfer_code=COALESCE(?,transfer_code),updated_at=? WHERE id=? AND status IN ('initiating','pending','otp_required')").bind(String(event?.data?.reason||event?.data?.message||eventName).slice(0,300),event?.data?.transfer_code?String(event.data.transfer_code):null,now,payout.id)
+      ]);
+    }else if(eventName==="transfer.reversed"){
+      if(payout.status==="reversed")return json({received:true,duplicate:true},200);
+      if(!openStatuses.includes(payout.status)&&payout.status!=="success")return json({received:true,ignored:true},200);
+      const restore=(items.results||[]).map(item=>env.DB.prepare("UPDATE "+ledgerTable+" SET status='available' WHERE id=? AND "+ownerColumn+"=? AND status='withdrawn'").bind(item.ledger_entry_id,payout.user_id));
       restore.push(env.DB.prepare("DELETE FROM live_owner_payout_items WHERE payout_id=?").bind(payout.id));
-      restore.push(env.DB.prepare("UPDATE live_owner_payouts SET status=?,failure_reason=?,transfer_code=COALESCE(?,transfer_code),updated_at=? WHERE id=?").bind(eventName==="transfer.reversed"?"reversed":"failed",String(event?.data?.reason||event?.data?.message||eventName).slice(0,300),event?.data?.transfer_code?String(event.data.transfer_code):null,now,payout.id));
+      restore.push(env.DB.prepare("UPDATE live_owner_payouts SET status='reversed',failure_reason=?,transfer_code=COALESCE(?,transfer_code),updated_at=? WHERE id=? AND status IN ('initiating','pending','otp_required','success')").bind(String(event?.data?.reason||event?.data?.message||eventName).slice(0,300),event?.data?.transfer_code?String(event.data.transfer_code):null,now,payout.id));
       await env.DB.batch(restore);
     }
     return json({received:true},200);

@@ -2257,7 +2257,7 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
   if (!new Set(["artist","listener"]).has(hostType)) return json({error:"Invalid LIVE host type."},400,cors);
   if (hostType === "artist") {
     const artist = await env.DB.prepare("SELECT id,status,suspended FROM artists WHERE user_id=? LIMIT 1").bind(userId).first();
-    if (!artist || artist.suspended || !["approved","active"].includes(String(artist.status||"").toLowerCase()))
+    if (!artist || artist.status !== "approved" || Number(artist.suspended) !== 0)
       return json({error:"An approved, active artist account is required."},403,cors);
   }
   if (action === "banks") {

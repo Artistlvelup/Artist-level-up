@@ -1978,21 +1978,45 @@ async function adminAdCampaignsRoute(request,env,session,url) {
 async function paystackWebhookRoute(request, env) {
   if (request.method !== "POST")
     return json({ error: "Method not allowed" }, 405);
-  if (!env.PAYSTACK_SECRET_KEY)
+  if (!env.PAYSTACK_SECRET_KEY && !env.ALU_PAYSTACK_SECRET_KEY)
     return json({ error: "Payment provider is not configured" }, 503);
   const raw = await request.text();
   const signature = request.headers.get("x-paystack-signature") || "";
-  if (!await verifyPaystackSignature(raw, signature, env.PAYSTACK_SECRET_KEY)) {
-    return json({ error: "Invalid Paystack signature" }, 401);
-  }
+  const verifiedMain=!!env.PAYSTACK_SECRET_KEY&&await verifyPaystackSignature(raw,signature,env.PAYSTACK_SECRET_KEY);
+  const verifiedALU=!!env.ALU_PAYSTACK_SECRET_KEY&&await verifyPaystackSignature(raw,signature,env.ALU_PAYSTACK_SECRET_KEY);
+  if (!verifiedMain && !verifiedALU) return json({ error: "Invalid Paystack signature" }, 401);
   let event;
   try {
     event = JSON.parse(raw);
   } catch {
     return json({ error: "Invalid webhook payload" }, 400);
   }
-  if (event?.event !== "charge.success")
-    return json({ received: true }, 200);
+  const eventName=String(event?.event||"");
+  if (eventName.startsWith("transfer.")) {
+    if(!verifiedALU)return json({error:"LIVE payout webhook must be signed by the dedicated Artist Level Up Paystack account."},401);
+    const reference=String(event?.data?.reference||"").trim();
+    if(!reference)return json({error:"Missing payout reference"},400);
+    const payout=await env.DB.prepare("SELECT id,user_id,host_type,status FROM live_owner_payouts WHERE transfer_reference=? LIMIT 1").bind(reference).first();
+    if(!payout)return json({received:true},200);
+    const hostType=payout.host_type;
+    const ledgerTable=hostType==="artist"?"live_artist_cash_ledger":"live_listener_cash_ledger";
+    const ownerColumn=hostType==="artist"?"artist_user_id":"listener_user_id";
+    const items=await env.DB.prepare("SELECT ledger_entry_id FROM live_owner_payout_items WHERE payout_id=?").bind(payout.id).all();
+    const now=new Date().toISOString();
+    if(eventName==="transfer.success"){
+      const ops=(items.results||[]).map(item=>env.DB.prepare("UPDATE "+ledgerTable+" SET status='withdrawn' WHERE id=? AND "+ownerColumn+"=? AND status='available'").bind(item.ledger_entry_id,payout.user_id));
+      ops.push(env.DB.prepare("UPDATE live_owner_payouts SET status='success',transfer_code=COALESCE(?,transfer_code),failure_reason=NULL,updated_at=?,settled_at=? WHERE id=?").bind(String(event?.data?.transfer_code||""),now,now,payout.id));
+      await env.DB.batch(ops);
+    }else if(eventName==="transfer.failed"||eventName==="transfer.reversed"){
+      const restore=eventName==="transfer.reversed"?(items.results||[]).map(item=>env.DB.prepare("UPDATE "+ledgerTable+" SET status='available' WHERE id=? AND "+ownerColumn+"=? AND status='withdrawn'").bind(item.ledger_entry_id,payout.user_id)):[];
+      restore.push(env.DB.prepare("DELETE FROM live_owner_payout_items WHERE payout_id=?").bind(payout.id));
+      restore.push(env.DB.prepare("UPDATE live_owner_payouts SET status=?,failure_reason=?,transfer_code=COALESCE(?,transfer_code),updated_at=? WHERE id=?").bind(eventName==="transfer.reversed"?"reversed":"failed",String(event?.data?.reason||event?.data?.message||eventName).slice(0,300),String(event?.data?.transfer_code||""),now,payout.id));
+      await env.DB.batch(restore);
+    }
+    return json({received:true},200);
+  }
+  if (eventName !== "charge.success") return json({ received: true }, 200);
+  if(!verifiedMain)return json({error:"Payment webhook must be signed by the original payment account."},401);
   const reference = String(event?.data?.reference || "").trim();
   if (!reference)
     return json({ error: "Missing payment reference" }, 400);

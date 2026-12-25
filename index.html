@@ -9365,9 +9365,11 @@ window.addEventListener('hashchange',route);if(document.readyState==='loading')d
   }
   async function refreshPayoutSummary(type){
     const g=gate();if(!g)return null;
-    const current=await g.request('/api/me/live/'+type+'-payout/status','GET');
-    await refreshEarnings(type);
-    return current;
+    try{
+      const current=await g.request('/api/me/live/'+type+'-payout/status','GET');
+      await refreshEarnings(type);
+      return current;
+    }catch(e){console.warn('LIVE payout summary refresh failed:',e);await refreshEarnings(type);return null;}
   }
   async function setup(cfg){
     const root=document.getElementById(cfg.prefix+'Bank');if(!root)return;

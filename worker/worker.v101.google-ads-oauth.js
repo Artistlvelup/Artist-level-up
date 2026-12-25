@@ -2255,8 +2255,6 @@ async function liveOwnerPaystackApi(env, path, method = "GET", body) {
 async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
   const cors = corsHeaders(request, env);
   if (!new Set(["artist","listener"]).has(hostType)) return json({error:"Invalid LIVE host type."},400,cors);
-  if (hostType === "listener" && !await hasActiveListenerPro(userId))
-    return json({error:"Only Pro listeners with eligible LIVE gift earnings can connect a payout account."},403,cors);
   if (hostType === "artist") {
     const artist = await env.DB.prepare("SELECT id,status,suspended FROM artists WHERE user_id=? LIMIT 1").bind(userId).first();
     if (!artist || artist.suspended || !["approved","active"].includes(String(artist.status||"").toLowerCase()))
@@ -2290,7 +2288,8 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
     const expected=cleanText(body?.confirmed_account_name,120,true);
     if(!/^\d{10}$/.test(account)||!/^\d{2,8}$/.test(bankCode)||!expected)return json({error:"Verify the bank account and confirm the exact account name first."},400,cors);
     const existing=await env.DB.prepare("SELECT recipient_code,bank_name,account_name,account_last4,status FROM live_owner_payout_accounts WHERE user_id=? AND host_type=? LIMIT 1").bind(userId,hostType).first();
-    if(existing?.recipient_code&&existing.status==="active")return json({ok:true,connected:true,payout:{bank_name:existing.bank_name,account_name:existing.account_name,account_last4:existing.account_last4}},200,cors);
+    const inFlight=await env.DB.prepare("SELECT id FROM live_owner_payouts WHERE user_id=? AND host_type=? AND status IN ('initiating','pending','otp_required') LIMIT 1").bind(userId,hostType).first();
+    if(inFlight)return json({error:"Your payout bank account cannot be changed while a payout is processing."},409,cors);
     try{
       const resolved=await liveOwnerPaystackApi(env,"/bank/resolve?account_number="+encodeURIComponent(account)+"&bank_code="+encodeURIComponent(bankCode));
       const normalize=v=>String(v||"").toUpperCase().replace(/[^A-Z0-9]/g,"");

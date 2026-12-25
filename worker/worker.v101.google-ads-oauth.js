@@ -2374,6 +2374,46 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
       return json({ok:true,payout_id:payoutId,status,amount_ngn:Number(payout.amount_ngn||0),bank_name:destination?.bank_name||"",account_last4:destination?.account_last4||""},200,cors);
     }catch(e){return json({error:String(e?.message||"Could not confirm the payout OTP.")},422,cors);}
   }
+  if (action === "reconcile") {
+    if(request.method!=="POST")return json({error:"Method not allowed"},405,cors);
+    let body;try{body=await readJson(request);}catch{return json({error:"Invalid JSON body"},400,cors);}
+    const payoutId=cleanText(body?.payout_id,80,true);
+    if(!payoutId)return json({error:"Payout reference is required."},400,cors);
+    const payout=await env.DB.prepare("SELECT id,user_id,host_type,amount_ngn,currency,transfer_reference,transfer_code,recipient_code,status FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? AND status IN ('initiating','pending','otp_required') LIMIT 1").bind(payoutId,userId,hostType).first();
+    if(!payout)return json({error:"No payout awaiting reconciliation was found."},404,cors);
+    try{
+      const verified=await liveOwnerPaystackApi(env,"/transfer/verify/"+encodeURIComponent(payout.transfer_reference));
+      if(String(verified?.reference||"")!==String(payout.transfer_reference)||Number(verified?.amount)!==Number(payout.amount_ngn)*100||String(verified?.currency||"")!=="NGN"||String(verified?.recipient?.recipient_code||"")!==String(payout.recipient_code))
+        return json({error:"Paystack's transfer details do not match this payout. Earnings remain reserved for manual review.",payout_id:payoutId},409,cors);
+      const providerStatus=String(verified?.status||"").toLowerCase();
+      const transferCode=verified?.transfer_code?String(verified.transfer_code):null;
+      const now=new Date().toISOString();
+      const ledgerTable=hostType==="artist"?"live_artist_cash_ledger":"live_listener_cash_ledger";
+      const ownerColumn=hostType==="artist"?"artist_user_id":"listener_user_id";
+      const items=await env.DB.prepare("SELECT ledger_entry_id FROM live_owner_payout_items WHERE payout_id=? AND host_type=?").bind(payoutId,hostType).all();
+      if(providerStatus==="success"){
+        const ops=(items.results||[]).map(item=>env.DB.prepare("UPDATE "+ledgerTable+" SET status='withdrawn' WHERE id=? AND "+ownerColumn+"=? AND status='available'").bind(item.ledger_entry_id,userId));
+        ops.push(env.DB.prepare("UPDATE live_owner_payouts SET status='success',transfer_code=COALESCE(?,transfer_code),failure_reason=NULL,updated_at=?,settled_at=COALESCE(settled_at,?) WHERE id=? AND status IN ('initiating','pending','otp_required')").bind(transferCode,now,now,payoutId));
+        await env.DB.batch(ops);
+      }else if(providerStatus==="failed"){
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM live_owner_payout_items WHERE payout_id=?").bind(payoutId),
+          env.DB.prepare("UPDATE live_owner_payouts SET status='failed',transfer_code=COALESCE(?,transfer_code),failure_reason=?,updated_at=? WHERE id=? AND status IN ('initiating','pending','otp_required')").bind(transferCode,String(verified?.failures||verified?.reason||"Paystack confirmed the transfer failed.").slice(0,300),now,payoutId)
+        ]);
+      }else if(providerStatus==="reversed"){
+        const ops=(items.results||[]).map(item=>env.DB.prepare("UPDATE "+ledgerTable+" SET status='available' WHERE id=? AND "+ownerColumn+"=? AND status='withdrawn'").bind(item.ledger_entry_id,userId));
+        ops.push(env.DB.prepare("DELETE FROM live_owner_payout_items WHERE payout_id=?").bind(payoutId));
+        ops.push(env.DB.prepare("UPDATE live_owner_payouts SET status='reversed',transfer_code=COALESCE(?,transfer_code),failure_reason=?,updated_at=? WHERE id=? AND status IN ('initiating','pending','otp_required','success')").bind(transferCode,String(verified?.reason||"Paystack reversed the transfer.").slice(0,300),now,payoutId));
+        await env.DB.batch(ops);
+      }else{
+        const nextStatus=providerStatus==="otp"?"otp_required":"pending";
+        await env.DB.prepare("UPDATE live_owner_payouts SET status=?,transfer_code=COALESCE(?,transfer_code),updated_at=? WHERE id=? AND status IN ('initiating','pending','otp_required')").bind(nextStatus,transferCode,now,payoutId).run();
+      }
+      return json({ok:true,payout_id:payoutId,status:providerStatus==="success"?"success":providerStatus==="failed"?"failed":providerStatus==="reversed"?"reversed":providerStatus==="otp"?"otp_required":"pending",amount_ngn:Number(payout.amount_ngn),bank_name:(await env.DB.prepare("SELECT bank_name FROM live_owner_payout_accounts WHERE user_id=? AND host_type=? LIMIT 1").bind(userId,hostType).first())?.bank_name||"",account_last4:(await env.DB.prepare("SELECT account_last4 FROM live_owner_payout_accounts WHERE user_id=? AND host_type=? LIMIT 1").bind(userId,hostType).first())?.account_last4||""},200,cors);
+    }catch(e){
+      return json({error:"Paystack could not confirm the payout yet. Earnings remain reserved; do not request another payout.",payout_id:payoutId},202,cors);
+    }
+  }
   if (action === "status") {
     if(request.method!=="GET")return json({error:"Method not allowed"},405,cors);
     const payout=await env.DB.prepare("SELECT bank_name,account_name,account_last4,status,created_at FROM live_owner_payout_accounts WHERE user_id=? AND host_type=? LIMIT 1").bind(userId,hostType).first();
@@ -5147,7 +5187,7 @@ var worker_default = {
           return json({ error: "Invalid or expired session" }, 401, cors);
         return await courseAccessRoute(request, env, session.user_id);
       }
-      const livePayoutMatch=url.pathname.match(/^\/api\/me\/live\/(artist|listener)-payout\/(banks|resolve|connect|status|request|finalize)$/);
+      const livePayoutMatch=url.pathname.match(/^\/api\/me\/live\/(artist|listener)-payout\/(banks|resolve|connect|status|request|finalize|reconcile)$/);
       if(livePayoutMatch){
         const session=await validateSession(request,env);
         if(!session)return json({error:"Invalid or expired session"},401,cors);

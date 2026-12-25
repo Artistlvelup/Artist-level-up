@@ -2317,7 +2317,7 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
     if(!account||account.status!=="active")return json({error:"Connect and verify your personal bank account before requesting a payout."},409,cors);
     const open=await env.DB.prepare("SELECT id,status FROM live_owner_payouts WHERE user_id=? AND host_type=? AND status IN ('initiating','pending','otp_required') ORDER BY created_at DESC LIMIT 1").bind(userId,hostType).first();
     if(open)return json({error:"A LIVE payout is already being processed. Wait for its final status before requesting another.",payout_id:open.id,status:open.status},409,cors);
-    const ledger=await env.DB.prepare("SELECT id,amount_ngn FROM "+ledgerTable+" WHERE "+ownerColumn+"=? AND status='available' ORDER BY created_at,id").bind(userId).all();
+    const ledger=await env.DB.prepare("SELECT l.id,l.amount_ngn FROM "+ledgerTable+" l WHERE l."+ownerColumn+"=? AND l.status='available' AND NOT EXISTS (SELECT 1 FROM live_owner_payout_items pi WHERE pi.host_type=? AND pi.ledger_entry_id=l.id) ORDER BY l.created_at,l.id").bind(userId,hostType).all();
     const rows=ledger.results||[];
     const amount=rows.reduce((sum,row)=>sum+Number(row.amount_ngn||0),0);
     if(!Number.isSafeInteger(amount)||amount<50000)return json({error:"Your available, verified LIVE gift earnings have not reached the ₦50,000 minimum.",available_ngn:amount,minimum_withdrawal_ngn:50000},400,cors);
@@ -2379,7 +2379,7 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
     const payout=await env.DB.prepare("SELECT bank_name,account_name,account_last4,status,created_at FROM live_owner_payout_accounts WHERE user_id=? AND host_type=? LIMIT 1").bind(userId,hostType).first();
     const ledgerTable=hostType==="artist"?"live_artist_cash_ledger":"live_listener_cash_ledger";
     const ownerColumn=hostType==="artist"?"artist_user_id":"listener_user_id";
-    const balance=await env.DB.prepare("SELECT COALESCE(SUM(amount_ngn),0) AS available_ngn,COUNT(*) AS available_items FROM "+ledgerTable+" WHERE "+ownerColumn+"=? AND status='available'").bind(userId).first();
+    const balance=await env.DB.prepare("SELECT COALESCE(SUM(l.amount_ngn),0) AS available_ngn,COUNT(*) AS available_items FROM "+ledgerTable+" l WHERE l."+ownerColumn+"=? AND l.status='available' AND NOT EXISTS (SELECT 1 FROM live_owner_payout_items pi WHERE pi.host_type=? AND pi.ledger_entry_id=l.id)").bind(userId,hostType).first();
     const latest=await env.DB.prepare("SELECT id,amount_ngn,status,failure_reason,created_at,updated_at,settled_at FROM live_owner_payouts WHERE user_id=? AND host_type=? ORDER BY created_at DESC LIMIT 1").bind(userId,hostType).first();
     return json({ok:true,connected:!!(payout&&payout.status==="active"),payout:payout||null,latest_payout:latest||null,available_ngn:Number(balance?.available_ngn||0),available_items:Number(balance?.available_items||0),minimum_withdrawal_ngn:50000},200,cors);
   }

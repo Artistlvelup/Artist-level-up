@@ -9397,7 +9397,12 @@ window.addEventListener('hashchange',route);if(document.readyState==='loading')d
     if(!window.confirm('Request payout of all your available eligible LIVE earnings to your saved bank account?'))return;
     status.textContent='Submitting your payout request securely…';
     try{
-      const result=await g.request('/api/me/live/'+type+'-payout/request','POST',{});
+      let result=await g.request('/api/me/live/'+type+'-payout/request','POST',{});
+      if(result.status==='otp_required'){
+        const otp=window.prompt('Enter the Paystack OTP to confirm this payout:');
+        if(!otp){status.textContent='Paystack is waiting for OTP confirmation. Your earnings remain reserved safely.';return;}
+        result=await g.request('/api/me/live/'+type+'-payout/finalize','POST',{payout_id:result.payout_id,otp});
+      }
       status.textContent='Payout status: '+result.status+' · ₦'+Number(result.amount_ngn||0).toLocaleString('en-NG')+' · ****'+(result.account_last4||'');
     }catch(e){status.textContent=e?.message||'Payout request could not be submitted.';}
   }

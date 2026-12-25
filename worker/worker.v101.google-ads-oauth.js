@@ -2312,6 +2312,7 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
   }
   if (action === "request") {
     if (request.method !== "POST") return json({error:"Method not allowed"},405,cors);
+    if (env.ALU_LIVE_PAYOUTS_ENABLED !== "true") return json({error:"LIVE payouts are safely paused until the dedicated Paystack account and production payout approval are confirmed."},503,cors);
     const ledgerTable=hostType==="artist"?"live_artist_cash_ledger":"live_listener_cash_ledger";
     const ownerColumn=hostType==="artist"?"artist_user_id":"listener_user_id";
     const account=await env.DB.prepare("SELECT recipient_code,bank_name,account_name,account_last4,status FROM live_owner_payout_accounts WHERE user_id=? AND host_type=? LIMIT 1").bind(userId,hostType).first();

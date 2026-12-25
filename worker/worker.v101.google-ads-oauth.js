@@ -4098,11 +4098,13 @@ async function listenerLiveRoute(request, env, session, url) {
         "WHERE l.listener_user_id=? ORDER BY l.created_at DESC LIMIT 30"
       ).bind(session.user_id).all()
     ]);
+    const listenerHostPro = await hasActiveListenerPro(session.user_id);
     return json({
       ok:true,currency:"NGN",source:"Listener-hosted LIVE gifts only",
       total_earned_ngn:Number(totals?.total_earned_ngn||0),
       available_ngn:Number(totals?.available_ngn||0),
       pending_ngn:Number(totals?.pending_ngn||0),
+      listener_share_percent:listenerHostPro?20:0,
       minimum_withdrawal_ngn:50000,transactions:history.results||[],withdrawals_enabled:false
     },200,cors);
   }

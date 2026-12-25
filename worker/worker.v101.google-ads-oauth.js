@@ -2287,6 +2287,70 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
       return json({ok:true,connected:true,payout:{bank_name:String(bank.name),account_name:String(resolved.account_name),account_last4:account.slice(-4)}},201,cors);
     }catch(e){return json({error:String(e?.message||"Could not connect the LIVE payout account.")},503,cors);}
   }
+  if (action === "request") {
+    if (request.method !== "POST") return json({error:"Method not allowed"},405,cors);
+    const ledgerTable=hostType==="artist"?"live_artist_cash_ledger":"live_listener_cash_ledger";
+    const ownerColumn=hostType==="artist"?"artist_user_id":"listener_user_id";
+    const account=await env.DB.prepare("SELECT recipient_code,bank_name,account_name,account_last4,status FROM live_owner_payout_accounts WHERE user_id=? AND host_type=? LIMIT 1").bind(userId,hostType).first();
+    if(!account||account.status!=="active")return json({error:"Connect and verify your personal bank account before requesting a payout."},409,cors);
+    const open=await env.DB.prepare("SELECT id,status FROM live_owner_payouts WHERE user_id=? AND host_type=? AND status IN ('initiating','pending','otp_required') ORDER BY created_at DESC LIMIT 1").bind(userId,hostType).first();
+    if(open)return json({error:"A LIVE payout is already being processed. Wait for its final status before requesting another.",payout_id:open.id,status:open.status},409,cors);
+    const ledger=await env.DB.prepare("SELECT id,amount_ngn FROM "+ledgerTable+" WHERE "+ownerColumn+"=? AND status='available' ORDER BY created_at,id").bind(userId).all();
+    const rows=ledger.results||[];
+    const amount=rows.reduce((sum,row)=>sum+Number(row.amount_ngn||0),0);
+    if(!Number.isSafeInteger(amount)||amount<50000)return json({error:"Your available, verified LIVE gift earnings have not reached the ₦50,000 minimum.",available_ngn:amount,minimum_withdrawal_ngn:50000},400,cors);
+    const id=crypto.randomUUID(),reference="ALU-LIVE-"+crypto.randomUUID().replace(/-/g,"").toUpperCase(),now=new Date().toISOString();
+    await env.DB.prepare("INSERT INTO live_owner_payouts (id,user_id,host_type,amount_ngn,currency,transfer_reference,recipient_code,status,source_ledger_count,created_at,updated_at) VALUES (?,?,?,?,'NGN',?,?, 'initiating',?,?,?)")
+      .bind(id,userId,hostType,amount,reference,account.recipient_code,rows.length,now,now).run();
+    await env.DB.batch(rows.map(row=>env.DB.prepare("INSERT OR IGNORE INTO live_owner_payout_items (payout_id,host_type,ledger_entry_id,amount_ngn,created_at) VALUES (?,?,?,?,?)").bind(id,hostType,row.id,Number(row.amount_ngn),now)));
+    const reserved=await env.DB.prepare("SELECT ledger_entry_id,amount_ngn FROM live_owner_payout_items WHERE payout_id=? AND host_type=?").bind(id,hostType).all();
+    if((reserved.results||[]).length!==rows.length){
+      await env.DB.prepare("DELETE FROM live_owner_payout_items WHERE payout_id=?").bind(id).run();
+      await env.DB.prepare("UPDATE live_owner_payouts SET status='failed',failure_reason='Some earnings were already reserved by another payout.',updated_at=? WHERE id=?").bind(new Date().toISOString(),id).run();
+      return json({error:"Some earnings are already included in another payout. Refresh your wallet and try again."},409,cors);
+    }
+    try{
+      const transfer=await liveOwnerPaystackApi(env,"/transfer","POST",{
+        source:"balance",amount:amount*100,recipient:account.recipient_code,reason:"Artist Level Up "+hostType+" LIVE gift earnings",reference
+      });
+      const providerStatus=String(transfer?.status||"pending").toLowerCase();
+      const status=providerStatus==="otp"?"otp_required":providerStatus==="success"?"success":"pending";
+      const transferCode=String(transfer?.transfer_code||"");
+      const updated=new Date().toISOString();
+      await env.DB.prepare("UPDATE live_owner_payouts SET transfer_code=?,status=?,updated_at=?,settled_at=? WHERE id=?")
+        .bind(transferCode,status,updated,status==="success"?updated:null,id).run();
+      if(status==="success"){
+        await env.DB.batch(rows.map(row=>env.DB.prepare("UPDATE "+ledgerTable+" SET status='withdrawn' WHERE id=? AND "+ownerColumn+"=? AND status='available'").bind(row.id,userId)));
+      }
+      return json({ok:true,payout_id:id,status,amount_ngn:amount,bank_name:account.bank_name,account_last4:account.account_last4},status==="success"?200:202,cors);
+    }catch(e){
+      // Keep the reservation while the provider outcome is uncertain; releasing it here could permit a duplicate payment.
+      await env.DB.prepare("UPDATE live_owner_payouts SET failure_reason=?,updated_at=? WHERE id=? AND status='initiating'")
+        .bind(String(e?.message||"Provider outcome requires reconciliation.").slice(0,300),new Date().toISOString(),id).run();
+      return json({error:"Paystack did not confirm the payout result. Your earnings are safely reserved while the payout is reconciled.",payout_id:id,status:"initiating"},202,cors);
+    }
+  }
+  if (action === "finalize") {
+    if(request.method!=="POST")return json({error:"Method not allowed"},405,cors);
+    let body;try{body=await readJson(request);}catch{return json({error:"Invalid JSON body"},400,cors);}
+    const otp=String(body?.otp||"").replace(/\D/g,"");
+    const payoutId=cleanText(body?.payout_id,80,true);
+    if(!payoutId||!/^\d{4,8}$/.test(otp))return json({error:"Enter the payout reference and the Paystack OTP."},400,cors);
+    const payout=await env.DB.prepare("SELECT transfer_code,transfer_reference FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? AND status='otp_required' LIMIT 1").bind(payoutId,userId,hostType).first();
+    if(!payout?.transfer_code)return json({error:"No payout is waiting for OTP confirmation."},404,cors);
+    try{
+      const result=await liveOwnerPaystackApi(env,"/transfer/finalize_transfer","POST",{transfer_code:payout.transfer_code,otp});
+      const status=String(result?.status||"pending").toLowerCase()==="success"?"success":"pending",now=new Date().toISOString();
+      await env.DB.prepare("UPDATE live_owner_payouts SET status=?,updated_at=?,settled_at=? WHERE id=?").bind(status,now,status==="success"?now:null,payoutId).run();
+      if(status==="success"){
+        const table=hostType==="artist"?"live_artist_cash_ledger":"live_listener_cash_ledger";
+        const owner=hostType==="artist"?"artist_user_id":"listener_user_id";
+        const items=await env.DB.prepare("SELECT ledger_entry_id FROM live_owner_payout_items WHERE payout_id=?").bind(payoutId).all();
+        await env.DB.batch((items.results||[]).map(item=>env.DB.prepare("UPDATE "+table+" SET status='withdrawn' WHERE id=? AND "+owner+"=? AND status='available'").bind(item.ledger_entry_id,userId)));
+      }
+      return json({ok:true,payout_id:payoutId,status},200,cors);
+    }catch(e){return json({error:String(e?.message||"Could not confirm the payout OTP.")},422,cors);}
+  }
   if (action === "status") {
     if(request.method!=="GET")return json({error:"Method not allowed"},405,cors);
     const payout=await env.DB.prepare("SELECT bank_name,account_name,account_last4,status,created_at FROM live_owner_payout_accounts WHERE user_id=? AND host_type=? LIMIT 1").bind(userId,hostType).first();

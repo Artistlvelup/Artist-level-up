@@ -2480,7 +2480,7 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
       const items=await env.DB.prepare("SELECT ledger_entry_id FROM live_owner_payout_items WHERE payout_id=? AND host_type=?").bind(payoutId,hostType).all();
       if(providerStatus==="success"){
         const ops=(items.results||[]).map(item=>env.DB.prepare("UPDATE "+ledgerTable+" SET status='withdrawn' WHERE id=? AND "+ownerColumn+"=? AND status='available' AND EXISTS (SELECT 1 FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? AND status IN ('initiating','pending','otp_required'))").bind(item.ledger_entry_id,userId,payoutId,userId,hostType));
-        ops.push(env.DB.prepare("UPDATE live_owner_payouts SET status='success',transfer_code=COALESCE(?,transfer_code),failure_reason=NULL,updated_at=?,settled_at=COALESCE(settled_at,?) WHERE id=? AND status IN ('initiating','pending','otp_required')").bind(transferCode,now,now,payoutId));
+        ops.push(env.DB.prepare("UPDATE live_owner_payouts SET status='success',transfer_code=COALESCE(?,transfer_code),failure_reason=NULL,updated_at=?,settled_at=COALESCE(settled_at,?) WHERE id=? AND status IN ('initiating','pending','otp_required') AND (SELECT COUNT(*) FROM live_owner_payout_items i JOIN ${ledgerTable} l ON l.id=i.ledger_entry_id WHERE i.payout_id=? AND i.host_type=? AND l.${ownerColumn}=? AND l.status='withdrawn')=(SELECT source_ledger_count FROM live_owner_payouts WHERE id=?)").bind(transferCode,now,now,payoutId,payoutId,hostType,userId,payoutId));
         await env.DB.batch(ops);
       }else if(providerStatus==="failed"){
         await env.DB.batch([

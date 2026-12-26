@@ -2377,7 +2377,7 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
       return json({error:"The payout could not be safely created. Your earnings remain available; please retry."},503,cors);
     }
     try {
-      await env.DB.batch(rows.map(row=>env.DB.prepare("INSERT OR IGNORE INTO live_owner_payout_items (payout_id,host_type,ledger_entry_id,amount_ngn,created_at) VALUES (?,?,?,?,?)").bind(id,hostType,row.id,Number(row.amount_ngn),now)));
+      await env.DB.batch(rows.map(row=>env.DB.prepare("INSERT OR IGNORE INTO live_owner_payout_items (payout_id,host_type,ledger_entry_id,amount_ngn,created_at) SELECT ?,?,?,l.amount_ngn,? FROM "+ledgerTable+" l WHERE l.id=? AND l."+ownerColumn+"=? AND l.status='available' AND NOT EXISTS (SELECT 1 FROM live_owner_payout_items existing WHERE existing.host_type=? AND existing.ledger_entry_id=l.id)").bind(id,hostType,row.id,now,row.id,userId,hostType,hostType)));
     } catch(e) {
       // D1 batch is transactional. If reservation failed, verify whether any items
       // exist before deciding whether it is safe to release the initiating payout.
@@ -2390,8 +2390,8 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
       // another request until reconciliation confirms the provider state.
       return json({error:"The earnings reservation needs reconciliation. No transfer was started; do not request another payout yet.",payout_id:id,status:"initiating"},202,cors);
     }
-    const reserved=await env.DB.prepare("SELECT ledger_entry_id,amount_ngn FROM live_owner_payout_items WHERE payout_id=? AND host_type=?").bind(id,hostType).all();
-    if((reserved.results||[]).length!==rows.length){
+    const reserved=await env.DB.prepare("SELECT COUNT(*) AS count,COALESCE(SUM(amount_ngn),0) AS total_ngn FROM live_owner_payout_items WHERE payout_id=? AND host_type=?").bind(id,hostType).first();
+    if(Number(reserved?.count||0)!==rows.length||Number(reserved?.total_ngn||0)!==amount){
       await env.DB.prepare("DELETE FROM live_owner_payout_items WHERE payout_id=?").bind(id).run();
       await env.DB.prepare("UPDATE live_owner_payouts SET status='failed',failure_reason='Some earnings were already reserved by another payout.',updated_at=? WHERE id=?").bind(new Date().toISOString(),id).run();
       return json({error:"Some earnings are already included in another payout. Refresh your wallet and try again."},409,cors);

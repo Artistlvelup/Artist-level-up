@@ -2013,7 +2013,7 @@ async function paystackWebhookRoute(request, env) {
       const reservedAmount=reservedRows.reduce((sum,item)=>sum+Number(item.amount_ngn||0),0);
       if(reservedRows.length!==Number(payout.source_ledger_count)||reservedAmount!==Number(payout.amount_ngn))
         return json({error:"LIVE payout reservation does not match the confirmed transfer. Settlement is paused for reconciliation."},409);
-      const ops=reservedRows.map(item=>env.DB.prepare("UPDATE "+ledgerTable+" SET status='withdrawn' WHERE id=? AND "+ownerColumn+"=? AND status='available'").bind(item.ledger_entry_id,payout.user_id));
+      const ops=reservedRows.map(item=>env.DB.prepare("UPDATE "+ledgerTable+" SET status='withdrawn' WHERE id=? AND "+ownerColumn+"=? AND status='available' AND EXISTS (SELECT 1 FROM live_owner_payouts WHERE id=? AND status IN ('initiating','pending','otp_required'))").bind(item.ledger_entry_id,payout.user_id,payout.id));
       ops.push(env.DB.prepare("UPDATE live_owner_payouts SET status='success',transfer_code=COALESCE(?,transfer_code),failure_reason=NULL,updated_at=?,settled_at=? WHERE id=? AND status IN ('initiating','pending','otp_required')").bind(event?.data?.transfer_code?String(event.data.transfer_code):null,now,now,payout.id));
       await env.DB.batch(ops);
     }else if(eventName==="transfer.failed"){

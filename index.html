@@ -9380,11 +9380,24 @@ window.addEventListener('hashchange',route);if(document.readyState==='loading')d
     const api='/api/me/live/'+cfg.type+'-payout/';
     try{
       const g=gate();if(!g){root.innerHTML='<option value="">Sign in to connect your bank</option>';say('Sign in to connect your payout account.');return;}
-      const [banks,existing]=await Promise.all([g.request(api+'banks','GET'),g.request(api+'status','GET')]);
-      root.innerHTML='<option value="">Choose your bank</option>';
-      (banks.banks||[]).forEach(bank=>{const option=document.createElement('option');option.value=bank.code;option.textContent=bank.name;root.appendChild(option);});
-      if(existing.connected&&existing.payout){const latest=existing.latest_payout;const latestText=latest?' · Last payout: '+latest.status+(latest.amount_ngn?' (₦'+Number(latest.amount_ngn).toLocaleString('en-NG')+')':''):'';say('Connected: '+existing.payout.account_name+' · '+existing.payout.bank_name+' · ****'+existing.payout.account_last4+' · Available: ₦'+Number(existing.available_ngn||0).toLocaleString('en-NG')+latestText);}
-    }catch(e){root.innerHTML='<option value="">Bank list unavailable</option>';say(e?.message||'Could not load payout banks.');}
+      const existingPromise=g.request(api+'status','GET').catch(error=>({statusError:error}));
+      const banksPromise=g.request(api+'banks','GET').catch(error=>({banksError:error}));
+      const [existing,banks]=await Promise.all([existingPromise,banksPromise]);
+      if(banks.banksError){
+        root.innerHTML='<option value="">Bank list unavailable — retry later</option>';
+      }else{
+        root.innerHTML='<option value="">Choose your bank</option>';
+        (banks.banks||[]).forEach(bank=>{const option=document.createElement('option');option.value=bank.code;option.textContent=bank.name;root.appendChild(option);});
+      }
+      if(existing.statusError){
+        say(existing.statusError?.message||'Could not load your payout account status.');
+      }else if(existing.connected&&existing.payout){
+        const latest=existing.latest_payout;const latestText=latest?' · Last payout: '+latest.status+(latest.amount_ngn?' (₦'+Number(latest.amount_ngn).toLocaleString('en-NG')+')':''):'';
+        say('Connected: '+existing.payout.account_name+' · '+existing.payout.bank_name+' · ****'+existing.payout.account_last4+' · Available: ₦'+Number(existing.available_ngn||0).toLocaleString('en-NG')+latestText);
+      }else{
+        say(banks.banksError?'Bank list unavailable. Your payout account status is not connected.':'Your bank details are not connected yet.');
+      }
+    }catch(e){root.innerHTML='<option value="">Bank list unavailable</option>';say(e?.message||'Could not load payout account information.');}
     resolve?.addEventListener('click',async()=>{
       verified=null;if(save)save.disabled=true;
       const bankCode=root.value,number=String(account?.value||'').replace(/\D/g,'');

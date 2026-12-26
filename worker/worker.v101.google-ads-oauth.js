@@ -2391,7 +2391,7 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
       // A webhook may have settled the payout while the API call was failing.
       const persisted=await env.DB.prepare("SELECT status FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? LIMIT 1").bind(id,userId,hostType).first();
       const finalStatus=String(persisted?.status||"initiating");
-      return json({error:finalStatus==="success"?undefined:"Paystack did not confirm the payout result. Your earnings are safely reserved while the payout is reconciled.",payout_id:id,status:finalStatus},finalStatus==="success"?200:202,cors);
+      return json({ok:finalStatus==="success",error:finalStatus==="success"?undefined:"Paystack did not confirm the payout result. Your earnings are safely reserved while the payout is reconciled.",payout_id:id,status:finalStatus,amount_ngn:amount,bank_name:account.bank_name,account_last4:account.account_last4},finalStatus==="success"?200:202,cors);
     }
   }
   if (action === "finalize") {

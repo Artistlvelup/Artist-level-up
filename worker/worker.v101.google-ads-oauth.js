@@ -2019,7 +2019,7 @@ async function paystackWebhookRoute(request, env) {
     }else if(eventName==="transfer.failed"){
       if(!openStatuses.includes(payout.status))return json({received:true,ignored:true},200);
       await env.DB.batch([
-        env.DB.prepare("DELETE FROM live_owner_payout_items WHERE payout_id=?").bind(payout.id),
+        env.DB.prepare("DELETE FROM live_owner_payout_items WHERE payout_id=? AND EXISTS (SELECT 1 FROM live_owner_payouts WHERE id=? AND status IN ('initiating','pending','otp_required'))").bind(payout.id,payout.id),
         env.DB.prepare("UPDATE live_owner_payouts SET status='failed',failure_reason=?,transfer_code=COALESCE(?,transfer_code),updated_at=? WHERE id=? AND status IN ('initiating','pending','otp_required')").bind(String(event?.data?.reason||event?.data?.message||eventName).slice(0,300),event?.data?.transfer_code?String(event.data.transfer_code):null,now,payout.id)
       ]);
     }else if(eventName==="transfer.reversed"){

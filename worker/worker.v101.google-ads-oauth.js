@@ -2392,14 +2392,18 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
       });
       const providerStatus=String(transfer?.status||"pending").toLowerCase();
       const status=providerStatus==="otp"?"otp_required":providerStatus==="success"?"success":"pending";
+      const persistedStatus=status==="success"?"pending":status;
       const transferCode=String(transfer?.transfer_code||"");
       const updated=new Date().toISOString();
       // A signed Paystack webhook may settle this transfer before the create-transfer
       // response is persisted. Never let this later API response downgrade that state.
-      await env.DB.prepare("UPDATE live_owner_payouts SET transfer_code=COALESCE(?,transfer_code),status=?,updated_at=?,settled_at=CASE WHEN ?='success' THEN COALESCE(settled_at,?) ELSE settled_at END WHERE id=? AND status='initiating'")
-        .bind(transferCode||null,status,updated,status,updated,id).run();
+      // Keep an API-reported success open until every reserved ledger row is withdrawn.
+      await env.DB.prepare("UPDATE live_owner_payouts SET transfer_code=COALESCE(?,transfer_code),status=?,updated_at=? WHERE id=? AND status='initiating'")
+        .bind(transferCode||null,persistedStatus,updated,id).run();
       if(status==="success"){
-        await env.DB.batch(rows.map(row=>env.DB.prepare("UPDATE "+ledgerTable+" SET status='withdrawn' WHERE id=? AND "+ownerColumn+"=? AND status='available' AND EXISTS (SELECT 1 FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? AND status='success')").bind(row.id,userId,id,userId,hostType)));
+        await env.DB.batch(rows.map(row=>env.DB.prepare("UPDATE "+ledgerTable+" SET status='withdrawn' WHERE id=? AND "+ownerColumn+"=? AND status='available' AND EXISTS (SELECT 1 FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? AND status IN ('initiating','pending','otp_required','success'))").bind(row.id,userId,id,userId,hostType)));
+        await env.DB.prepare("UPDATE live_owner_payouts SET status='success',settled_at=COALESCE(settled_at,?),updated_at=? WHERE id=? AND status IN ('initiating','pending','otp_required') AND (SELECT COUNT(*) FROM live_owner_payout_items i JOIN "+ledgerTable+" l ON l.id=i.ledger_entry_id WHERE i.payout_id=? AND i.host_type=? AND l."+ownerColumn+"=? AND l.status='withdrawn')=source_ledger_count")
+          .bind(updated,updated,id,id,hostType,userId).run();
       }
       const persisted=await env.DB.prepare("SELECT status FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? LIMIT 1").bind(id,userId,hostType).first();
       const finalStatus=String(persisted?.status||status);
@@ -2435,15 +2439,21 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
     try{
       const result=await liveOwnerPaystackApi(env,"/transfer/finalize_transfer","POST",{transfer_code:payout.transfer_code,otp});
       const status=String(result?.status||"pending").toLowerCase()==="success"?"success":"pending",now=new Date().toISOString();
+      const persistedStatus=status==="success"?"pending":status;
       // Do not overwrite a terminal webhook result with a stale OTP-finalize response.
-      await env.DB.prepare("UPDATE live_owner_payouts SET status=?,updated_at=?,settled_at=CASE WHEN ?='success' THEN COALESCE(settled_at,?) ELSE settled_at END WHERE id=? AND status='otp_required'").bind(status,now,status,now,payoutId).run();
+      // Keep an API-reported success open until every reserved ledger row is withdrawn.
+      await env.DB.prepare("UPDATE live_owner_payouts SET status=?,updated_at=? WHERE id=? AND status='otp_required'").bind(persistedStatus,now,payoutId).run();
       const persisted=await env.DB.prepare("SELECT status FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? LIMIT 1").bind(payoutId,userId,hostType).first();
-      const finalStatus=String(persisted?.status||status);
-      if(finalStatus==="success"){
+      let finalStatus=String(persisted?.status||persistedStatus);
+      if(status==="success"&&finalStatus!=="success"){
         const table=hostType==="artist"?"live_artist_cash_ledger":"live_listener_cash_ledger";
         const owner=hostType==="artist"?"artist_user_id":"listener_user_id";
-        const items=await env.DB.prepare("SELECT ledger_entry_id FROM live_owner_payout_items WHERE payout_id=?").bind(payoutId).all();
-        await env.DB.batch((items.results||[]).map(item=>env.DB.prepare("UPDATE "+table+" SET status='withdrawn' WHERE id=? AND "+owner+"=? AND status='available' AND EXISTS (SELECT 1 FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? AND status='success')").bind(item.ledger_entry_id,userId,payoutId,userId,hostType)));
+        const items=await env.DB.prepare("SELECT ledger_entry_id FROM live_owner_payout_items WHERE payout_id=? AND host_type=?").bind(payoutId,hostType).all();
+        await env.DB.batch((items.results||[]).map(item=>env.DB.prepare("UPDATE "+table+" SET status='withdrawn' WHERE id=? AND "+owner+"=? AND status='available' AND EXISTS (SELECT 1 FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? AND status IN ('initiating','pending','otp_required','success'))").bind(item.ledger_entry_id,userId,payoutId,userId,hostType)));
+        await env.DB.prepare("UPDATE live_owner_payouts SET status='success',settled_at=COALESCE(settled_at,?),updated_at=? WHERE id=? AND status IN ('initiating','pending','otp_required') AND (SELECT COUNT(*) FROM live_owner_payout_items i JOIN "+table+" l ON l.id=i.ledger_entry_id WHERE i.payout_id=? AND i.host_type=? AND l."+owner+"=? AND l.status='withdrawn')=(SELECT source_ledger_count FROM live_owner_payouts WHERE id=?)")
+          .bind(now,now,payoutId,payoutId,hostType,userId,payoutId).run();
+        const refreshed=await env.DB.prepare("SELECT status FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? LIMIT 1").bind(payoutId,userId,hostType).first();
+        finalStatus=String(refreshed?.status||finalStatus);
       }
       const destination=await env.DB.prepare("SELECT bank_name,account_last4 FROM live_owner_payout_accounts WHERE user_id=? AND host_type=? LIMIT 1").bind(userId,hostType).first();
       return json({ok:true,payout_id:payoutId,status:finalStatus,amount_ngn:Number(payout.amount_ngn||0),bank_name:destination?.bank_name||"",account_last4:destination?.account_last4||""},finalStatus==="success"?200:202,cors);

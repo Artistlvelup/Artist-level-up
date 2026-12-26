@@ -1996,20 +1996,24 @@ async function paystackWebhookRoute(request, env) {
     if(!verifiedALU)return json({error:"LIVE payout webhook must be signed by the dedicated Artist Level Up Paystack account."},401);
     const reference=String(event?.data?.reference||"").trim();
     if(!reference)return json({error:"Missing payout reference"},400);
-    const payout=await env.DB.prepare("SELECT id,user_id,host_type,status,amount_ngn,currency,recipient_code FROM live_owner_payouts WHERE transfer_reference=? LIMIT 1").bind(reference).first();
+    const payout=await env.DB.prepare("SELECT id,user_id,host_type,status,amount_ngn,currency,recipient_code,source_ledger_count FROM live_owner_payouts WHERE transfer_reference=? LIMIT 1").bind(reference).first();
     if(!payout)return json({received:true},200);
     if(Number(event?.data?.amount)!==Number(payout.amount_ngn)*100||String(event?.data?.currency||"")!=="NGN"||(event?.data?.recipient?.recipient_code&&String(event.data.recipient.recipient_code)!==String(payout.recipient_code)))
       return json({error:"LIVE payout webhook details do not match the reserved payout."},400);
     const hostType=payout.host_type;
     const ledgerTable=hostType==="artist"?"live_artist_cash_ledger":"live_listener_cash_ledger";
     const ownerColumn=hostType==="artist"?"artist_user_id":"listener_user_id";
-    const items=await env.DB.prepare("SELECT ledger_entry_id FROM live_owner_payout_items WHERE payout_id=?").bind(payout.id).all();
+    const items=await env.DB.prepare("SELECT ledger_entry_id,amount_ngn FROM live_owner_payout_items WHERE payout_id=? AND host_type=?").bind(payout.id,hostType).all();
     const now=new Date().toISOString();
     const openStatuses=["initiating","pending","otp_required"];
     if(eventName==="transfer.success"){
       if(payout.status==="success")return json({received:true,duplicate:true},200);
       if(!openStatuses.includes(payout.status))return json({received:true,ignored:true},200);
-      const ops=(items.results||[]).map(item=>env.DB.prepare("UPDATE "+ledgerTable+" SET status='withdrawn' WHERE id=? AND "+ownerColumn+"=? AND status='available'").bind(item.ledger_entry_id,payout.user_id));
+      const reservedRows=items.results||[];
+      const reservedAmount=reservedRows.reduce((sum,item)=>sum+Number(item.amount_ngn||0),0);
+      if(reservedRows.length!==Number(payout.source_ledger_count)||reservedAmount!==Number(payout.amount_ngn))
+        return json({error:"LIVE payout reservation does not match the confirmed transfer. Settlement is paused for reconciliation."},409);
+      const ops=reservedRows.map(item=>env.DB.prepare("UPDATE "+ledgerTable+" SET status='withdrawn' WHERE id=? AND "+ownerColumn+"=? AND status='available'").bind(item.ledger_entry_id,payout.user_id));
       ops.push(env.DB.prepare("UPDATE live_owner_payouts SET status='success',transfer_code=COALESCE(?,transfer_code),failure_reason=NULL,updated_at=?,settled_at=? WHERE id=? AND status IN ('initiating','pending','otp_required')").bind(event?.data?.transfer_code?String(event.data.transfer_code):null,now,now,payout.id));
       await env.DB.batch(ops);
     }else if(eventName==="transfer.failed"){

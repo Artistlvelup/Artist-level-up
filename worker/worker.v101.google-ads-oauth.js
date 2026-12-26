@@ -1998,7 +1998,7 @@ async function paystackWebhookRoute(request, env) {
     if(!reference)return json({error:"Missing payout reference"},400);
     const payout=await env.DB.prepare("SELECT id,user_id,host_type,status,amount_ngn,currency,recipient_code,source_ledger_count FROM live_owner_payouts WHERE transfer_reference=? LIMIT 1").bind(reference).first();
     if(!payout)return json({received:true},200);
-    if(Number(event?.data?.amount)!==Number(payout.amount_ngn)*100||String(event?.data?.currency||"")!=="NGN"||(event?.data?.recipient?.recipient_code&&String(event.data.recipient.recipient_code)!==String(payout.recipient_code)))
+    if(Number(event?.data?.amount)!==Number(payout.amount_ngn)*100||String(event?.data?.currency||"")!=="NGN"||String(event?.data?.recipient?.recipient_code||"")!==String(payout.recipient_code))
       return json({error:"LIVE payout webhook details do not match the reserved payout."},400);
     const hostType=payout.host_type;
     const ledgerTable=hostType==="artist"?"live_artist_cash_ledger":"live_listener_cash_ledger";

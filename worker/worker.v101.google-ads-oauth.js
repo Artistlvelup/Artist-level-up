@@ -2417,7 +2417,15 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
       }
       const destination=await env.DB.prepare("SELECT bank_name,account_last4 FROM live_owner_payout_accounts WHERE user_id=? AND host_type=? LIMIT 1").bind(userId,hostType).first();
       return json({ok:true,payout_id:payoutId,status:finalStatus,amount_ngn:Number(payout.amount_ngn||0),bank_name:destination?.bank_name||"",account_last4:destination?.account_last4||""},finalStatus==="success"?200:202,cors);
-    }catch(e){return json({error:String(e?.message||"Could not confirm the payout OTP.")},422,cors);}
+    }catch(e){
+      const persisted=await env.DB.prepare("SELECT status FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? LIMIT 1").bind(payoutId,userId,hostType).first();
+      const finalStatus=String(persisted?.status||"otp_required");
+      if(finalStatus==="success"){
+        const destination=await env.DB.prepare("SELECT bank_name,account_last4 FROM live_owner_payout_accounts WHERE user_id=? AND host_type=? LIMIT 1").bind(userId,hostType).first();
+        return json({ok:true,payout_id:payoutId,status:"success",amount_ngn:Number(payout.amount_ngn||0),bank_name:destination?.bank_name||"",account_last4:destination?.account_last4||""},200,cors);
+      }
+      return json({error:String(e?.message||"Could not confirm the payout OTP."),payout_id:payoutId,status:finalStatus},422,cors);
+    }
   }
   if (action === "reconcile") {
     if(request.method!=="POST")return json({error:"Method not allowed"},405,cors);

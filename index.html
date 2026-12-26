@@ -9306,7 +9306,7 @@ window.addEventListener('hashchange',route);if(document.readyState==='loading')d
       const available=money(data.available_ngn),pending=money(data.pending_ngn);
       ['liveArtistAvailable','earningsAvailable'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=available;});
       ['liveArtistPending','earningsPending'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=pending;});
-      if(note)note.textContent='Verified artist-hosted LIVE gift earnings only. Minimum withdrawal ₦'+Number(data.minimum_withdrawal_ngn||50000).toLocaleString('en-NG')+'. Bank withdrawals are not enabled yet.';
+      if(note)note.textContent='Verified artist-hosted LIVE gift earnings only. Minimum withdrawal ₦'+Number(data.minimum_withdrawal_ngn||50000).toLocaleString('en-NG')+'. Bank payout requests are temporarily paused.';
     }catch(e){
       if(note)note.textContent=e?.message||'Could not load artist LIVE earnings.';
     }

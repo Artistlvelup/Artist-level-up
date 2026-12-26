@@ -2396,9 +2396,17 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
       await env.DB.prepare("UPDATE live_owner_payouts SET status='failed',failure_reason='Some earnings were already reserved by another payout.',updated_at=? WHERE id=?").bind(new Date().toISOString(),id).run();
       return json({error:"Some earnings are already included in another payout. Refresh your wallet and try again."},409,cors);
     }
+    const payoutDestination=await env.DB.prepare("SELECT p.recipient_code,a.bank_name,a.account_last4 FROM live_owner_payouts p LEFT JOIN live_owner_payout_accounts a ON a.user_id=p.user_id AND a.host_type=p.host_type AND a.recipient_code=p.recipient_code WHERE p.id=? AND p.user_id=? AND p.host_type=? AND p.status='initiating' LIMIT 1").bind(id,userId,hostType).first();
+    if(!payoutDestination?.recipient_code){
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM live_owner_payout_items WHERE payout_id=?").bind(id),
+        env.DB.prepare("UPDATE live_owner_payouts SET status='failed',failure_reason='Saved payout destination could not be confirmed before transfer.',updated_at=? WHERE id=? AND status='initiating'").bind(new Date().toISOString(),id)
+      ]);
+      return json({error:"The saved bank destination could not be confirmed. No transfer was sent and your earnings have been released back to your wallet."},409,cors);
+    }
     try{
       const transfer=await liveOwnerPaystackApi(env,"/transfer","POST",{
-        source:"balance",amount:amount*100,recipient:account.recipient_code,reason:"Artist Level Up "+hostType+" LIVE gift earnings",reference
+        source:"balance",amount:amount*100,recipient:payoutDestination.recipient_code,reason:"Artist Level Up "+hostType+" LIVE gift earnings",reference
       });
       const providerStatus=String(transfer?.status||"pending").toLowerCase();
       const status=providerStatus==="otp"?"otp_required":providerStatus==="success"?"success":"pending";
@@ -2417,7 +2425,7 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
       }
       const persisted=await env.DB.prepare("SELECT status FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? LIMIT 1").bind(id,userId,hostType).first();
       const finalStatus=String(persisted?.status||status);
-      return json({ok:true,payout_id:id,status:finalStatus,amount_ngn:amount,bank_name:account.bank_name,account_last4:account.account_last4},finalStatus==="success"?200:202,cors);
+      return json({ok:true,payout_id:id,status:finalStatus,amount_ngn:amount,bank_name:payoutDestination.bank_name||"",account_last4:payoutDestination.account_last4||"},finalStatus==="success"?200:202,cors);
     }catch(e){
       const providerMessage=String(e?.message||"Provider outcome requires reconciliation.");
       // A definitive insufficient-balance rejection means Paystack did not queue a transfer.

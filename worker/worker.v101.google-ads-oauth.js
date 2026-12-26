@@ -2363,8 +2363,13 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
       return json({error:"The dedicated Artist Level Up Paystack balance must cover the payout plus transfer charges and stamp duty. No payout was created and your earnings remain available.",available_balance_ngn:Number.isFinite(balanceKobo)?Math.floor(balanceKobo/100):0,required_ngn:requiredBalanceNgn,payout_ngn:amount,transfer_fee_ngn:transferFeeNgn,stamp_duty_ngn:stampDutyNgn},409,cors);
     const id=crypto.randomUUID(),reference="alu-live-"+crypto.randomUUID().replace(/-/g,"").toLowerCase(),now=new Date().toISOString();
     try {
-      await env.DB.prepare("INSERT INTO live_owner_payouts (id,user_id,host_type,amount_ngn,currency,transfer_reference,recipient_code,status,source_ledger_count,created_at,updated_at) VALUES (?,?,?,?,'NGN',?,?, 'initiating',?,?,?)")
-        .bind(id,userId,hostType,amount,reference,account.recipient_code,rows.length,now,now).run();
+      // Atomically bind this payout to the currently connected recipient. The
+      // bank may have changed after the earlier read while Paystack balance was checked.
+      // A stale recipient must never be used to create a transfer.
+      const created=await env.DB.prepare("INSERT INTO live_owner_payouts (id,user_id,host_type,amount_ngn,currency,transfer_reference,recipient_code,status,source_ledger_count,created_at,updated_at) SELECT ?,?,?,?,'NGN',?,a.recipient_code,'initiating',?,?,? FROM live_owner_payout_accounts a WHERE a.user_id=? AND a.host_type=? AND a.status='active' AND a.recipient_code=? AND NOT EXISTS (SELECT 1 FROM live_owner_payouts p WHERE p.user_id=? AND p.host_type=? AND p.status IN ('initiating','pending','otp_required'))")
+        .bind(id,userId,hostType,amount,reference,rows.length,now,now,userId,hostType,account.recipient_code,userId,hostType).run();
+      if(Number(created?.meta?.changes||0)!==1)
+        return json({error:"Your payout bank account changed or another payout started during this request. No transfer was created. Refresh your wallet and try again."},409,cors);
     } catch(e) {
       const message=String(e?.message||"");
       if(/unique|constraint/i.test(message))

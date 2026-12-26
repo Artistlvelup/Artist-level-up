@@ -2344,8 +2344,14 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
       return json({error:"The dedicated Artist Level Up Paystack balance could not be checked. No payout was created and your earnings remain available."},503,cors);
     }
     const balanceKobo=Number(ngnBalance?.balance);
-    if(!ngnBalance||!Number.isSafeInteger(balanceKobo)||balanceKobo<amount*100)
-      return json({error:"The dedicated Artist Level Up Paystack NGN balance is not enough for this payout yet. No payout was created and your earnings remain available.",available_balance_ngn:Number.isFinite(balanceKobo)?Math.floor(balanceKobo/100):0,required_ngn:amount},409,cors);
+    // Paystack deducts the Nigerian transfer fee and, for transfers of ₦10,000+,
+    // the statutory ₦50 stamp duty from the merchant balance in addition to the payout.
+    const transferFeeNgn=amount<=5000?10:amount<=50000?25:50;
+    const stampDutyNgn=amount>=10000?50:0;
+    const requiredBalanceNgn=amount+transferFeeNgn+stampDutyNgn;
+    const requiredBalanceKobo=requiredBalanceNgn*100;
+    if(!ngnBalance||!Number.isSafeInteger(balanceKobo)||balanceKobo<requiredBalanceKobo)
+      return json({error:"The dedicated Artist Level Up Paystack balance must cover the payout plus transfer charges and stamp duty. No payout was created and your earnings remain available.",available_balance_ngn:Number.isFinite(balanceKobo)?Math.floor(balanceKobo/100):0,required_ngn:requiredBalanceNgn,payout_ngn:amount,transfer_fee_ngn:transferFeeNgn,stamp_duty_ngn:stampDutyNgn},409,cors);
     const id=crypto.randomUUID(),reference="alu-live-"+crypto.randomUUID().replace(/-/g,"").toLowerCase(),now=new Date().toISOString();
     await env.DB.prepare("INSERT INTO live_owner_payouts (id,user_id,host_type,amount_ngn,currency,transfer_reference,recipient_code,status,source_ledger_count,created_at,updated_at) VALUES (?,?,?,?,'NGN',?,?, 'initiating',?,?,?)")
       .bind(id,userId,hostType,amount,reference,account.recipient_code,rows.length,now,now).run();

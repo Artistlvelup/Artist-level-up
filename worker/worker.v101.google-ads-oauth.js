@@ -2506,7 +2506,11 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
         const nextStatus=providerStatus==="otp"?"otp_required":"pending";
         await env.DB.prepare("UPDATE live_owner_payouts SET status=?,transfer_code=COALESCE(?,transfer_code),updated_at=? WHERE id=? AND status IN ('initiating','pending','otp_required')").bind(nextStatus,transferCode,now,payoutId).run();
       }
-      return json({ok:true,payout_id:payoutId,status:providerStatus==="success"?"success":providerStatus==="failed"?"failed":providerStatus==="reversed"?"reversed":providerStatus==="otp"?"otp_required":"pending",amount_ngn:Number(payout.amount_ngn),bank_name:(await env.DB.prepare("SELECT bank_name FROM live_owner_payout_accounts WHERE user_id=? AND host_type=? LIMIT 1").bind(userId,hostType).first())?.bank_name||"",account_last4:(await env.DB.prepare("SELECT account_last4 FROM live_owner_payout_accounts WHERE user_id=? AND host_type=? LIMIT 1").bind(userId,hostType).first())?.account_last4||""},200,cors);
+      const persisted=await env.DB.prepare("SELECT status FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? LIMIT 1").bind(payoutId,userId,hostType).first();
+      const finalStatus=String(persisted?.status||"pending");
+      const destination=await env.DB.prepare("SELECT bank_name,account_last4 FROM live_owner_payout_accounts WHERE user_id=? AND host_type=? LIMIT 1").bind(userId,hostType).first();
+      const settled=finalStatus==="success";
+      return json({ok:settled,payout_id:payoutId,status:finalStatus,amount_ngn:Number(payout.amount_ngn),bank_name:destination?.bank_name||"",account_last4:destination?.account_last4||"",...(providerStatus==="success"&&!settled?{message:"Paystack reports success, but not all reserved earnings rows are confirmed withdrawn. Earnings remain reserved while reconciliation is retried."}:{})},settled?200:202,cors);
     }catch(e){
       return json({error:"Paystack could not confirm the payout yet. Earnings remain reserved; do not request another payout.",payout_id:payoutId},202,cors);
     }

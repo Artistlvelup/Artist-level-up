@@ -2462,13 +2462,17 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
     let body;try{body=await readJson(request);}catch{return json({error:"Invalid JSON body"},400,cors);}
     const payoutId=cleanText(body?.payout_id,80,true);
     if(!payoutId)return json({error:"Payout reference is required."},400,cors);
-    const payout=await env.DB.prepare("SELECT id,user_id,host_type,amount_ngn,currency,transfer_reference,transfer_code,recipient_code,status FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? AND status IN ('initiating','pending','otp_required') LIMIT 1").bind(payoutId,userId,hostType).first();
+    const payout=await env.DB.prepare("SELECT id,user_id,host_type,amount_ngn,currency,transfer_reference,transfer_code,recipient_code,status FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? AND status IN ('initiating','pending','otp_required','success') LIMIT 1").bind(payoutId,userId,hostType).first();
     if(!payout)return json({error:"No payout awaiting reconciliation was found."},404,cors);
     try{
       const verified=await liveOwnerPaystackApi(env,"/transfer/verify/"+encodeURIComponent(payout.transfer_reference));
       if(String(verified?.reference||"")!==String(payout.transfer_reference)||Number(verified?.amount)!==Number(payout.amount_ngn)*100||String(verified?.currency||"")!=="NGN"||String(verified?.recipient?.recipient_code||"")!==String(payout.recipient_code))
         return json({error:"Paystack's transfer details do not match this payout. Earnings remain reserved for manual review.",payout_id:payoutId},409,cors);
       const providerStatus=String(verified?.status||"").toLowerCase();
+      // A successful payout is terminal unless Paystack explicitly confirms reversal.
+      // Never let a stale verify response downgrade a previously successful transfer.
+      if(payout.status==="success"&&providerStatus!=="reversed")
+        return json({ok:true,payout_id:payoutId,status:"success",amount_ngn:Number(payout.amount_ngn)},200,cors);
       const transferCode=verified?.transfer_code?String(verified.transfer_code):null;
       const now=new Date().toISOString();
       const ledgerTable=hostType==="artist"?"live_artist_cash_ledger":"live_listener_cash_ledger";

@@ -2399,7 +2399,7 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
       await env.DB.prepare("UPDATE live_owner_payouts SET transfer_code=COALESCE(?,transfer_code),status=?,updated_at=?,settled_at=CASE WHEN ?='success' THEN COALESCE(settled_at,?) ELSE settled_at END WHERE id=? AND status='initiating'")
         .bind(transferCode||null,status,updated,status,updated,id).run();
       if(status==="success"){
-        await env.DB.batch(rows.map(row=>env.DB.prepare("UPDATE "+ledgerTable+" SET status='withdrawn' WHERE id=? AND "+ownerColumn+"=? AND status='available'").bind(row.id,userId)));
+        await env.DB.batch(rows.map(row=>env.DB.prepare("UPDATE "+ledgerTable+" SET status='withdrawn' WHERE id=? AND "+ownerColumn+"=? AND status='available' AND EXISTS (SELECT 1 FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? AND status='success')").bind(row.id,userId,id,userId,hostType)));
       }
       const persisted=await env.DB.prepare("SELECT status FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? LIMIT 1").bind(id,userId,hostType).first();
       const finalStatus=String(persisted?.status||status);
@@ -2443,7 +2443,7 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
         const table=hostType==="artist"?"live_artist_cash_ledger":"live_listener_cash_ledger";
         const owner=hostType==="artist"?"artist_user_id":"listener_user_id";
         const items=await env.DB.prepare("SELECT ledger_entry_id FROM live_owner_payout_items WHERE payout_id=?").bind(payoutId).all();
-        await env.DB.batch((items.results||[]).map(item=>env.DB.prepare("UPDATE "+table+" SET status='withdrawn' WHERE id=? AND "+owner+"=? AND status='available'").bind(item.ledger_entry_id,userId)));
+        await env.DB.batch((items.results||[]).map(item=>env.DB.prepare("UPDATE "+table+" SET status='withdrawn' WHERE id=? AND "+owner+"=? AND status='available' AND EXISTS (SELECT 1 FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? AND status='success')").bind(item.ledger_entry_id,userId,payoutId,userId,hostType)));
       }
       const destination=await env.DB.prepare("SELECT bank_name,account_last4 FROM live_owner_payout_accounts WHERE user_id=? AND host_type=? LIMIT 1").bind(userId,hostType).first();
       return json({ok:true,payout_id:payoutId,status:finalStatus,amount_ngn:Number(payout.amount_ngn||0),bank_name:destination?.bank_name||"",account_last4:destination?.account_last4||""},finalStatus==="success"?200:202,cors);
@@ -2479,7 +2479,7 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
       const ownerColumn=hostType==="artist"?"artist_user_id":"listener_user_id";
       const items=await env.DB.prepare("SELECT ledger_entry_id FROM live_owner_payout_items WHERE payout_id=? AND host_type=?").bind(payoutId,hostType).all();
       if(providerStatus==="success"){
-        const ops=(items.results||[]).map(item=>env.DB.prepare("UPDATE "+ledgerTable+" SET status='withdrawn' WHERE id=? AND "+ownerColumn+"=? AND status='available'").bind(item.ledger_entry_id,userId));
+        const ops=(items.results||[]).map(item=>env.DB.prepare("UPDATE "+ledgerTable+" SET status='withdrawn' WHERE id=? AND "+ownerColumn+"=? AND status='available' AND EXISTS (SELECT 1 FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? AND status IN ('initiating','pending','otp_required'))").bind(item.ledger_entry_id,userId,payoutId,userId,hostType));
         ops.push(env.DB.prepare("UPDATE live_owner_payouts SET status='success',transfer_code=COALESCE(?,transfer_code),failure_reason=NULL,updated_at=?,settled_at=COALESCE(settled_at,?) WHERE id=? AND status IN ('initiating','pending','otp_required')").bind(transferCode,now,now,payoutId));
         await env.DB.batch(ops);
       }else if(providerStatus==="failed"){

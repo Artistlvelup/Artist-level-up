@@ -2388,7 +2388,10 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
       // Keep the reservation while the provider outcome is uncertain; releasing it here could permit a duplicate payment.
       await env.DB.prepare("UPDATE live_owner_payouts SET failure_reason=?,updated_at=? WHERE id=? AND status='initiating'")
         .bind(providerMessage.slice(0,300),new Date().toISOString(),id).run();
-      return json({error:"Paystack did not confirm the payout result. Your earnings are safely reserved while the payout is reconciled.",payout_id:id,status:"initiating"},202,cors);
+      // A webhook may have settled the payout while the API call was failing.
+      const persisted=await env.DB.prepare("SELECT status FROM live_owner_payouts WHERE id=? AND user_id=? AND host_type=? LIMIT 1").bind(id,userId,hostType).first();
+      const finalStatus=String(persisted?.status||"initiating");
+      return json({error:finalStatus==="success"?undefined:"Paystack did not confirm the payout result. Your earnings are safely reserved while the payout is reconciled.",payout_id:id,status:finalStatus},finalStatus==="success"?200:202,cors);
     }
   }
   if (action === "finalize") {

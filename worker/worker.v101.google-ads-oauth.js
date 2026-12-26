@@ -2320,8 +2320,13 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
       });
       if(!recipient?.recipient_code)throw new Error("Paystack did not return a payout recipient code.");
       const now=new Date().toISOString();
-      await env.DB.prepare("INSERT INTO live_owner_payout_accounts (user_id,host_type,recipient_code,bank_code,bank_name,account_name,account_last4,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,'active',?,?) ON CONFLICT(user_id,host_type) DO UPDATE SET recipient_code=excluded.recipient_code,bank_code=excluded.bank_code,bank_name=excluded.bank_name,account_name=excluded.account_name,account_last4=excluded.account_last4,status='active',updated_at=excluded.updated_at")
-        .bind(userId,hostType,recipient.recipient_code,bankCode,String(bank.name),String(resolved.account_name),account.slice(-4),now,now).run();
+      // Re-check atomically at write time: a payout may have started while Paystack
+      // was resolving the account and creating the recipient. Guard both first insert
+      // and conflict-update so a concurrent payout cannot have its destination changed.
+      const saved=await env.DB.prepare("INSERT INTO live_owner_payout_accounts (user_id,host_type,recipient_code,bank_code,bank_name,account_name,account_last4,status,created_at,updated_at) SELECT ?,?,?,?,?,?,?,'active',?,? WHERE NOT EXISTS (SELECT 1 FROM live_owner_payouts WHERE user_id=? AND host_type=? AND status IN ('initiating','pending','otp_required')) ON CONFLICT(user_id,host_type) DO UPDATE SET recipient_code=excluded.recipient_code,bank_code=excluded.bank_code,bank_name=excluded.bank_name,account_name=excluded.account_name,account_last4=excluded.account_last4,status='active',updated_at=excluded.updated_at WHERE NOT EXISTS (SELECT 1 FROM live_owner_payouts WHERE user_id=? AND host_type=? AND status IN ('initiating','pending','otp_required'))")
+        .bind(userId,hostType,recipient.recipient_code,bankCode,String(bank.name),String(resolved.account_name),account.slice(-4),now,now,userId,hostType,userId,hostType).run();
+      if(Number(saved?.meta?.changes||0)!==1)
+        return json({error:"A payout started while your bank account was being updated. Your existing payout bank was kept unchanged; wait for the payout to finish before changing it."},409,cors);
       return json({ok:true,connected:true,payout:{bank_name:String(bank.name),account_name:String(resolved.account_name),account_last4:account.slice(-4)}},201,cors);
     }catch(e){return json({error:String(e?.message||"Could not connect the LIVE payout account.")},503,cors);}
   }

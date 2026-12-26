@@ -2353,9 +2353,29 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
     if(!ngnBalance||!Number.isSafeInteger(balanceKobo)||balanceKobo<requiredBalanceKobo)
       return json({error:"The dedicated Artist Level Up Paystack balance must cover the payout plus transfer charges and stamp duty. No payout was created and your earnings remain available.",available_balance_ngn:Number.isFinite(balanceKobo)?Math.floor(balanceKobo/100):0,required_ngn:requiredBalanceNgn,payout_ngn:amount,transfer_fee_ngn:transferFeeNgn,stamp_duty_ngn:stampDutyNgn},409,cors);
     const id=crypto.randomUUID(),reference="alu-live-"+crypto.randomUUID().replace(/-/g,"").toLowerCase(),now=new Date().toISOString();
-    await env.DB.prepare("INSERT INTO live_owner_payouts (id,user_id,host_type,amount_ngn,currency,transfer_reference,recipient_code,status,source_ledger_count,created_at,updated_at) VALUES (?,?,?,?,'NGN',?,?, 'initiating',?,?,?)")
-      .bind(id,userId,hostType,amount,reference,account.recipient_code,rows.length,now,now).run();
-    await env.DB.batch(rows.map(row=>env.DB.prepare("INSERT OR IGNORE INTO live_owner_payout_items (payout_id,host_type,ledger_entry_id,amount_ngn,created_at) VALUES (?,?,?,?,?)").bind(id,hostType,row.id,Number(row.amount_ngn),now)));
+    try {
+      await env.DB.prepare("INSERT INTO live_owner_payouts (id,user_id,host_type,amount_ngn,currency,transfer_reference,recipient_code,status,source_ledger_count,created_at,updated_at) VALUES (?,?,?,?,'NGN',?,?, 'initiating',?,?,?)")
+        .bind(id,userId,hostType,amount,reference,account.recipient_code,rows.length,now,now).run();
+    } catch(e) {
+      const message=String(e?.message||"");
+      if(/unique|constraint/i.test(message))
+        return json({error:"A LIVE payout is already being created. Refresh the wallet and check payout status before trying again."},409,cors);
+      return json({error:"The payout could not be safely created. Your earnings remain available; please retry."},503,cors);
+    }
+    try {
+      await env.DB.batch(rows.map(row=>env.DB.prepare("INSERT OR IGNORE INTO live_owner_payout_items (payout_id,host_type,ledger_entry_id,amount_ngn,created_at) VALUES (?,?,?,?,?)").bind(id,hostType,row.id,Number(row.amount_ngn),now)));
+    } catch(e) {
+      // D1 batch is transactional. If reservation failed, verify whether any items
+      // exist before deciding whether it is safe to release the initiating payout.
+      const reservedAfterError=await env.DB.prepare("SELECT COUNT(*) AS count FROM live_owner_payout_items WHERE payout_id=? AND host_type=?").bind(id,hostType).first().catch(()=>null);
+      if(Number(reservedAfterError?.count||0)===0) {
+        await env.DB.prepare("UPDATE live_owner_payouts SET status='failed',failure_reason='Earnings reservation failed before transfer creation.',updated_at=? WHERE id=? AND status='initiating'").bind(new Date().toISOString(),id).run().catch(()=>{});
+        return json({error:"Your payout could not reserve the earnings, so no transfer was started. Refresh your wallet and try again.",payout_id:id,status:"failed"},503,cors);
+      }
+      // If the reservation state cannot be established, retain the payout and block
+      // another request until reconciliation confirms the provider state.
+      return json({error:"The earnings reservation needs reconciliation. No transfer was started; do not request another payout yet.",payout_id:id,status:"initiating"},202,cors);
+    }
     const reserved=await env.DB.prepare("SELECT ledger_entry_id,amount_ngn FROM live_owner_payout_items WHERE payout_id=? AND host_type=?").bind(id,hostType).all();
     if((reserved.results||[]).length!==rows.length){
       await env.DB.prepare("DELETE FROM live_owner_payout_items WHERE payout_id=?").bind(id).run();

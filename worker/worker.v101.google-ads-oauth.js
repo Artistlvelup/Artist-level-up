@@ -2432,7 +2432,7 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
       // Release this payout's reservation so the owner can retry after settlement/top-up.
       if(/balance.*not enough|insufficient.*balance|not enough.*balance/i.test(providerMessage)){
         await env.DB.batch([
-          env.DB.prepare("DELETE FROM live_owner_payout_items WHERE payout_id=?").bind(id),
+          env.DB.prepare("DELETE FROM live_owner_payout_items WHERE payout_id=? AND EXISTS (SELECT 1 FROM live_owner_payouts WHERE id=? AND status='initiating')").bind(id,id),
           env.DB.prepare("UPDATE live_owner_payouts SET status='failed',failure_reason=?,updated_at=? WHERE id=? AND status='initiating'").bind(providerMessage.slice(0,300),new Date().toISOString(),id)
         ]);
         return json({error:"Paystack rejected the transfer because the dedicated account balance, including fees, is insufficient. Your earnings are available again; retry after the account has settled.",payout_id:id,status:"failed"},409,cors);
@@ -2512,7 +2512,7 @@ async function liveOwnerPayoutRoute(request, env, userId, hostType, action) {
         await env.DB.batch(ops);
       }else if(providerStatus==="failed"){
         await env.DB.batch([
-          env.DB.prepare("DELETE FROM live_owner_payout_items WHERE payout_id=?").bind(payoutId),
+          env.DB.prepare("DELETE FROM live_owner_payout_items WHERE payout_id=? AND EXISTS (SELECT 1 FROM live_owner_payouts WHERE id=? AND status IN ('initiating','pending','otp_required'))").bind(payoutId,payoutId),
           env.DB.prepare("UPDATE live_owner_payouts SET status='failed',transfer_code=COALESCE(?,transfer_code),failure_reason=?,updated_at=? WHERE id=? AND status IN ('initiating','pending','otp_required')").bind(transferCode,String(verified?.failures||verified?.reason||"Paystack confirmed the transfer failed.").slice(0,300),now,payoutId)
         ]);
       }else if(providerStatus==="reversed"){

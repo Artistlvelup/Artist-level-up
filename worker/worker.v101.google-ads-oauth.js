@@ -4029,6 +4029,98 @@ async function createLiveKitAccessToken(env, userId, roomName, canPublish) {
   ));
   return { token: unsigned + "." + base64url(signature), serverUrl };
 }
+async function livePayoutDestinationRoute(request, env, session, url) {
+  const cors = corsHeaders(request, env);
+  const path = url.pathname;
+  if (path !== "/api/me/live/payout-destination") return null;
+  if (!session) return json({error:"Authentication required."},401,cors);
+  if (request.method === "GET") {
+    const rows = await env.DB.prepare(
+      "SELECT beneficiary_type,bank_name,account_name,account_last4,status,verified_at,created_at " +
+      "FROM live_payout_destinations WHERE user_id=? AND status='active' ORDER BY created_at DESC"
+    ).bind(session.user_id).all();
+    return json({ok:true,destinations:rows.results||[]},200,cors);
+  }
+  if (request.method !== "POST") return json({error:"Method not allowed."},405,cors);
+  if (env.LIVE_PAYOUT_DESTINATIONS_ENABLED !== "true") {
+    return json({error:"Bank destination registration is not enabled yet. No bank details were saved."},503,cors);
+  }
+  const secret = String(env.PAYSTACK_SECRET_KEY||"");
+  if (!secret) return json({error:"Paystack is not configured."},503,cors);
+  let body;
+  try { body = await readJson(request); } catch { return json({error:"Invalid request body."},400,cors); }
+  const type = body?.beneficiary_type;
+  const bankCode = String(body?.bank_code||"").trim();
+  const bankName = cleanText(body?.bank_name,100,true);
+  const accountNumber = String(body?.account_number||"").replace(/\s/g,"");
+  if (!["artist","listener"].includes(type) || !/^\d{3,10}$/.test(bankCode) ||
+      !bankName || !/^\d{10}$/.test(accountNumber)) {
+    return json({error:"Provide a valid beneficiary type, bank and 10-digit account number."},400,cors);
+  }
+  const user = await env.DB.prepare(
+    "SELECT u.status,c.email_verified_at FROM app_users u LEFT JOIN app_credentials c ON c.user_id=u.user_id WHERE u.user_id=? LIMIT 1"
+  ).bind(session.user_id).first();
+  if (!user || user.status !== "active" || !user.email_verified_at) {
+    return json({error:"An active account with verified email is required."},403,cors);
+  }
+  if (type === "artist") {
+    const artist = await env.DB.prepare(
+      "SELECT status,suspended FROM artists WHERE user_id=? LIMIT 1"
+    ).bind(session.user_id).first();
+    if (!artist || artist.status !== "approved" || Number(artist.suspended||0) !== 0) {
+      return json({error:"Only an approved, active artist can register an artist payout account."},403,cors);
+    }
+  } else {
+    const sub = await env.DB.prepare(
+      "SELECT plan,status,starts_at,expires_at FROM artist_pro_subscriptions WHERE user_id=? LIMIT 1"
+    ).bind(session.user_id).first();
+    if (!sub || sub.status !== "active" || !["Monthly","Yearly"].includes(sub.plan) ||
+        Date.parse(sub.starts_at)>Date.now() || Date.parse(sub.expires_at)<=Date.now()) {
+      return json({error:"Only a listener with an active Pro subscription can register listener LIVE payouts."},403,cors);
+    }
+  }
+  const headers = {Authorization:"Bearer "+secret,"Content-Type":"application/json"};
+  const resolveUrl = new URL("https://api.paystack.co/bank/resolve");
+  resolveUrl.searchParams.set("account_number",accountNumber);
+  resolveUrl.searchParams.set("bank_code",bankCode);
+  const resolvedResponse = await fetch(resolveUrl.toString(),{headers});
+  const resolved = await resolvedResponse.json().catch(()=>({}));
+  if (!resolvedResponse.ok || resolved.status !== true || !resolved.data?.account_name) {
+    return json({error:resolved.message||"Paystack could not verify this bank account."},422,cors);
+  }
+  const accountName = cleanText(resolved.data.account_name,120,true);
+  const recipientResponse = await fetch("https://api.paystack.co/transferrecipient",{
+    method:"POST",headers,
+    body:JSON.stringify({
+      type:"nuban",name:accountName,account_number:accountNumber,
+      bank_code:bankCode,currency:"NGN"
+    })
+  });
+  const recipient = await recipientResponse.json().catch(()=>({}));
+  if (!recipientResponse.ok || recipient.status !== true || !recipient.data?.recipient_code) {
+    return json({error:recipient.message||"Paystack could not create the verified transfer recipient."},422,cors);
+  }
+  const now = new Date().toISOString(), id = crypto.randomUUID();
+  try {
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE live_payout_destinations SET status='disabled',updated_at=? WHERE user_id=? AND beneficiary_type=? AND status='active'"
+      ).bind(now,session.user_id,type),
+      env.DB.prepare(
+        "INSERT INTO live_payout_destinations (id,user_id,beneficiary_type,bank_code,bank_name,account_name,account_last4,paystack_recipient_code,status,verified_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,'active',?,?,?)"
+      ).bind(id,session.user_id,type,bankCode,bankName,accountName,accountNumber.slice(-4),recipient.data.recipient_code,now,now,now)
+    ]);
+  } catch (error) {
+    return json({error:"The verified recipient could not be saved. Contact support before retrying."},409,cors);
+  }
+  return json({
+    ok:true,verified:true,beneficiary_type:type,bank_name:bankName,
+    account_name:accountName,account_last4:accountNumber.slice(-4),
+    message:"Bank account verified and saved. Payouts remain disabled until separately activated."
+  },201,cors);
+}
+__name(livePayoutDestinationRoute,"livePayoutDestinationRoute");
+
 async function listenerLiveRoute(request, env, session, url) {
   const cors = corsHeaders(request, env);
   const path = url.pathname;
@@ -4726,6 +4818,8 @@ var worker_default = {
         } else {
           const session = await validateSession(request, env);
           if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+          const payoutDestinationResult = await livePayoutDestinationRoute(request, env, session, url);
+          if (payoutDestinationResult) return payoutDestinationResult;
           const listenerResult = await listenerLiveRoute(request, env, session, url);
           if (listenerResult) return listenerResult;
           const result = await artistLiveRoute(request, env, session, url);

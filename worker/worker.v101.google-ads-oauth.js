@@ -4284,6 +4284,11 @@ async function livePayoutDestinationRoute(request, env, session, url) {
         message:"Payout request is reserved. Transfer response is pending reconciliation; do not submit another request."},202,cors);
     }
     if (!transferResponse.ok || transfer.status!==true || !transfer.data?.transfer_code) {
+      const definiteRejection = transferResponse.status>=400 && transferResponse.status<500 && transfer.status===false;
+      if (!definiteRejection) {
+        return json({ok:true,payout_id:payoutId,reference,status:"queued",amount_ngn:amountNgn,
+          message:"Paystack's response is uncertain. Earnings remain reserved while the transfer is reconciled; do not submit another payout."},202,cors);
+      }
       const reason=cleanText(transfer.message||"Paystack rejected the transfer.",240,true);
       await env.DB.batch([
         env.DB.prepare("UPDATE live_payout_requests SET status='failed',failure_reason=?,processed_at=?,updated_at=? WHERE id=? AND status='queued'").bind(reason,now,now,payoutId),

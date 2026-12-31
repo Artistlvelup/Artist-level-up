@@ -2024,8 +2024,8 @@ async function paystackWebhookRoute(request, env) {
       const failure = cleanText(event?.data?.reason||event?.data?.gateway_response||event.event,240,true);
       statements.push(
         env.DB.prepare("UPDATE live_payout_requests SET status=?,failure_reason=?,paystack_transfer_code=COALESCE(?,paystack_transfer_code),completed_at=?,updated_at=? WHERE id=? AND status IN ('queued','processing','success')").bind(failedStatus,failure,event?.data?.transfer_code||null,now,now,payout.id),
-        env.DB.prepare("UPDATE live_payout_ledger_claims SET status='released',updated_at=? WHERE payout_request_id=? AND status IN ('reserved','settled')").bind(now,payout.id),
-        env.DB.prepare("UPDATE "+ledgerTable+" SET status='available' WHERE id IN (SELECT ledger_row_id FROM live_payout_ledger_claims WHERE payout_request_id=?) AND status IN ('pending','withdrawn')").bind(payout.id)
+        env.DB.prepare("UPDATE live_payout_ledger_claims SET status='released',updated_at=? WHERE payout_request_id=? AND status IN ('reserved','settled') AND EXISTS (SELECT 1 FROM live_payout_requests WHERE id=? AND status=?)").bind(now,payout.id,payout.id,failedStatus),
+        env.DB.prepare("UPDATE "+ledgerTable+" SET status='available' WHERE id IN (SELECT ledger_row_id FROM live_payout_ledger_claims WHERE payout_request_id=? AND status='released') AND status IN ('pending','withdrawn') AND EXISTS (SELECT 1 FROM live_payout_requests WHERE id=? AND status=?)").bind(payout.id,payout.id,failedStatus)
       );
     }
     await env.DB.batch(statements);
@@ -4179,6 +4179,9 @@ async function livePayoutDestinationRoute(request, env, session, url) {
         env.DB.prepare("UPDATE "+ledgerTable+" SET status='withdrawn' WHERE id IN (SELECT ledger_row_id FROM live_payout_ledger_claims WHERE payout_request_id=?) AND status='pending'").bind(payout.id)
       );
     } else if (providerStatus === "failed" || providerStatus === "abandoned") {
+      if (payout.status === "success") {
+        return json({ok:true,reference,status:payout.status,provider_status:providerStatus,message:"A completed payout conflicts with Paystack's current failure response. Earnings remain settled while this discrepancy is reviewed."},409,cors);
+      }
       nextStatus = "failed";
       message = "Paystack confirms this payout failed. The eligible earnings have been released back to your available balance.";
       statements.push(

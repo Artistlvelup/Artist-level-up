@@ -160,6 +160,16 @@ jobs:
           assert db.execute("SELECT status FROM live_payout_requests WHERE id='artist-webhook-race'").fetchone()[0] == "success"
           assert db.execute("SELECT status FROM live_payout_ledger_claims WHERE payout_request_id='artist-webhook-race'").fetchone()[0] == "settled"
           assert db.execute("SELECT status FROM live_artist_cash_ledger WHERE id='artist-row-1'").fetchone()[0] == "withdrawn"
+          # A later reversal must restore the earnings, even after success.
+          db.execute("""UPDATE live_payout_requests SET status='reversed'
+            WHERE id='artist-webhook-race' AND status IN ('queued','processing','success')""")
+          db.execute("""UPDATE live_payout_ledger_claims SET status='released'
+            WHERE payout_request_id='artist-webhook-race' AND status IN ('reserved','settled')""")
+          db.execute("""UPDATE live_artist_cash_ledger SET status='available'
+            WHERE id IN (SELECT ledger_row_id FROM live_payout_ledger_claims
+              WHERE payout_request_id='artist-webhook-race') AND status IN ('pending','withdrawn')""")
+          assert db.execute("SELECT status FROM live_payout_requests WHERE id='artist-webhook-race'").fetchone()[0] == "reversed"
+          assert db.execute("SELECT status FROM live_artist_cash_ledger WHERE id='artist-row-1'").fetchone()[0] == "available"
 
           payout_request("listener-payout-1","listener-1","listener","dest-2",
                          "live_listener_cash_ledger","listener_user_id","listener-row-1")

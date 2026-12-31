@@ -4114,7 +4114,10 @@ async function livePayoutDestinationRoute(request, env, session, url) {
         "INSERT INTO live_payout_ledger_claims (id,payout_request_id,beneficiary_type,ledger_row_id,amount_ngn,status,created_at,updated_at) VALUES (?,?,?,?,?,'reserved',?,?) " +
         "ON CONFLICT(beneficiary_type,ledger_row_id) DO UPDATE SET payout_request_id=excluded.payout_request_id,amount_ngn=excluded.amount_ngn,status='reserved',updated_at=excluded.updated_at WHERE live_payout_ledger_claims.status='released'"
       ).bind(crypto.randomUUID(),payoutId,type,row.id,Number(row.amount_ngn),now,now));
-      statements.push(env.DB.prepare("UPDATE "+ledgerTable+" SET status='pending' WHERE id=? AND status='available'").bind(row.id));
+      statements.push(env.DB.prepare(
+        "UPDATE "+ledgerTable+" SET status='pending' WHERE id=? AND status='available' AND EXISTS (" +
+        "SELECT 1 FROM live_payout_ledger_claims WHERE payout_request_id=? AND beneficiary_type=? AND ledger_row_id=? AND status='reserved')"
+      ).bind(row.id,payoutId,type,row.id));
     }
     try { await env.DB.batch(statements); }
     catch (error) { return json({error:"Could not safely reserve your earnings. No transfer was started."},409,cors); }
@@ -4122,8 +4125,12 @@ async function livePayoutDestinationRoute(request, env, session, url) {
       "SELECT COUNT(*) AS row_count,COALESCE(SUM(amount_ngn),0) AS amount_ngn FROM live_payout_ledger_claims WHERE payout_request_id=? AND status='reserved'"
     ).bind(payoutId).first();
     if (Number(claimed?.row_count||0)!==earnings.length || Number(claimed?.amount_ngn||0)!==amountNgn) {
-      await env.DB.prepare("UPDATE live_payout_requests SET status='failed',failure_reason='Earnings were already reserved by another payout request.',processed_at=?,updated_at=? WHERE id=? AND status='queued'").bind(now,now,payoutId).run();
-      return json({error:"These earnings are already reserved by another payout request. No transfer was started."},409,cors);
+      await env.DB.batch([
+        env.DB.prepare("UPDATE live_payout_requests SET status='failed',failure_reason='Earnings were already reserved by another payout request.',processed_at=?,updated_at=? WHERE id=? AND status='queued'").bind(now,now,payoutId),
+        env.DB.prepare("UPDATE live_payout_ledger_claims SET status='released',updated_at=? WHERE payout_request_id=? AND status='reserved'").bind(now,payoutId),
+        env.DB.prepare("UPDATE "+ledgerTable+" SET status='available' WHERE id IN (SELECT ledger_row_id FROM live_payout_ledger_claims WHERE payout_request_id=? AND status='released') AND status='pending'").bind(payoutId)
+      ]);
+      return json({error:"These earnings were already reserved by another payout request. No transfer was started; any reservation created by this request has been released."},409,cors);
     }
     let transferResponse, transfer;
     try {

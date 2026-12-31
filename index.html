@@ -9369,7 +9369,7 @@ window.addEventListener('hashchange',route);if(document.readyState==='loading')d
       ]);
       artistData=earnings;artistDestination=(payout.destinations||[]).find(x=>x.beneficiary_type==='artist')||null;
       const latestArtistPayout=await latestPayoutStatus(payout,'artist');
-      set('aluArtistLiveLastPayout',latestArtistPayout?('Latest payout: '+money(latestArtistPayout.amount_ngn)+' · '+String(latestArtistPayout.status||'unknown').toUpperCase()+' · '+latestArtistPayout.reference):'No artist payout requests yet.');
+      set('aluArtistLiveLastPayout',latestArtistPayout?('Latest payout: '+money(latestArtistPayout.amount_ngn)+' · '+String(latestArtistPayout.status||'unknown').toUpperCase()+' · '+latestArtistPayout.reference+(latestArtistPayout.message?' · '+latestArtistPayout.message:'')):'No artist payout requests yet.');
       set('liveArtistAvailable',money(earnings.available_ngn));set('liveArtistPending',money(earnings.pending_ngn));
       set('earningsAvailable',money(earnings.available_ngn));set('earningsPending',money(earnings.pending_ngn));
       set('aluArtistWithdrawAvailable',money(earnings.available_ngn));set('aluArtistWithdrawPending',money(earnings.pending_ngn));
@@ -9401,7 +9401,7 @@ window.addEventListener('hashchange',route);if(document.readyState==='loading')d
       ]);
       listenerData=earnings;listenerDestination=(payout.destinations||[]).find(x=>x.beneficiary_type==='listener')||null;
       const latestListenerPayout=await latestPayoutStatus(payout,'listener');
-      set('aluListenerLiveLastPayout',latestListenerPayout?('Latest payout: '+money(latestListenerPayout.amount_ngn)+' · '+String(latestListenerPayout.status||'unknown').toUpperCase()+' · '+latestListenerPayout.reference):'No listener payout requests yet.');
+      set('aluListenerLiveLastPayout',latestListenerPayout?('Latest payout: '+money(latestListenerPayout.amount_ngn)+' · '+String(latestListenerPayout.status||'unknown').toUpperCase()+' · '+latestListenerPayout.reference+(latestListenerPayout.message?' · '+latestListenerPayout.message:'')):'No listener payout requests yet.');
       set('aluListenerLiveEarnedTotal',money(earnings.total_earned_ngn));
       set('aluListenerLiveEarnedAvailable',money(earnings.available_ngn));
       set('aluListenerLiveEarnedPending',money(earnings.pending_ngn));

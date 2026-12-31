@@ -1547,6 +1547,7 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
   <h3>🏦 Listener LIVE payout</h3>
   <p class="tiny muted" id="aluListenerLivePayoutFeatureStatus">Checking secure payout availability…</p>
   <p class="tiny muted" id="aluListenerLivePayoutDestination">No verified listener payout account saved.</p>
+  <p class="tiny muted" id="aluListenerLiveLastPayout" aria-live="polite">No listener payout requests yet.</p>
   <label for="aluListenerLiveBank">Nigerian bank</label>
   <select id="aluListenerLiveBank" disabled><option value="">Payout setup is not open yet</option></select>
   <label for="aluListenerLiveAccount">10-digit account number</label>
@@ -1646,6 +1647,7 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
       <p class="muted tiny">Paystack verifies your Nigerian bank account. Artist LIVE payouts use this destination only; Beat Marketplace producer payout details remain separate.</p>
       <p class="tiny muted" id="aluArtistLivePayoutFeatureStatus">Checking secure payout availability…</p>
       <p class="tiny muted" id="aluArtistLivePayoutDestination">No verified artist payout account saved.</p>
+      <p class="tiny muted" id="aluArtistLiveLastPayout" aria-live="polite">No artist payout requests yet.</p>
       <label for="aluArtistLiveBank">Nigerian bank</label><select id="aluArtistLiveBank" disabled><option value="">Payout setup is not open yet</option></select>
       <label for="aluArtistLiveAccount">10-digit account number</label><input id="aluArtistLiveAccount" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="Enter your bank account number" disabled/>
       <button class="btn primary full" id="aluArtistLiveSaveBank" type="button" disabled>🔐 Verify & Save Artist Bank</button>
@@ -9347,6 +9349,17 @@ window.addEventListener('hashchange',route);if(document.readyState==='loading')d
   function destinationText(d){
     return d?('Verified: '+d.account_name+' · '+d.bank_name+' · account ending '+d.account_last4):'No verified bank account saved yet.';
   }
+  async function latestPayoutStatus(payoutData,kind){
+    let latest=(payoutData.payouts||[]).find(item=>item.beneficiary_type===kind)||null;
+    if(!latest)return null;
+    if(['queued','processing'].includes(String(latest.status))){
+      try{
+        const checked=await gate().request('/api/me/live/payout-status?reference='+encodeURIComponent(latest.reference),'GET');
+        latest={...latest,...checked};
+      }catch(e){}
+    }
+    return latest;
+  }
   async function refreshArtist(){
     try{
       const g=gate();
@@ -9355,6 +9368,8 @@ window.addEventListener('hashchange',route);if(document.readyState==='loading')d
         g.request('/api/me/live/payout-destination','GET')
       ]);
       artistData=earnings;artistDestination=(payout.destinations||[]).find(x=>x.beneficiary_type==='artist')||null;
+      const latestArtistPayout=await latestPayoutStatus(payout,'artist');
+      set('aluArtistLiveLastPayout',latestArtistPayout?('Latest payout: '+money(latestArtistPayout.amount_ngn)+' · '+String(latestArtistPayout.status||'unknown').toUpperCase()+' · '+latestArtistPayout.reference):'No artist payout requests yet.');
       set('liveArtistAvailable',money(earnings.available_ngn));set('liveArtistPending',money(earnings.pending_ngn));
       set('earningsAvailable',money(earnings.available_ngn));set('earningsPending',money(earnings.pending_ngn));
       set('aluArtistWithdrawAvailable',money(earnings.available_ngn));set('aluArtistWithdrawPending',money(earnings.pending_ngn));
@@ -9385,6 +9400,8 @@ window.addEventListener('hashchange',route);if(document.readyState==='loading')d
         g.request('/api/me/live/payout-destination','GET')
       ]);
       listenerData=earnings;listenerDestination=(payout.destinations||[]).find(x=>x.beneficiary_type==='listener')||null;
+      const latestListenerPayout=await latestPayoutStatus(payout,'listener');
+      set('aluListenerLiveLastPayout',latestListenerPayout?('Latest payout: '+money(latestListenerPayout.amount_ngn)+' · '+String(latestListenerPayout.status||'unknown').toUpperCase()+' · '+latestListenerPayout.reference):'No listener payout requests yet.');
       set('aluListenerLiveEarnedTotal',money(earnings.total_earned_ngn));
       set('aluListenerLiveEarnedAvailable',money(earnings.available_ngn));
       set('aluListenerLiveEarnedPending',money(earnings.pending_ngn));

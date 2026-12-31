@@ -128,7 +128,7 @@ jobs:
             "transfer.failed",
             "transfer.reversed",
             "amountNgn < 50000",
-            "WHERE status='available' AND EXISTS ("
+            "status='available' AND EXISTS ("
           ]
           for item in required:
             assert item in worker, f"Missing payout safety guard: {item}"

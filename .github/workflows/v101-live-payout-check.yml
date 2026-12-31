@@ -5,6 +5,7 @@ on:
     paths:
       - "worker/worker.v101.google-ads-oauth.js"
       - "index.html"
+      - "admin-control/index.html"
       - "migrations/0021_live_artist_cash_ledger.sql"
       - "migrations/0024_listener_live_pro_hosting.sql"
       - "migrations/0025_live_payout_foundation.sql"
@@ -50,6 +51,26 @@ jobs:
                   raise SystemExit(f"Missing wallet UI control: {element_id}")
           PY
           node --check /tmp/alu-live-payout-wallet-ui.js
+      - name: Check V101 admin LIVE payout OTP screen JavaScript
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("admin-control/index.html").read_text()
+          scripts = re.findall(r'<script(?:\\s[^>]*)?>(.*?)</script>', html, re.S)
+          if not scripts:
+              raise SystemExit("Admin control-room script is missing")
+          Path("/tmp/alu-admin-control.js").write_text(scripts[-1])
+          for item in [
+              'data-view="livePayouts"',
+              'id="aluLivePayoutReference"',
+              'id="aluLivePayoutOtp"',
+              '/api/admin/live/payout-finalize'
+          ]:
+              if item not in html:
+                  raise SystemExit(f"Missing admin LIVE payout control: {item}")
+          PY
+          node --check /tmp/alu-admin-control.js
       - name: Validate payout schema, reservation safety and disabled-by-default gates
         run: |
           python3 - <<'PY'

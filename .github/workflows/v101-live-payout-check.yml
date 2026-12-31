@@ -1,0 +1,131 @@
+name: V101 LIVE payout safety checks
+
+on:
+  pull_request:
+    paths:
+      - "worker/worker.v101.google-ads-oauth.js"
+      - "migrations/0021_live_artist_cash_ledger.sql"
+      - "migrations/0024_listener_live_pro_hosting.sql"
+      - "migrations/0025_live_payout_foundation.sql"
+      - ".github/workflows/v101-live-payout-check.yml"
+  push:
+    branches:
+      - "work/v101-live-wallet-payouts-20261231"
+    paths:
+      - "worker/worker.v101.google-ads-oauth.js"
+      - "migrations/0025_live_payout_foundation.sql"
+      - ".github/workflows/v101-live-payout-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check V101 Worker JavaScript syntax
+        run: node --check worker/worker.v101.google-ads-oauth.js
+      - name: Validate payout schema, reservation safety and disabled-by-default gates
+        run: |
+          python3 - <<'PY'
+          import sqlite3
+          from pathlib import Path
+
+          db = sqlite3.connect(":memory:")
+          db.execute("PRAGMA foreign_keys=ON")
+          db.executescript("""
+          CREATE TABLE app_users(user_id TEXT PRIMARY KEY);
+          CREATE TABLE live_gift_transactions(id TEXT PRIMARY KEY);
+          """)
+          db.executescript(Path("migrations/0021_live_artist_cash_ledger.sql").read_text())
+          db.executescript(Path("migrations/0024_listener_live_pro_hosting.sql").read_text())
+          migration = Path("migrations/0025_live_payout_foundation.sql").read_text()
+          db.executescript(migration)
+          db.executescript(migration)
+
+          db.execute("INSERT INTO app_users(user_id) VALUES('artist-1'),('listener-1')")
+          db.execute("INSERT INTO live_gift_transactions(id) VALUES('artist-gift-1'),('listener-gift-1')")
+          db.execute("""INSERT INTO live_artist_cash_ledger
+            (id,transaction_id,artist_user_id,amount_ngn,coin_equivalent,status,created_at)
+            VALUES('artist-row-1','artist-gift-1','artist-1',60000,4000,'available','now')""")
+          db.execute("""INSERT INTO live_listener_cash_ledger
+            (id,transaction_id,listener_user_id,amount_ngn,coin_equivalent,status,created_at)
+            VALUES('listener-row-1','listener-gift-1','listener-1',60000,4000,'available','now')""")
+
+          db.execute("""INSERT INTO live_payout_destinations
+            (id,user_id,beneficiary_type,bank_code,bank_name,account_name,account_last4,
+             paystack_recipient_code,status,verified_at,created_at,updated_at)
+            VALUES('dest-1','artist-1','artist','035','WEMA','Artist One','1234',
+             'RCP_artist','active','now','now','now')""")
+          try:
+            db.execute("""INSERT INTO live_payout_destinations
+              (id,user_id,beneficiary_type,bank_code,bank_name,account_name,account_last4,
+               paystack_recipient_code,status,verified_at,created_at,updated_at)
+              VALUES('dest-2','artist-1','artist','035','WEMA','Artist One','5678',
+               'RCP_artist_2','active','now','now','now')""")
+          except sqlite3.IntegrityError:
+            pass
+          else:
+            raise AssertionError("Two active payout destinations for one beneficiary were accepted")
+
+          def payout_request(pid, uid, kind, dest, ledger_table, ledger_id):
+            db.execute("""INSERT INTO live_payout_requests
+              (id,user_id,beneficiary_type,destination_id,amount_ngn,currency,reference,status,requested_at,updated_at)
+              VALUES(?,?,?,?,60000,'NGN',?,'queued','now','now')""",
+              (pid,uid,kind,dest,pid))
+            db.execute("""INSERT INTO live_payout_ledger_claims
+              (id,payout_request_id,beneficiary_type,ledger_row_id,amount_ngn,status,created_at,updated_at)
+              VALUES(?,?,?,?,60000,'reserved','now','now')
+              ON CONFLICT(beneficiary_type,ledger_row_id) DO UPDATE SET
+                payout_request_id=excluded.payout_request_id,amount_ngn=excluded.amount_ngn,
+                status='reserved',updated_at=excluded.updated_at
+              WHERE live_payout_ledger_claims.status='released'""",
+              (pid+"-claim",pid,kind,ledger_id))
+            db.execute(f"""UPDATE {ledger_table} SET status='pending' WHERE id=? AND status='available'
+              AND EXISTS (SELECT 1 FROM live_payout_ledger_claims
+                WHERE payout_request_id=? AND beneficiary_type=? AND ledger_row_id=? AND status='reserved')""",
+              (ledger_id,pid,kind,ledger_id))
+
+          payout_request("artist-payout-1","artist-1","artist","dest-1",
+                         "live_artist_cash_ledger","artist-row-1")
+          assert db.execute("SELECT status FROM live_artist_cash_ledger WHERE id='artist-row-1'").fetchone()[0] == "pending"
+          payout_request("artist-payout-2","artist-1","artist","dest-1",
+                         "live_artist_cash_ledger","artist-row-1")
+          second_claims = db.execute("""SELECT COUNT(*) FROM live_payout_ledger_claims
+            WHERE payout_request_id='artist-payout-2' AND status='reserved'""").fetchone()[0]
+          assert second_claims == 0, "A competing payout must not claim the same earnings"
+          assert db.execute("SELECT status FROM live_artist_cash_ledger WHERE id='artist-row-1'").fetchone()[0] == "pending"
+
+          db.execute("""UPDATE live_payout_ledger_claims SET status='released',updated_at='now'
+            WHERE payout_request_id='artist-payout-1' AND status='reserved'""")
+          db.execute("""UPDATE live_artist_cash_ledger SET status='available'
+            WHERE id IN (SELECT ledger_row_id FROM live_payout_ledger_claims
+              WHERE payout_request_id='artist-payout-1' AND status='released') AND status='pending'""")
+          assert db.execute("SELECT status FROM live_artist_cash_ledger WHERE id='artist-row-1'").fetchone()[0] == "available"
+
+          payout_request("listener-payout-1","listener-1","listener","dest-1",
+                         "live_listener_cash_ledger","listener-row-1")
+          assert db.execute("SELECT status FROM live_listener_cash_ledger WHERE id='listener-row-1'").fetchone()[0] == "pending"
+          assert "account_number" not in {row[1] for row in db.execute("PRAGMA table_info(live_payout_destinations)")}
+
+          worker = Path("worker/worker.v101.google-ads-oauth.js").read_text()
+          required = [
+            'env.LIVE_PAYOUT_DESTINATIONS_ENABLED !== "true"',
+            'env.LIVE_PAYOUTS_ENABLED !== "true"',
+            'api.paystack.co/bank/resolve',
+            'api.paystack.co/transferrecipient',
+            'api.paystack.co/transfer',
+            "transfer.success",
+            "transfer.failed",
+            "transfer.reversed",
+            "amountNgn < 50000",
+            "WHERE status='available' AND EXISTS ("
+          ]
+          for item in required:
+            assert item in worker, f"Missing payout safety guard: {item}"
+          print("Payout schema, artist/listener reservation, conflict protection and feature gates passed.")
+          PY

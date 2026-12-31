@@ -200,6 +200,8 @@ jobs:
             'Number(transfer.data.amount) !== amountNgn*100',
             'String(transfer.data.currency||"") !== "NGN"',
             'String(transfer.data.reference||"") !== reference',
+            'Number(event?.data?.amount) !== Number(payout.amount_ngn)*100',
+            'String(event?.data?.currency||"") !== "NGN"',
             "const definiteRejection = transferResponse.status>=400 && transferResponse.status<500 && transfer.status===false",
             "Paystack's response is uncertain. Earnings remain reserved",
             "amountNgn < 50000",

@@ -188,6 +188,8 @@ jobs:
             'api.paystack.co/transfer/verify/',
             'api.paystack.co/transfer/finalize_transfer',
             '/api/admin/live/payout-finalize',
+            'url.pathname === "/api/admin/live/payout-finalize"',
+            '!/^\\d{4,8}$/.test(otp)',
             'session.role !== "admin"',
             'transfer.verify',
             "transfer.success",

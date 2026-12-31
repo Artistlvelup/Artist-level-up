@@ -4292,6 +4292,12 @@ async function livePayoutDestinationRoute(request, env, session, url) {
       ]);
       return json({error:reason,payout_id:payoutId},422,cors);
     }
+    if (String(transfer.data.reference||"") !== reference ||
+        Number(transfer.data.amount) !== amountNgn*100 ||
+        String(transfer.data.currency||"") !== "NGN") {
+      return json({ok:true,payout_id:payoutId,reference,status:"queued",amount_ngn:amountNgn,
+        message:"Paystack accepted a transfer response that does not match this payout. Earnings remain reserved while the transfer is reconciled; do not submit another payout."},202,cors);
+    }
     const paystackStatus=String(transfer.data.status||"pending").toLowerCase();
     const finalSuccess=paystackStatus==="success";
     const nextStatus=finalSuccess?"success":"processing";

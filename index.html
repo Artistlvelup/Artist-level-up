@@ -9352,7 +9352,7 @@ window.addEventListener('hashchange',route);if(document.readyState==='loading')d
   async function latestPayoutStatus(payoutData,kind){
     let latest=(payoutData.payouts||[]).find(item=>item.beneficiary_type===kind)||null;
     if(!latest)return null;
-    if(['queued','processing'].includes(String(latest.status))){
+    if(['queued','processing','success'].includes(String(latest.status))){
       try{
         const checked=await gate().request('/api/me/live/payout-status?reference='+encodeURIComponent(latest.reference),'GET');
         latest={...latest,...checked};

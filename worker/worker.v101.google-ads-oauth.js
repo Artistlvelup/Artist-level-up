@@ -4045,16 +4045,8 @@ async function livePayoutDestinationRoute(request, env, session, url) {
     try { body = await readJson(request); } catch { return json({error:"Invalid request body."},400,cors); }
     const type = body?.beneficiary_type;
     if (!["artist","listener"].includes(type)) return json({error:"Choose artist or listener payout."},400,cors);
-    if (type === "artist") {
-      const artist = await env.DB.prepare("SELECT status,suspended FROM artists WHERE user_id=? LIMIT 1").bind(session.user_id).first();
-      if (!artist || artist.status !== "approved" || Number(artist.suspended||0)!==0)
-        return json({error:"Only an approved, active artist can withdraw artist LIVE earnings."},403,cors);
-    } else {
-      const sub = await env.DB.prepare("SELECT plan,status,starts_at,expires_at FROM artist_pro_subscriptions WHERE user_id=? LIMIT 1").bind(session.user_id).first();
-      if (!sub || sub.status!=="active" || !["Monthly","Yearly"].includes(sub.plan) ||
-          Date.parse(sub.starts_at)>Date.now() || Date.parse(sub.expires_at)<=Date.now())
-        return json({error:"Only an active Pro listener can withdraw listener LIVE earnings."},403,cors);
-    }
+    const account = await env.DB.prepare("SELECT status FROM app_users WHERE user_id=? LIMIT 1").bind(session.user_id).first();
+    if (!account || account.status !== "active") return json({error:"An active account is required."},403,cors);
     const destination = await env.DB.prepare(
       "SELECT id,paystack_recipient_code FROM live_payout_destinations WHERE user_id=? AND beneficiary_type=? AND status='active' LIMIT 1"
     ).bind(session.user_id,type).first();
@@ -4086,6 +4078,13 @@ async function livePayoutDestinationRoute(request, env, session, url) {
     }
     try { await env.DB.batch(statements); }
     catch (error) { return json({error:"Could not safely reserve your earnings. No transfer was started."},409,cors); }
+    const claimed = await env.DB.prepare(
+      "SELECT COUNT(*) AS row_count,COALESCE(SUM(amount_ngn),0) AS amount_ngn FROM live_payout_ledger_claims WHERE payout_request_id=? AND status='reserved'"
+    ).bind(payoutId).first();
+    if (Number(claimed?.row_count||0)!==earnings.length || Number(claimed?.amount_ngn||0)!==amountNgn) {
+      await env.DB.prepare("UPDATE live_payout_requests SET status='failed',failure_reason='Earnings were already reserved by another payout request.',processed_at=?,updated_at=? WHERE id=? AND status='queued'").bind(now,now,payoutId).run();
+      return json({error:"These earnings are already reserved by another payout request. No transfer was started."},409,cors);
+    }
     let transferResponse, transfer;
     try {
       transferResponse = await fetch("https://api.paystack.co/transfer",{
@@ -4150,21 +4149,13 @@ async function livePayoutDestinationRoute(request, env, session, url) {
   if (!user || user.status !== "active" || !user.email_verified_at) {
     return json({error:"An active account with verified email is required."},403,cors);
   }
-  if (type === "artist") {
-    const artist = await env.DB.prepare(
-      "SELECT status,suspended FROM artists WHERE user_id=? LIMIT 1"
-    ).bind(session.user_id).first();
-    if (!artist || artist.status !== "approved" || Number(artist.suspended||0) !== 0) {
-      return json({error:"Only an approved, active artist can register an artist payout account."},403,cors);
-    }
-  } else {
-    const sub = await env.DB.prepare(
-      "SELECT plan,status,starts_at,expires_at FROM artist_pro_subscriptions WHERE user_id=? LIMIT 1"
-    ).bind(session.user_id).first();
-    if (!sub || sub.status !== "active" || !["Monthly","Yearly"].includes(sub.plan) ||
-        Date.parse(sub.starts_at)>Date.now() || Date.parse(sub.expires_at)<=Date.now()) {
-      return json({error:"Only a listener with an active Pro subscription can register listener LIVE payouts."},403,cors);
-    }
+  const earnedLedger = type === "artist" ? "live_artist_cash_ledger" : "live_listener_cash_ledger";
+  const earnedOwner = type === "artist" ? "artist_user_id" : "listener_user_id";
+  const hasEligibleEarnings = await env.DB.prepare(
+    "SELECT id FROM "+earnedLedger+" WHERE "+earnedOwner+"=? LIMIT 1"
+  ).bind(session.user_id).first();
+  if (!hasEligibleEarnings) {
+    return json({error:type==="artist" ? "No eligible artist LIVE earnings were found for this account." : "No eligible Pro listener LIVE earnings were found for this account."},403,cors);
   }
   const headers = {Authorization:"Bearer "+secret,"Content-Type":"application/json"};
   const resolveUrl = new URL("https://api.paystack.co/bank/resolve");

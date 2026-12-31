@@ -157,12 +157,16 @@ jobs:
           assert "account_number" not in {row[1] for row in db.execute("PRAGMA table_info(live_payout_destinations)")}
 
           worker = Path("worker/worker.v101.google-ads-oauth.js").read_text()
+          ui = Path("index.html").read_text()
+          assert "/api/me/live/payout-status?reference=" in ui, "Wallet UI must reconcile queued payouts"
           required = [
             'env.LIVE_PAYOUT_DESTINATIONS_ENABLED !== "true"',
             'env.LIVE_PAYOUTS_ENABLED !== "true"',
             'api.paystack.co/bank/resolve',
             'api.paystack.co/transferrecipient',
             'api.paystack.co/transfer',
+            'api.paystack.co/transfer/verify/',
+            'transfer.verify',
             "transfer.success",
             "transfer.failed",
             "transfer.reversed",

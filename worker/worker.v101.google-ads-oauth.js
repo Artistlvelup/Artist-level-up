@@ -1996,9 +1996,13 @@ async function paystackWebhookRoute(request, env) {
     const transferReference = String(event?.data?.reference||"").trim();
     if (!transferReference) return json({error:"Missing transfer reference."},400);
     const payout = await env.DB.prepare(
-      "SELECT id,beneficiary_type,status FROM live_payout_requests WHERE reference=? LIMIT 1"
+      "SELECT id,beneficiary_type,amount_ngn,status FROM live_payout_requests WHERE reference=? LIMIT 1"
     ).bind(transferReference).first();
     if (!payout) return json({received:true,ignored:true},200);
+    if (Number(event?.data?.amount) !== Number(payout.amount_ngn)*100 ||
+        String(event?.data?.currency||"") !== "NGN") {
+      return json({error:"Paystack transfer webhook amount or currency does not match the payout request."},409);
+    }
     const eventKey = String(event.event)+":"+transferReference+":"+String(event?.data?.transfer_code||event?.data?.id||"");
     const seen = await env.DB.prepare("SELECT id FROM live_payout_transfer_events WHERE event_key=? LIMIT 1").bind(eventKey).first();
     if (seen) return json({received:true,duplicate:true},200);

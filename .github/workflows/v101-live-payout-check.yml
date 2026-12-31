@@ -87,37 +87,47 @@ jobs:
              paystack_recipient_code,status,verified_at,created_at,updated_at)
             VALUES('dest-1','artist-1','artist','035','WEMA','Artist One','1234',
              'RCP_artist','active','now','now','now')""")
+          db.execute("""INSERT INTO live_payout_destinations
+            (id,user_id,beneficiary_type,bank_code,bank_name,account_name,account_last4,
+             paystack_recipient_code,status,verified_at,created_at,updated_at)
+            VALUES('dest-2','listener-1','listener','057','ZENITH','Listener One','5678',
+             'RCP_listener','active','now','now','now')""")
           try:
             db.execute("""INSERT INTO live_payout_destinations
               (id,user_id,beneficiary_type,bank_code,bank_name,account_name,account_last4,
                paystack_recipient_code,status,verified_at,created_at,updated_at)
-              VALUES('dest-2','artist-1','artist','035','WEMA','Artist One','5678',
-               'RCP_artist_2','active','now','now','now')""")
+              VALUES('dest-3','artist-1','artist','035','WEMA','Artist One','9999',
+               'RCP_artist_3','active','now','now','now')""")
           except sqlite3.IntegrityError:
             pass
           else:
             raise AssertionError("Two active payout destinations for one beneficiary were accepted")
 
-          def payout_request(pid, uid, kind, dest, ledger_table, ledger_id):
+          def payout_request(pid, uid, kind, dest, ledger_table, owner_column, ledger_id):
             db.execute("""INSERT INTO live_payout_requests
               (id,user_id,beneficiary_type,destination_id,amount_ngn,currency,reference,status,requested_at,updated_at)
               VALUES(?,?,?,?,60000,'NGN',?,'queued','now','now')""",
               (pid,uid,kind,dest,pid))
-            db.execute("""INSERT INTO live_payout_ledger_claims
+            claim_sql = f"""INSERT INTO live_payout_ledger_claims
               (id,payout_request_id,beneficiary_type,ledger_row_id,amount_ngn,status,created_at,updated_at)
-              VALUES(?,?,?,?,60000,'reserved','now','now')
+              SELECT lower(hex(randomblob(16))),?,?,l.id,l.amount_ngn,'reserved','now','now'
+              FROM {ledger_table} l
+              WHERE l.{owner_column}=? AND l.status='available'
+                AND NOT EXISTS (SELECT 1 FROM live_payout_ledger_claims c
+                  WHERE c.beneficiary_type=? AND c.ledger_row_id=l.id AND c.status IN ('reserved','settled'))
               ON CONFLICT(beneficiary_type,ledger_row_id) DO UPDATE SET
                 payout_request_id=excluded.payout_request_id,amount_ngn=excluded.amount_ngn,
                 status='reserved',updated_at=excluded.updated_at
-              WHERE live_payout_ledger_claims.status='released'""",
-              (pid+"-claim",pid,kind,ledger_id))
-            db.execute(f"""UPDATE {ledger_table} SET status='pending' WHERE id=? AND status='available'
-              AND EXISTS (SELECT 1 FROM live_payout_ledger_claims
-                WHERE payout_request_id=? AND beneficiary_type=? AND ledger_row_id=? AND status='reserved')""",
-              (ledger_id,pid,kind,ledger_id))
+              WHERE live_payout_ledger_claims.status='released'"""
+            db.execute(claim_sql,(pid,kind,uid,kind))
+            db.execute(f"""UPDATE {ledger_table} SET status='pending'
+              WHERE {owner_column}=? AND status='available'
+                AND id IN (SELECT ledger_row_id FROM live_payout_ledger_claims
+                  WHERE payout_request_id=? AND beneficiary_type=? AND status='reserved')""",
+              (uid,pid,kind))
 
           payout_request("artist-payout-1","artist-1","artist","dest-1",
-                         "live_artist_cash_ledger","artist-row-1")
+                         "live_artist_cash_ledger","artist_user_id","artist-row-1")
           assert db.execute("SELECT status FROM live_artist_cash_ledger WHERE id='artist-row-1'").fetchone()[0] == "pending"
           payout_request("artist-payout-2","artist-1","artist","dest-1",
                          "live_artist_cash_ledger","artist-row-1")
@@ -151,8 +161,8 @@ jobs:
           assert db.execute("SELECT status FROM live_payout_ledger_claims WHERE payout_request_id='artist-webhook-race'").fetchone()[0] == "settled"
           assert db.execute("SELECT status FROM live_artist_cash_ledger WHERE id='artist-row-1'").fetchone()[0] == "withdrawn"
 
-          payout_request("listener-payout-1","listener-1","listener","dest-1",
-                         "live_listener_cash_ledger","listener-row-1")
+          payout_request("listener-payout-1","listener-1","listener","dest-2",
+                         "live_listener_cash_ledger","listener_user_id","listener-row-1")
           assert db.execute("SELECT status FROM live_listener_cash_ledger WHERE id='listener-row-1'").fetchone()[0] == "pending"
           assert "account_number" not in {row[1] for row in db.execute("PRAGMA table_info(live_payout_destinations)")}
 

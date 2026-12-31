@@ -4172,7 +4172,13 @@ async function livePayoutDestinationRoute(request, env, session, url) {
       "SELECT beneficiary_type,bank_name,account_name,account_last4,status,verified_at,created_at " +
       "FROM live_payout_destinations WHERE user_id=? AND status='active' ORDER BY created_at DESC"
     ).bind(session.user_id).all();
-    return json({ok:true,destinations:rows.results||[]},200,cors);
+    return json({
+      ok:true,
+      destinations:rows.results||[],
+      destination_registration_enabled:env.LIVE_PAYOUT_DESTINATIONS_ENABLED==="true",
+      payouts_enabled:env.LIVE_PAYOUTS_ENABLED==="true",
+      minimum_withdrawal_ngn:50000
+    },200,cors);
   }
   if (request.method !== "POST") return json({error:"Method not allowed."},405,cors);
   if (env.LIVE_PAYOUT_DESTINATIONS_ENABLED !== "true") {

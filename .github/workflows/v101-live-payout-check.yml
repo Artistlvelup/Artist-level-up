@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "worker/worker.v101.google-ads-oauth.js"
+      - "index.html"
       - "migrations/0021_live_artist_cash_ledger.sql"
       - "migrations/0024_listener_live_pro_hosting.sql"
       - "migrations/0025_live_payout_foundation.sql"
@@ -13,6 +14,7 @@ on:
       - "work/v101-live-wallet-payouts-20261231"
     paths:
       - "worker/worker.v101.google-ads-oauth.js"
+      - "index.html"
       - "migrations/0025_live_payout_foundation.sql"
       - ".github/workflows/v101-live-payout-check.yml"
 
@@ -29,6 +31,25 @@ jobs:
           node-version: "22"
       - name: Check V101 Worker JavaScript syntax
         run: node --check worker/worker.v101.google-ads-oauth.js
+      - name: Check artist and listener payout wallet UI JavaScript
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("index.html").read_text()
+          match = re.search(r'<script id="aluLivePayoutWalletUIV101">(.*?)</script>', html, re.S)
+          if not match:
+              raise SystemExit("LIVE payout wallet UI script is missing")
+          Path("/tmp/alu-live-payout-wallet-ui.js").write_text(match.group(1))
+          for element_id in [
+              "aluArtistLiveBank", "aluArtistLiveAccount", "aluArtistLiveSaveBank",
+              "aluArtistLiveRequestPayout", "aluListenerLiveBank", "aluListenerLiveAccount",
+              "aluListenerLiveSaveBank", "aluListenerLiveRequestPayout"
+          ]:
+              if f'id="{element_id}"' not in html:
+                  raise SystemExit(f"Missing wallet UI control: {element_id}")
+          PY
+          node --check /tmp/alu-live-payout-wallet-ui.js
       - name: Validate payout schema, reservation safety and disabled-by-default gates
         run: |
           python3 - <<'PY'

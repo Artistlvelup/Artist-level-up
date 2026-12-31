@@ -4072,8 +4072,87 @@ async function createLiveKitAccessToken(env, userId, roomName, canPublish) {
 async function livePayoutDestinationRoute(request, env, session, url) {
   const cors = corsHeaders(request, env);
   const path = url.pathname;
-  if (path !== "/api/me/live/payout-destination" && path !== "/api/me/live/payout-request") return null;
+  if (path !== "/api/me/live/payout-destination" && path !== "/api/me/live/payout-request" && path !== "/api/me/live/payout-status") return null;
   if (!session) return json({error:"Authentication required."},401,cors);
+  if (path === "/api/me/live/payout-status") {
+    if (request.method !== "GET") return json({error:"Method not allowed."},405,cors);
+    const reference = cleanText(url.searchParams.get("reference"),120,true);
+    if (!reference) return json({error:"A payout reference is required."},400,cors);
+    const payout = await env.DB.prepare(
+      "SELECT id,beneficiary_type,amount_ngn,status,paystack_transfer_code FROM live_payout_requests WHERE user_id=? AND reference=? LIMIT 1"
+    ).bind(session.user_id,reference).first();
+    if (!payout) return json({error:"Payout request not found."},404,cors);
+    if (["success","failed","reversed","cancelled"].includes(String(payout.status))) {
+      return json({ok:true,reference,status:payout.status,amount_ngn:Number(payout.amount_ngn),message:"This payout already has a final status."},200,cors);
+    }
+    const secret = String(env.PAYSTACK_SECRET_KEY||"");
+    if (!secret) return json({error:"Paystack is not configured."},503,cors);
+    let verifyResponse, verified;
+    try {
+      verifyResponse = await fetch("https://api.paystack.co/transfer/verify/"+encodeURIComponent(reference),{
+        headers:{Authorization:"Bearer "+secret,"Accept":"application/json"}
+      });
+      verified = await verifyResponse.json().catch(()=>({}));
+    } catch (error) {
+      return json({ok:true,reference,status:payout.status,provider_status:"unavailable",message:"Paystack status could not be checked. Your earnings remain reserved; check again later."},202,cors);
+    }
+    if (!verifyResponse.ok || verified.status !== true || !verified.data) {
+      if (verifyResponse.status === 404) {
+        return json({ok:true,reference,status:payout.status,provider_status:"not_found",message:"Paystack has not recorded this transfer yet. Your earnings remain reserved; check again later. Do not submit another payout."},200,cors);
+      }
+      return json({error:verified.message||"Paystack could not verify this payout yet."},502,cors);
+    }
+    const transfer = verified.data;
+    if (String(transfer.reference||"") !== reference ||
+        Number(transfer.amount) !== Number(payout.amount_ngn)*100 ||
+        String(transfer.currency||"") !== "NGN") {
+      return json({error:"Paystack transfer reference, amount or currency does not match this payout request."},409,cors);
+    }
+    const providerStatus = String(transfer.status||"").toLowerCase();
+    const ledgerTable = payout.beneficiary_type==="artist" ? "live_artist_cash_ledger" : "live_listener_cash_ledger";
+    const now = new Date().toISOString();
+    const transferCode = transfer.transfer_code||null;
+    const eventKey = "verify:"+reference+":"+providerStatus+":"+String(transferCode||"");
+    const statements = [
+      env.DB.prepare("INSERT OR IGNORE INTO live_payout_transfer_events (id,payout_request_id,event_key,event_type,payload_json,received_at) VALUES (?,?,?,?,?,?)")
+        .bind(crypto.randomUUID(),payout.id,eventKey,"transfer.verify",JSON.stringify({reference,status:providerStatus,transfer_code:transferCode}),now)
+    ];
+    let nextStatus = payout.status;
+    let message = "Paystack is still processing this transfer. Your earnings remain reserved.";
+    if (providerStatus === "success") {
+      nextStatus = "success";
+      message = "Paystack confirms this payout was successful.";
+      statements.push(
+        env.DB.prepare("UPDATE live_payout_requests SET status='success',paystack_transfer_code=COALESCE(?,paystack_transfer_code),completed_at=COALESCE(completed_at,?),updated_at=? WHERE id=? AND status IN ('queued','processing')").bind(transferCode,now,now,payout.id),
+        env.DB.prepare("UPDATE live_payout_ledger_claims SET status='settled',updated_at=? WHERE payout_request_id=? AND status='reserved'").bind(now,payout.id),
+        env.DB.prepare("UPDATE "+ledgerTable+" SET status='withdrawn' WHERE id IN (SELECT ledger_row_id FROM live_payout_ledger_claims WHERE payout_request_id=?) AND status='pending'").bind(payout.id)
+      );
+    } else if (providerStatus === "failed" || providerStatus === "abandoned") {
+      nextStatus = "failed";
+      message = "Paystack confirms this payout failed. The eligible earnings have been released back to your available balance.";
+      statements.push(
+        env.DB.prepare("UPDATE live_payout_requests SET status='failed',failure_reason=?,paystack_transfer_code=COALESCE(?,paystack_transfer_code),completed_at=?,updated_at=? WHERE id=? AND status IN ('queued','processing')").bind(cleanText(transfer.failures?.message||transfer.gateway_response||providerStatus,240,true),transferCode,now,now,payout.id),
+        env.DB.prepare("UPDATE live_payout_ledger_claims SET status='released',updated_at=? WHERE payout_request_id=? AND status='reserved'").bind(now,payout.id),
+        env.DB.prepare("UPDATE "+ledgerTable+" SET status='available' WHERE id IN (SELECT ledger_row_id FROM live_payout_ledger_claims WHERE payout_request_id=?) AND status='pending'").bind(payout.id)
+      );
+    } else if (providerStatus === "reversed") {
+      nextStatus = "reversed";
+      message = "Paystack confirms this payout was reversed. The eligible earnings have been returned to your available balance.";
+      statements.push(
+        env.DB.prepare("UPDATE live_payout_requests SET status='reversed',failure_reason='Paystack transfer reversed.',paystack_transfer_code=COALESCE(?,paystack_transfer_code),completed_at=?,updated_at=? WHERE id=? AND status IN ('queued','processing','success')").bind(transferCode,now,now,payout.id),
+        env.DB.prepare("UPDATE live_payout_ledger_claims SET status='released',updated_at=? WHERE payout_request_id=? AND status IN ('reserved','settled')").bind(now,payout.id),
+        env.DB.prepare("UPDATE "+ledgerTable+" SET status='available' WHERE id IN (SELECT ledger_row_id FROM live_payout_ledger_claims WHERE payout_request_id=?) AND status IN ('pending','withdrawn')").bind(payout.id)
+      );
+    } else {
+      nextStatus = "processing";
+      if (providerStatus === "otp") message = "Paystack requires the account owner to approve this transfer with an OTP. Your earnings remain reserved; do not submit another payout.";
+      statements.push(
+        env.DB.prepare("UPDATE live_payout_requests SET status='processing',paystack_transfer_code=COALESCE(?,paystack_transfer_code),processed_at=COALESCE(processed_at,?),updated_at=? WHERE id=? AND status='queued'").bind(transferCode,now,now,payout.id)
+      );
+    }
+    await env.DB.batch(statements);
+    return json({ok:true,reference,status:nextStatus,provider_status:providerStatus,amount_ngn:Number(payout.amount_ngn),message},200,cors);
+  }
   if (path === "/api/me/live/payout-request") {
     if (request.method !== "POST") return json({error:"Method not allowed."},405,cors);
     if (env.LIVE_PAYOUTS_ENABLED !== "true") {

@@ -195,6 +195,8 @@ jobs:
             "transfer.success",
             "transfer.failed",
             "transfer.reversed",
+            'const allowedPriorStatuses = failedStatus==="reversed" ? "(' + "'queued','processing','success'" + ')" : "(' + "'queued','processing'" + ')"',
+            'payout.status === "success"',
             "amountNgn < 50000",
             "INSERT INTO live_payout_ledger_claims",
             "lower(hex(randomblob(16)))",

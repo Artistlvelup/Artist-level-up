@@ -4082,7 +4082,7 @@ async function livePayoutDestinationRoute(request, env, session, url) {
       "SELECT id,beneficiary_type,amount_ngn,status,paystack_transfer_code FROM live_payout_requests WHERE user_id=? AND reference=? LIMIT 1"
     ).bind(session.user_id,reference).first();
     if (!payout) return json({error:"Payout request not found."},404,cors);
-    if (["success","failed","reversed","cancelled"].includes(String(payout.status))) {
+    if (["failed","reversed","cancelled"].includes(String(payout.status))) {
       return json({ok:true,reference,status:payout.status,amount_ngn:Number(payout.amount_ngn),message:"This payout already has a final status."},200,cors);
     }
     const secret = String(env.PAYSTACK_SECRET_KEY||"");

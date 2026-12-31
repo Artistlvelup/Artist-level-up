@@ -4247,13 +4247,20 @@ async function livePayoutDestinationRoute(request, env, session, url) {
       message:finalSuccess?"Payout completed.":"Paystack is processing your transfer."},201,cors);
   }
   if (request.method === "GET") {
-    const rows = await env.DB.prepare(
-      "SELECT beneficiary_type,bank_name,account_name,account_last4,status,verified_at,created_at " +
-      "FROM live_payout_destinations WHERE user_id=? AND status='active' ORDER BY created_at DESC"
-    ).bind(session.user_id).all();
+    const [rows,payouts] = await Promise.all([
+      env.DB.prepare(
+        "SELECT beneficiary_type,bank_name,account_name,account_last4,status,verified_at,created_at " +
+        "FROM live_payout_destinations WHERE user_id=? AND status='active' ORDER BY created_at DESC"
+      ).bind(session.user_id).all(),
+      env.DB.prepare(
+        "SELECT beneficiary_type,reference,amount_ngn,status,requested_at,updated_at FROM live_payout_requests " +
+        "WHERE user_id=? ORDER BY requested_at DESC LIMIT 10"
+      ).bind(session.user_id).all()
+    ]);
     return json({
       ok:true,
       destinations:rows.results||[],
+      payouts:payouts.results||[],
       destination_registration_enabled:env.LIVE_PAYOUT_DESTINATIONS_ENABLED==="true",
       payouts_enabled:env.LIVE_PAYOUTS_ENABLED==="true",
       minimum_withdrawal_ngn:50000

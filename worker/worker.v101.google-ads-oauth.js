@@ -4072,8 +4072,59 @@ async function createLiveKitAccessToken(env, userId, roomName, canPublish) {
 async function livePayoutDestinationRoute(request, env, session, url) {
   const cors = corsHeaders(request, env);
   const path = url.pathname;
-  if (path !== "/api/me/live/payout-destination" && path !== "/api/me/live/payout-request" && path !== "/api/me/live/payout-status") return null;
+  if (path !== "/api/me/live/payout-destination" && path !== "/api/me/live/payout-request" && path !== "/api/me/live/payout-status" && path !== "/api/admin/live/payout-finalize") return null;
   if (!session) return json({error:"Authentication required."},401,cors);
+  if (path === "/api/admin/live/payout-finalize") {
+    if (request.method !== "POST") return json({error:"Method not allowed."},405,cors);
+    if (session.role !== "admin") return json({error:"Admin access required."},403,cors);
+    if (env.LIVE_PAYOUTS_ENABLED !== "true") return json({error:"LIVE payouts are not enabled."},503,cors);
+    const secret = String(env.PAYSTACK_SECRET_KEY||"");
+    if (!secret) return json({error:"Paystack is not configured."},503,cors);
+    let body;
+    try { body = await readJson(request); } catch { return json({error:"Invalid request body."},400,cors); }
+    const reference = cleanText(body?.reference,120,true);
+    const otp = String(body?.otp||"").trim();
+    if (!reference || !/^\\d{4,8}$/.test(otp)) return json({error:"Provide the payout reference and valid OTP."},400,cors);
+    const payout = await env.DB.prepare(
+      "SELECT id,beneficiary_type,amount_ngn,paystack_transfer_code,status FROM live_payout_requests WHERE reference=? LIMIT 1"
+    ).bind(reference).first();
+    if (!payout) return json({error:"Payout request not found."},404,cors);
+    if (!payout.paystack_transfer_code) return json({error:"This payout has no transfer awaiting OTP approval."},409,cors);
+    if (!["queued","processing"].includes(String(payout.status))) return json({error:"This payout is not awaiting approval."},409,cors);
+    let finalizeResponse, finalized;
+    try {
+      finalizeResponse = await fetch("https://api.paystack.co/transfer/finalize_transfer",{
+        method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},
+        body:JSON.stringify({transfer_code:payout.paystack_transfer_code,otp})
+      });
+      finalized = await finalizeResponse.json().catch(()=>({}));
+    } catch (error) {
+      return json({ok:true,reference,status:payout.status,message:"Paystack approval response is pending. Earnings remain reserved; verify the payout status before retrying."},202,cors);
+    }
+    if (!finalizeResponse.ok || finalized.status !== true || !finalized.data) {
+      return json({error:finalized.message||"Paystack could not finalize this transfer. Earnings remain reserved."},422,cors);
+    }
+    const transfer = finalized.data;
+    if (String(transfer.reference||"") !== reference ||
+        String(transfer.transfer_code||"") !== String(payout.paystack_transfer_code) ||
+        Number(transfer.amount) !== Number(payout.amount_ngn)*100 ||
+        String(transfer.currency||"") !== "NGN") {
+      return json({error:"Paystack transfer details do not match this payout request. Earnings remain reserved."},409,cors);
+    }
+    const providerStatus = String(transfer.status||"pending").toLowerCase();
+    const now = new Date().toISOString();
+    const ledgerTable = payout.beneficiary_type==="artist" ? "live_artist_cash_ledger" : "live_listener_cash_ledger";
+    if (providerStatus === "success") {
+      await env.DB.batch([
+        env.DB.prepare("UPDATE live_payout_requests SET status='success',completed_at=COALESCE(completed_at,?),updated_at=? WHERE id=? AND status IN ('queued','processing')").bind(now,now,payout.id),
+        env.DB.prepare("UPDATE live_payout_ledger_claims SET status='settled',updated_at=? WHERE payout_request_id=? AND status='reserved'").bind(now,payout.id),
+        env.DB.prepare("UPDATE "+ledgerTable+" SET status='withdrawn' WHERE id IN (SELECT ledger_row_id FROM live_payout_ledger_claims WHERE payout_request_id=?) AND status='pending'").bind(payout.id)
+      ]);
+    } else {
+      await env.DB.prepare("UPDATE live_payout_requests SET status='processing',processed_at=COALESCE(processed_at,?),updated_at=? WHERE id=? AND status='queued'").bind(now,now,payout.id).run();
+    }
+    return json({ok:true,reference,status:providerStatus,message:providerStatus==="success"?"Paystack approved the transfer.":"Paystack accepted the OTP; the transfer is processing."},200,cors);
+  }
   if (path === "/api/me/live/payout-status") {
     if (request.method !== "GET") return json({error:"Method not allowed."},405,cors);
     const reference = cleanText(url.searchParams.get("reference"),120,true);

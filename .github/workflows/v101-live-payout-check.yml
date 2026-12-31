@@ -191,6 +191,8 @@ jobs:
             'url.pathname === "/api/admin/live/payout-finalize"',
             '!/^\\d{4,8}$/.test(otp)',
             'session.role !== "admin"',
+            'live-payout-otp:',
+            'Wait 15 minutes before trying again.',
             'transfer.verify',
             "transfer.success",
             "transfer.failed",

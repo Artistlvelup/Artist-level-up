@@ -2022,8 +2022,9 @@ async function paystackWebhookRoute(request, env) {
     } else {
       const failedStatus = event.event==="transfer.reversed" ? "reversed" : "failed";
       const failure = cleanText(event?.data?.reason||event?.data?.gateway_response||event.event,240,true);
+      const allowedPriorStatuses = failedStatus==="reversed" ? "('queued','processing','success')" : "('queued','processing')";
       statements.push(
-        env.DB.prepare("UPDATE live_payout_requests SET status=?,failure_reason=?,paystack_transfer_code=COALESCE(?,paystack_transfer_code),completed_at=?,updated_at=? WHERE id=? AND status IN ('queued','processing','success')").bind(failedStatus,failure,event?.data?.transfer_code||null,now,now,payout.id),
+        env.DB.prepare("UPDATE live_payout_requests SET status=?,failure_reason=?,paystack_transfer_code=COALESCE(?,paystack_transfer_code),completed_at=?,updated_at=? WHERE id=? AND status IN "+allowedPriorStatuses).bind(failedStatus,failure,event?.data?.transfer_code||null,now,now,payout.id),
         env.DB.prepare("UPDATE live_payout_ledger_claims SET status='released',updated_at=? WHERE payout_request_id=? AND status IN ('reserved','settled') AND EXISTS (SELECT 1 FROM live_payout_requests WHERE id=? AND status=?)").bind(now,payout.id,payout.id,failedStatus),
         env.DB.prepare("UPDATE "+ledgerTable+" SET status='available' WHERE id IN (SELECT ledger_row_id FROM live_payout_ledger_claims WHERE payout_request_id=? AND status='released') AND status IN ('pending','withdrawn') AND EXISTS (SELECT 1 FROM live_payout_requests WHERE id=? AND status=?)").bind(payout.id,payout.id,failedStatus)
       );

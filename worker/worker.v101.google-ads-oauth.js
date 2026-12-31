@@ -4186,18 +4186,20 @@ async function livePayoutDestinationRoute(request, env, session, url) {
     const statements = [
       env.DB.prepare(
         "INSERT INTO live_payout_requests (id,user_id,beneficiary_type,destination_id,amount_ngn,currency,reference,status,requested_at,updated_at) VALUES (?,?,?, ?,?,'NGN',?,'queued',?,?)"
-      ).bind(payoutId,session.user_id,type,destination.id,amountNgn,reference,now,now)
+      ).bind(payoutId,session.user_id,type,destination.id,amountNgn,reference,now,now),
+      env.DB.prepare(
+        "INSERT INTO live_payout_ledger_claims (id,payout_request_id,beneficiary_type,ledger_row_id,amount_ngn,status,created_at,updated_at) " +
+        "SELECT lower(hex(randomblob(16))),?,?,l.id,l.amount_ngn,'reserved',?,? FROM "+ledgerTable+" l " +
+        "WHERE l."+ownerColumn+"=? AND l.status='available' " +
+        "AND NOT EXISTS (SELECT 1 FROM live_payout_ledger_claims c WHERE c.beneficiary_type=? AND c.ledger_row_id=l.id AND c.status IN ('reserved','settled')) " +
+        "ON CONFLICT(beneficiary_type,ledger_row_id) DO UPDATE SET payout_request_id=excluded.payout_request_id,amount_ngn=excluded.amount_ngn,status='reserved',updated_at=excluded.updated_at " +
+        "WHERE live_payout_ledger_claims.status='released'"
+      ).bind(payoutId,type,now,now,session.user_id,type),
+      env.DB.prepare(
+        "UPDATE "+ledgerTable+" SET status='pending' WHERE "+ownerColumn+"=? AND status='available' " +
+        "AND id IN (SELECT ledger_row_id FROM live_payout_ledger_claims WHERE payout_request_id=? AND beneficiary_type=? AND status='reserved')"
+      ).bind(session.user_id,payoutId,type)
     ];
-    for (const row of earnings) {
-      statements.push(env.DB.prepare(
-        "INSERT INTO live_payout_ledger_claims (id,payout_request_id,beneficiary_type,ledger_row_id,amount_ngn,status,created_at,updated_at) VALUES (?,?,?,?,?,'reserved',?,?) " +
-        "ON CONFLICT(beneficiary_type,ledger_row_id) DO UPDATE SET payout_request_id=excluded.payout_request_id,amount_ngn=excluded.amount_ngn,status='reserved',updated_at=excluded.updated_at WHERE live_payout_ledger_claims.status='released'"
-      ).bind(crypto.randomUUID(),payoutId,type,row.id,Number(row.amount_ngn),now,now));
-      statements.push(env.DB.prepare(
-        "UPDATE "+ledgerTable+" SET status='pending' WHERE id=? AND status='available' AND EXISTS (" +
-        "SELECT 1 FROM live_payout_ledger_claims WHERE payout_request_id=? AND beneficiary_type=? AND ledger_row_id=? AND status='reserved')"
-      ).bind(row.id,payoutId,type,row.id));
-    }
     try { await env.DB.batch(statements); }
     catch (error) { return json({error:"Could not safely reserve your earnings. No transfer was started."},409,cors); }
     const claimed = await env.DB.prepare(

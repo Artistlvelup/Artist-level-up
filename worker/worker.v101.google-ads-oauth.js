@@ -4160,7 +4160,7 @@ async function livePayoutDestinationRoute(request, env, session, url) {
     const finalSuccess=paystackStatus==="success";
     const nextStatus=finalSuccess?"success":"processing";
     await env.DB.batch([
-      env.DB.prepare("UPDATE live_payout_requests SET status=?,paystack_transfer_code=?,processed_at=?,completed_at=?,updated_at=? WHERE id=?").bind(nextStatus,transfer.data.transfer_code,now,finalSuccess?now:null,now,payoutId),
+      env.DB.prepare("UPDATE live_payout_requests SET status=?,paystack_transfer_code=?,processed_at=?,completed_at=?,updated_at=? WHERE id=? AND status='queued'").bind(nextStatus,transfer.data.transfer_code,now,finalSuccess?now:null,now,payoutId),
       env.DB.prepare("UPDATE live_payout_ledger_claims SET status=?,updated_at=? WHERE payout_request_id=? AND status='reserved'").bind(finalSuccess?"settled":"reserved",now,payoutId),
       ...(finalSuccess?[env.DB.prepare("UPDATE "+ledgerTable+" SET status='withdrawn' WHERE id IN (SELECT ledger_row_id FROM live_payout_ledger_claims WHERE payout_request_id=?) AND status='pending'").bind(payoutId)]:[])
     ]);

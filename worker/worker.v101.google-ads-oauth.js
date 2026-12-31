@@ -4084,7 +4084,7 @@ async function livePayoutDestinationRoute(request, env, session, url) {
     try { body = await readJson(request); } catch { return json({error:"Invalid request body."},400,cors); }
     const reference = cleanText(body?.reference,120,true);
     const otp = String(body?.otp||"").trim();
-    if (!reference || !/^\\d{4,8}$/.test(otp)) return json({error:"Provide the payout reference and valid OTP."},400,cors);
+    if (!reference || !/^\d{4,8}$/.test(otp)) return json({error:"Provide the payout reference and valid OTP."},400,cors);
     const payout = await env.DB.prepare(
       "SELECT id,beneficiary_type,amount_ngn,paystack_transfer_code,status FROM live_payout_requests WHERE reference=? LIMIT 1"
     ).bind(reference).first();
@@ -5079,7 +5079,7 @@ var worker_default = {
       return json({ error: "Authentication service is not configured" }, 503, cors);
     }
     try {
-      if (url.pathname === "/api/live/discover" || url.pathname === "/api/me/wallet" || url.pathname === "/api/admin/live/financials" || url.pathname.startsWith("/api/me/live/") || url.pathname.startsWith("/api/live/") || url.pathname.startsWith("/api/private-message-rooms/")) {
+      if (url.pathname === "/api/live/discover" || url.pathname === "/api/me/wallet" || url.pathname === "/api/admin/live/financials" || url.pathname === "/api/admin/live/payout-finalize" || url.pathname.startsWith("/api/me/live/") || url.pathname.startsWith("/api/live/") || url.pathname.startsWith("/api/private-message-rooms/")) {
         if (url.pathname === "/api/live/discover" && request.method === "GET") {
           const listenerResult = await listenerLiveRoute(request, env, null, url);
           if (listenerResult) return listenerResult;

@@ -130,7 +130,7 @@ jobs:
                          "live_artist_cash_ledger","artist_user_id","artist-row-1")
           assert db.execute("SELECT status FROM live_artist_cash_ledger WHERE id='artist-row-1'").fetchone()[0] == "pending"
           payout_request("artist-payout-2","artist-1","artist","dest-1",
-                         "live_artist_cash_ledger","artist-row-1")
+                         "live_artist_cash_ledger","artist_user_id","artist-row-1")
           second_claims = db.execute("""SELECT COUNT(*) FROM live_payout_ledger_claims
             WHERE payout_request_id='artist-payout-2' AND status='reserved'""").fetchone()[0]
           assert second_claims == 0, "A competing payout must not claim the same earnings"
@@ -144,7 +144,7 @@ jobs:
           assert db.execute("SELECT status FROM live_artist_cash_ledger WHERE id='artist-row-1'").fetchone()[0] == "available"
 
           payout_request("artist-webhook-race","artist-1","artist","dest-1",
-                         "live_artist_cash_ledger","artist-row-1")
+                         "live_artist_cash_ledger","artist_user_id","artist-row-1")
           db.execute("""UPDATE live_payout_requests SET status='success'
             WHERE id='artist-webhook-race' AND status IN ('queued','processing')""")
           db.execute("""UPDATE live_payout_ledger_claims SET status='settled'

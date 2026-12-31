@@ -4096,6 +4096,10 @@ async function livePayoutDestinationRoute(request, env, session, url) {
     if (!payout) return json({error:"Payout request not found."},404,cors);
     if (!payout.paystack_transfer_code) return json({error:"This payout has no transfer awaiting OTP approval."},409,cors);
     if (!["queued","processing"].includes(String(payout.status))) return json({error:"This payout is not awaiting approval."},409,cors);
+    const otpAttemptNow = Math.floor(Date.now()/1000);
+    if (!await rateAllowed(env,"live-payout-otp:"+session.user_id+":"+reference,otpAttemptNow)) {
+      return json({error:"Too many OTP approval attempts. Wait 15 minutes before trying again."},429,cors);
+    }
     let finalizeResponse, finalized;
     try {
       finalizeResponse = await fetch("https://api.paystack.co/transfer/finalize_transfer",{

@@ -1542,7 +1542,21 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
   <p class="muted"><b>No payment is being requested yet.</b> We will open checkout only after the YouTube delivery process is ready, tested and verified.</p>
 </div>
 </section>
-<section class="page" id="customerWallet"><span class="pill">CUSTOMER WALLET</span><h1>My Coins &amp; Wallet 🪙</h1><div class="hero" style="border:2px solid var(--gold);background:linear-gradient(135deg,#211b05,#15161c)"><div class="muted">Available LIVE coins</div><div id="aluCustomerWalletBalance" style="font-size:36px;font-weight:900">—</div><p class="tiny muted" id="aluCustomerWalletBalanceNote">Sign in to view your secure coin balance.</p><button class="btn primary full" id="aluCustomerWalletBuyCoinsBtn" type="button" disabled>Buy Coins — Coming Soon</button><p class="tiny muted" style="margin-bottom:0">Your coin balance is the same wallet used when sending gifts in LIVE. Coin purchases are not open yet.</p></div><div class="card"><h2>How your coins work</h2><p class="muted">Use ALU coins to send virtual gifts during LIVE broadcasts. Coins are for gifting and are not cash withdrawals.</p></div><div class="card" id="aluListenerLiveEarningsCard"><h2>🔴 My Listener LIVE Earnings</h2><p class="muted" id="aluListenerLiveEarningsStatus">Loading your listener-hosted LIVE gift earnings…</p><div class="grid3"><div class="stat"><span class="muted">Total earned</span><b id="aluListenerLiveEarnedTotal">₦0</b></div><div class="stat"><span class="muted">Available</span><b id="aluListenerLiveEarnedAvailable">₦0</b></div><div class="stat"><span class="muted">Pending</span><b id="aluListenerLiveEarnedPending">₦0</b></div></div><p class="tiny muted">These earnings come only from gifts received during your listener-hosted LIVE sessions. Withdrawals are not enabled yet.</p></div></section>
+<section class="page" id="customerWallet"><span class="pill">CUSTOMER WALLET</span><h1>My Coins &amp; Wallet 🪙</h1><div class="hero" style="border:2px solid var(--gold);background:linear-gradient(135deg,#211b05,#15161c)"><div class="muted">Available LIVE coins</div><div id="aluCustomerWalletBalance" style="font-size:36px;font-weight:900">—</div><p class="tiny muted" id="aluCustomerWalletBalanceNote">Sign in to view your secure coin balance.</p><button class="btn primary full" id="aluCustomerWalletBuyCoinsBtn" type="button" disabled>Buy Coins — Coming Soon</button><p class="tiny muted" style="margin-bottom:0">Your coin balance is the same wallet used when sending gifts in LIVE. Coin purchases are not open yet.</p></div><div class="card"><h2>How your coins work</h2><p class="muted">Use ALU coins to send virtual gifts during LIVE broadcasts. Coins are for gifting and are not cash withdrawals.</p></div><div class="card" id="aluListenerLiveEarningsCard"><h2>🔴 My Listener LIVE Earnings</h2><p class="muted" id="aluListenerLiveEarningsStatus">Loading your listener-hosted LIVE gift earnings…</p><div class="grid3"><div class="stat"><span class="muted">Total earned</span><b id="aluListenerLiveEarnedTotal">₦0</b></div><div class="stat"><span class="muted">Available</span><b id="aluListenerLiveEarnedAvailable">₦0</b></div><div class="stat"><span class="muted">Pending</span><b id="aluListenerLiveEarnedPending">₦0</b></div></div><p class="tiny muted">These earnings come only from gifts received during your listener-hosted LIVE sessions. Only eligible Pro listener-host earnings can be withdrawn.</p>
+<div class="card" id="aluListenerLivePayoutCard" style="margin-top:14px;background:rgba(255,255,255,.035)">
+  <h3>🏦 Listener LIVE payout</h3>
+  <p class="tiny muted" id="aluListenerLivePayoutFeatureStatus">Checking secure payout availability…</p>
+  <p class="tiny muted" id="aluListenerLivePayoutDestination">No verified listener payout account saved.</p>
+  <label for="aluListenerLiveBank">Nigerian bank</label>
+  <select id="aluListenerLiveBank" disabled><option value="">Payout setup is not open yet</option></select>
+  <label for="aluListenerLiveAccount">10-digit account number</label>
+  <input id="aluListenerLiveAccount" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="Enter your bank account number" disabled/>
+  <button class="btn full" id="aluListenerLiveSaveBank" type="button" disabled>🔐 Verify & Save Listener Bank</button>
+  <p class="tiny muted" id="aluListenerLiveBankMessage" aria-live="polite"></p>
+  <div class="listrow"><div class="grow"><b>Minimum withdrawal</b><div class="tiny muted">All available eligible listener LIVE earnings</div></div><b>₦50,000</b></div>
+  <button class="btn primary full" id="aluListenerLiveRequestPayout" type="button" disabled>💸 Request Listener LIVE Payout</button>
+  <p class="tiny muted" id="aluListenerLiveWithdrawMessage" aria-live="polite"></p>
+</div></div></section>
 <style id="aluArtistWalletRoomV101">
 /* Expand the Wallet Room beyond the compact mobile app frame on wider screens */
 .app:has(#wallet.active){max-width:900px}
@@ -1618,21 +1632,24 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
   <div class="wallet-room-panel" data-wallet-panel="withdraw" hidden>
     <button class="btn wallet-room-back" type="button" data-wallet-room="overview">← Wallet Overview</button>
     <div class="card" style="border:2px solid var(--gold);background:linear-gradient(135deg,#211b05,#15161c)">
-      <h2>💸 Withdraw Your Earnings</h2><p class="muted"><b>Minimum withdrawal: ₦50,000.</b> Only available, verified LIVE gift earnings count. Pending earnings do not count. Withdrawal requests will open after secure server-side payout processing is completed.</p>
-      <div class="card" style="margin:10px 0;background:rgba(255,255,255,.035)"><span class="pill">🏦 YOUR PAYOUT ACCOUNT</span><div class="tiny muted" id="withdrawAccountStatus" style="margin-top:8px">Secure payout-account saving is not open yet.</div></div>
-      <label>Amount (₦)</label><input id="withdrawAmount" inputmode="numeric" min="50000" placeholder="Minimum ₦50,000" type="number" disabled/>
-      <label>Payout method</label><select id="withdrawMethod" disabled><option>Bank Transfer</option></select>
-      <button class="btn primary full" type="button" disabled>Withdrawals coming after secure payout setup</button>
+      <h2>💸 Withdraw Your LIVE Earnings</h2>
+      <p class="muted"><b>Minimum withdrawal: ₦50,000.</b> Only available artist LIVE gift earnings count. Pending earnings are excluded. A payout request transfers all currently available eligible earnings to your verified bank account.</p>
+      <div class="grid3"><div class="stat"><span class="muted">Available</span><b id="aluArtistWithdrawAvailable">₦0</b></div><div class="stat"><span class="muted">Pending</span><b id="aluArtistWithdrawPending">₦0</b></div><div class="stat"><span class="muted">Minimum</span><b>₦50,000</b></div></div>
+      <div class="card" style="margin:10px 0;background:rgba(255,255,255,.035)"><span class="pill">🏦 VERIFIED PAYOUT ACCOUNT</span><div class="tiny muted" id="withdrawAccountStatus" style="margin-top:8px">Checking your payout account…</div><button class="btn full" type="button" data-wallet-room="payout">Manage bank account</button></div>
+      <button class="btn primary full" id="aluArtistLiveRequestPayout" type="button" disabled>💸 Request Artist LIVE Payout</button>
+      <p class="tiny muted" id="aluArtistLiveWithdrawMessage" aria-live="polite"></p>
     </div>
   </div>
   <div class="wallet-room-panel" data-wallet-panel="payout" hidden>
     <button class="btn wallet-room-back" type="button" data-wallet-room="overview">← Wallet Overview</button>
-    <div class="card"><h2>🏦 Payout Bank Account</h2><p class="muted tiny">Secure server-side bank-detail storage is not open yet. Do not enter bank details here until this room is enabled.</p>
-      <label>Account holder name</label><input id="payeeName" autocomplete="name" placeholder="Name on bank account" disabled/>
-      <label>Bank name</label><input id="payeeBank" autocomplete="organization" placeholder="e.g. Access Bank" disabled/>
-      <label>Account number</label><input id="payeeAccount" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="10-digit account number" disabled/>
-      <button class="btn full" data-action="savePaymentMethod" type="button" disabled>💾 Save Payout Account</button>
-      <div class="tiny muted" id="paymentMethodStatus" style="margin-top:8px">Secure payout-account saving is not open yet.</div>
+    <div class="card"><h2>🏦 Artist LIVE Payout Bank</h2>
+      <p class="muted tiny">Paystack verifies your Nigerian bank account. Artist LIVE payouts use this destination only; Beat Marketplace producer payout details remain separate.</p>
+      <p class="tiny muted" id="aluArtistLivePayoutFeatureStatus">Checking secure payout availability…</p>
+      <p class="tiny muted" id="aluArtistLivePayoutDestination">No verified artist payout account saved.</p>
+      <label for="aluArtistLiveBank">Nigerian bank</label><select id="aluArtistLiveBank" disabled><option value="">Payout setup is not open yet</option></select>
+      <label for="aluArtistLiveAccount">10-digit account number</label><input id="aluArtistLiveAccount" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="Enter your bank account number" disabled/>
+      <button class="btn primary full" id="aluArtistLiveSaveBank" type="button" disabled>🔐 Verify & Save Artist Bank</button>
+      <div class="tiny muted" id="paymentMethodStatus" style="margin-top:8px" aria-live="polite">Checking your payout setup…</div>
     </div>
   </div>
   <div class="wallet-room-panel" data-wallet-panel="history" hidden>
@@ -1656,8 +1673,9 @@ html.alu-native-app #globalDiscoveryFeedV77 .g77-video-item>video{width:100%!imp
         button.setAttribute('aria-pressed',active?'true':'false');
       });
       try{sessionStorage.setItem('alu_wallet_room_v101',name)}catch(e){}
-      if(name==='live'||name==='history'){
+      if(name==='live'||name==='history'||name==='withdraw'||name==='payout'){
         try{if(typeof window.ALU_REFRESH_ARTIST_EARNINGS_V101==='function')window.ALU_REFRESH_ARTIST_EARNINGS_V101()}catch(e){}
+        try{if(typeof window.ALU_REFRESH_ARTIST_PAYOUT_V101==='function')window.ALU_REFRESH_ARTIST_PAYOUT_V101()}catch(e){}
       }
     }
     window.ALU_WALLET_ROOM_V101=openRoom;
@@ -9302,5 +9320,143 @@ window.addEventListener('hashchange',route);if(document.readyState==='loading')d
   }
   window.ALU_REFRESH_LISTENER_LIVE_EARNINGS_V101=refresh;
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&document.getElementById('customerWallet')?.classList.contains('active'))refresh();});
+})();
+</script>
+
+
+<script id="aluLivePayoutWalletUIV101">
+(function(){
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const money=v=>'₦'+Number(v||0).toLocaleString('en-NG');
+  const gate=()=>{const g=window.ALU_MEMBER_GATE_V101;if(!g||typeof g.request!=='function')throw new Error('Sign in to manage LIVE payouts.');return g;};
+  const set=(id,value)=>{const el=$(id);if(el)el.textContent=value;};
+  const disable=(ids,value)=>ids.forEach(id=>{const el=$(id);if(el)el.disabled=!!value;});
+  let artistData=null,listenerData=null,artistDestination=null,listenerDestination=null;
+  async function banks(selectId,enabled){
+    const select=$(selectId);if(!select)return;
+    if(!enabled){select.innerHTML='<option value="">Bank registration is not open yet</option>';select.disabled=true;return;}
+    try{
+      const data=await gate().request('/api/me/marketplace/payout/banks','GET');
+      const list=Array.isArray(data?.banks)?data.banks:[];
+      select.innerHTML='<option value="">Select your Nigerian bank</option>'+list.map(b=>'<option value="'+String(b.code).replace(/[^0-9A-Za-z]/g,'')+'">'+String(b.name).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))+'</option>').join('');
+      select.disabled=!list.length;
+      if(!list.length)throw new Error('Paystack did not return a Nigerian bank list.');
+    }catch(e){select.innerHTML='<option value="">Could not load Nigerian banks</option>';select.disabled=true;}
+  }
+  function destinationText(d){
+    return d?('Verified: '+d.account_name+' · '+d.bank_name+' · account ending '+d.account_last4):'No verified bank account saved yet.';
+  }
+  async function refreshArtist(){
+    try{
+      const g=gate();
+      const [earnings,payout]=await Promise.all([
+        g.request('/api/me/live/artist-earnings','GET'),
+        g.request('/api/me/live/payout-destination','GET')
+      ]);
+      artistData=earnings;artistDestination=(payout.destinations||[]).find(x=>x.beneficiary_type==='artist')||null;
+      set('liveArtistAvailable',money(earnings.available_ngn));set('liveArtistPending',money(earnings.pending_ngn));
+      set('earningsAvailable',money(earnings.available_ngn));set('earningsPending',money(earnings.pending_ngn));
+      set('aluArtistWithdrawAvailable',money(earnings.available_ngn));set('aluArtistWithdrawPending',money(earnings.pending_ngn));
+      set('liveArtistEarningsNote','LIVE gift earnings · minimum payout '+money(earnings.minimum_withdrawal_ngn||50000)+'.');
+      const registration=!!payout.destination_registration_enabled;
+      const payouts=!!payout.payouts_enabled;
+      const status=!registration?'Bank verification is not open yet. Your earnings remain recorded safely.':(!payouts?'Bank verification can be prepared, but payouts are not activated yet.':'Secure bank verification and LIVE payouts are enabled.');
+      set('aluArtistLivePayoutFeatureStatus',status);
+      set('aluArtistLivePayoutDestination',destinationText(artistDestination));
+      set('withdrawAccountStatus',destinationText(artistDestination));
+      set('paymentMethodStatus',status);
+      disable(['aluArtistLiveBank','aluArtistLiveAccount','aluArtistLiveSaveBank'],!registration);
+      disable(['aluArtistLiveRequestPayout'],!payouts||!artistDestination||Number(earnings.available_ngn||0)<50000);
+      await banks('aluArtistLiveBank',registration);
+      if($('aluArtistLiveAccount'))$('aluArtistLiveAccount').disabled=!registration;
+      if($('aluArtistLiveSaveBank'))$('aluArtistLiveSaveBank').disabled=!registration;
+    }catch(e){
+      set('aluArtistLivePayoutFeatureStatus',e?.message||'Sign in to manage your artist LIVE payout.');
+      set('paymentMethodStatus',e?.message||'Could not load payout details.');
+      disable(['aluArtistLiveBank','aluArtistLiveAccount','aluArtistLiveSaveBank','aluArtistLiveRequestPayout'],true);
+    }
+  }
+  async function refreshListener(){
+    try{
+      const g=gate();
+      const [earnings,payout]=await Promise.all([
+        g.request('/api/me/live/listener-earnings','GET'),
+        g.request('/api/me/live/payout-destination','GET')
+      ]);
+      listenerData=earnings;listenerDestination=(payout.destinations||[]).find(x=>x.beneficiary_type==='listener')||null;
+      set('aluListenerLiveEarnedTotal',money(earnings.total_earned_ngn));
+      set('aluListenerLiveEarnedAvailable',money(earnings.available_ngn));
+      set('aluListenerLiveEarnedPending',money(earnings.pending_ngn));
+      const registration=!!payout.destination_registration_enabled;
+      const payouts=!!payout.payouts_enabled;
+      const status=!registration?'Listener bank verification is not open yet. Your earnings remain recorded safely.':(!payouts?'Bank verification can be prepared, but payouts are not activated yet.':'Secure listener bank verification and payouts are enabled.');
+      set('aluListenerLivePayoutFeatureStatus',status);
+      set('aluListenerLivePayoutDestination',destinationText(listenerDestination));
+      disable(['aluListenerLiveBank','aluListenerLiveAccount','aluListenerLiveSaveBank'],!registration);
+      disable(['aluListenerLiveRequestPayout'],!payouts||!listenerDestination||Number(earnings.available_ngn||0)<50000);
+      await banks('aluListenerLiveBank',registration);
+      if($('aluListenerLiveAccount'))$('aluListenerLiveAccount').disabled=!registration;
+      if($('aluListenerLiveSaveBank'))$('aluListenerLiveSaveBank').disabled=!registration;
+    }catch(e){
+      set('aluListenerLivePayoutFeatureStatus',e?.message||'Sign in to manage listener LIVE payouts.');
+      disable(['aluListenerLiveBank','aluListenerLiveAccount','aluListenerLiveSaveBank','aluListenerLiveRequestPayout'],true);
+    }
+  }
+  async function saveDestination(kind){
+    const artist=kind==='artist',select=$(artist?'aluArtistLiveBank':'aluListenerLiveBank'),account=$(artist?'aluArtistLiveAccount':'aluListenerLiveAccount');
+    const statusId=artist?'paymentMethodStatus':'aluListenerLiveBankMessage';
+    const button=$(artist?'aluArtistLiveSaveBank':'aluListenerLiveSaveBank');
+    const bankCode=select?.value||'',bankName=select?.selectedOptions?.[0]?.textContent||'',accountNumber=String(account?.value||'').replace(/\s/g,'');
+    if(!/^\d{10}$/.test(accountNumber))throw new Error('Enter the complete 10-digit bank account number.');
+    if(!bankCode)throw new Error('Select your Nigerian bank.');
+    if(button){button.disabled=true;button.textContent='VERIFYING BANK ACCOUNT…';}
+    try{
+      const result=await gate().request('/api/me/live/payout-destination','POST',{beneficiary_type:kind,bank_code:bankCode,bank_name:bankName,account_number:accountNumber});
+      if(!result?.verified)throw new Error('Paystack did not verify this bank account.');
+      if(account)account.value='';
+      set(statusId,'Paystack verified '+result.account_name+' · '+result.bank_name+' · account ending '+result.account_last4+'.');
+      if(artist)await refreshArtist();else await refreshListener();
+    }finally{
+      if(button){button.disabled=false;button.textContent=artist?'🔐 Verify & Save Artist Bank':'🔐 Verify & Save Listener Bank';}
+    }
+  }
+  async function requestPayout(kind){
+    const artist=kind==='artist',dest=artist?artistDestination:listenerDestination,data=artist?artistData:listenerData;
+    const available=Number(data?.available_ngn||0);
+    if(!dest)throw new Error('Verify and save your payout bank account first.');
+    if(available<50000)throw new Error('You need at least ₦50,000 in available LIVE gift earnings.');
+    const who=artist?'artist':'listener';
+    if(!window.confirm('Request a '+who+' LIVE payout of '+money(available)+' to '+dest.bank_name+' account ending '+dest.account_last4+'? This requests all currently available eligible earnings.'))return;
+    const button=$(artist?'aluArtistLiveRequestPayout':'aluListenerLiveRequestPayout');
+    const statusId=artist?'aluArtistLiveWithdrawMessage':'aluListenerLiveWithdrawMessage';
+    if(button){button.disabled=true;button.textContent='SUBMITTING PAYOUT…';}
+    try{
+      const result=await gate().request('/api/me/live/payout-request','POST',{beneficiary_type:kind});
+      set(statusId,(result.message||'Payout request submitted.')+' Reference: '+result.reference+' · Status: '+result.status+'.');
+      if(artist)await refreshArtist();else await refreshListener();
+    }catch(e){set(statusId,e?.message||'Payout request could not be submitted.');}
+    finally{if(button){button.textContent=artist?'💸 Request Artist LIVE Payout':'💸 Request Listener LIVE Payout';}}
+  }
+  $('aluArtistLiveSaveBank')?.addEventListener('click',async()=>{try{await saveDestination('artist')}catch(e){set('paymentMethodStatus',e?.message||'Bank verification failed.')}});
+  $('aluListenerLiveSaveBank')?.addEventListener('click',async()=>{try{await saveDestination('listener')}catch(e){set('aluListenerLiveBankMessage',e?.message||'Bank verification failed.')}});
+  $('aluArtistLiveRequestPayout')?.addEventListener('click',async()=>requestPayout('artist').catch(e=>set('aluArtistLiveWithdrawMessage',e?.message||'Payout request failed.')));
+  $('aluListenerLiveRequestPayout')?.addEventListener('click',async()=>requestPayout('listener').catch(e=>set('aluListenerLiveWithdrawMessage',e?.message||'Payout request failed.')));
+  window.ALU_REFRESH_ARTIST_EARNINGS_V101=refreshArtist;
+  window.ALU_REFRESH_ARTIST_PAYOUT_V101=refreshArtist;
+  const oldListenerRefresh=window.ALU_REFRESH_LISTENER_LIVE_EARNINGS_V101;
+  window.ALU_REFRESH_LISTENER_LIVE_EARNINGS_V101=async function(){if(typeof oldListenerRefresh==='function')await oldListenerRefresh();await refreshListener();};
+  const oldGo=window.go;
+  if(typeof oldGo==='function'&&!oldGo.__aluLivePayoutWrapped){
+    const wrapped=function(id){const result=oldGo.apply(this,arguments);if(id==='customerWallet')setTimeout(refreshListener,0);if(id==='wallet')setTimeout(refreshArtist,0);return result;};
+    wrapped.__aluLivePayoutWrapped=true;window.go=wrapped;
+  }
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState!=='visible')return;
+    if($('wallet')?.classList.contains('active'))refreshArtist();
+    if($('customerWallet')?.classList.contains('active'))refreshListener();
+  });
+  if($('wallet')?.classList.contains('active'))refreshArtist();
+  if($('customerWallet')?.classList.contains('active'))refreshListener();
 })();
 </script>

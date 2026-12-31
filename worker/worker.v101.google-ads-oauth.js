@@ -1991,6 +1991,46 @@ async function paystackWebhookRoute(request, env) {
   } catch {
     return json({ error: "Invalid webhook payload" }, 400);
   }
+  const transferEvents = new Set(["transfer.success","transfer.failed","transfer.reversed"]);
+  if (transferEvents.has(String(event?.event||""))) {
+    const transferReference = String(event?.data?.reference||"").trim();
+    if (!transferReference) return json({error:"Missing transfer reference."},400);
+    const payout = await env.DB.prepare(
+      "SELECT id,beneficiary_type,status FROM live_payout_requests WHERE reference=? LIMIT 1"
+    ).bind(transferReference).first();
+    if (!payout) return json({received:true,ignored:true},200);
+    const eventKey = String(event.event)+":"+transferReference+":"+String(event?.data?.transfer_code||event?.data?.id||"");
+    const seen = await env.DB.prepare("SELECT id FROM live_payout_transfer_events WHERE event_key=? LIMIT 1").bind(eventKey).first();
+    if (seen) return json({received:true,duplicate:true},200);
+    const ledgerTable = payout.beneficiary_type==="artist" ? "live_artist_cash_ledger" : "live_listener_cash_ledger";
+    const now = new Date().toISOString();
+    const rawEvent = JSON.stringify({
+      event:event.event,reference:transferReference,
+      transfer_code:event?.data?.transfer_code||null,status:event?.data?.status||null
+    });
+    const statements = [
+      env.DB.prepare(
+        "INSERT OR IGNORE INTO live_payout_transfer_events (id,payout_request_id,event_key,event_type,payload_json,received_at) VALUES (?,?,?,?,?,?)"
+      ).bind(crypto.randomUUID(),payout.id,eventKey,String(event.event),rawEvent,now)
+    ];
+    if (event.event==="transfer.success") {
+      statements.push(
+        env.DB.prepare("UPDATE live_payout_requests SET status='success',paystack_transfer_code=COALESCE(?,paystack_transfer_code),completed_at=COALESCE(completed_at,?),updated_at=? WHERE id=? AND status IN ('queued','processing')").bind(event?.data?.transfer_code||null,now,now,payout.id),
+        env.DB.prepare("UPDATE live_payout_ledger_claims SET status='settled',updated_at=? WHERE payout_request_id=? AND status='reserved'").bind(now,payout.id),
+        env.DB.prepare("UPDATE "+ledgerTable+" SET status='withdrawn' WHERE id IN (SELECT ledger_row_id FROM live_payout_ledger_claims WHERE payout_request_id=?) AND status='pending'").bind(payout.id)
+      );
+    } else {
+      const failedStatus = event.event==="transfer.reversed" ? "reversed" : "failed";
+      const failure = cleanText(event?.data?.reason||event?.data?.gateway_response||event.event,240,true);
+      statements.push(
+        env.DB.prepare("UPDATE live_payout_requests SET status=?,failure_reason=?,paystack_transfer_code=COALESCE(?,paystack_transfer_code),completed_at=?,updated_at=? WHERE id=? AND status IN ('queued','processing','success')").bind(failedStatus,failure,event?.data?.transfer_code||null,now,now,payout.id),
+        env.DB.prepare("UPDATE live_payout_ledger_claims SET status='released',updated_at=? WHERE payout_request_id=? AND status IN ('reserved','settled')").bind(now,payout.id),
+        env.DB.prepare("UPDATE "+ledgerTable+" SET status='available' WHERE id IN (SELECT ledger_row_id FROM live_payout_ledger_claims WHERE payout_request_id=?) AND status IN ('pending','withdrawn')").bind(payout.id)
+      );
+    }
+    await env.DB.batch(statements);
+    return json({received:true,live_payout_updated:true,status:event.event.split(".")[1]},200);
+  }
   if (event?.event !== "charge.success")
     return json({ received: true }, 200);
   const reference = String(event?.data?.reference || "").trim();

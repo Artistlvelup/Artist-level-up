@@ -133,6 +133,24 @@ jobs:
               WHERE payout_request_id='artist-payout-1' AND status='released') AND status='pending'""")
           assert db.execute("SELECT status FROM live_artist_cash_ledger WHERE id='artist-row-1'").fetchone()[0] == "available"
 
+          payout_request("artist-webhook-race","artist-1","artist","dest-1",
+                         "live_artist_cash_ledger","artist-row-1")
+          db.execute("""UPDATE live_payout_requests SET status='success'
+            WHERE id='artist-webhook-race' AND status IN ('queued','processing')""")
+          db.execute("""UPDATE live_payout_ledger_claims SET status='settled'
+            WHERE payout_request_id='artist-webhook-race' AND status='reserved'""")
+          db.execute("""UPDATE live_artist_cash_ledger SET status='withdrawn'
+            WHERE id IN (SELECT ledger_row_id FROM live_payout_ledger_claims
+              WHERE payout_request_id='artist-webhook-race') AND status='pending'""")
+          # A late API response must not overwrite the earlier success webhook.
+          db.execute("""UPDATE live_payout_requests SET status='processing'
+            WHERE id='artist-webhook-race' AND status='queued'""")
+          db.execute("""UPDATE live_payout_ledger_claims SET status='reserved'
+            WHERE payout_request_id='artist-webhook-race' AND status='reserved'""")
+          assert db.execute("SELECT status FROM live_payout_requests WHERE id='artist-webhook-race'").fetchone()[0] == "success"
+          assert db.execute("SELECT status FROM live_payout_ledger_claims WHERE payout_request_id='artist-webhook-race'").fetchone()[0] == "settled"
+          assert db.execute("SELECT status FROM live_artist_cash_ledger WHERE id='artist-row-1'").fetchone()[0] == "withdrawn"
+
           payout_request("listener-payout-1","listener-1","listener","dest-1",
                          "live_listener_cash_ledger","listener-row-1")
           assert db.execute("SELECT status FROM live_listener_cash_ledger WHERE id='listener-row-1'").fetchone()[0] == "pending"
@@ -149,7 +167,12 @@ jobs:
             "transfer.failed",
             "transfer.reversed",
             "amountNgn < 50000",
-            "status='available' AND EXISTS ("
+            "status='available' AND EXISTS (",
+            "WHERE id=? AND status='queued'",
+            "/api/me/live/payout-destination",
+            "/api/me/live/payout-request",
+            "destination_registration_enabled",
+            "payouts_enabled"
           ]
           for item in required:
             assert item in worker, f"Missing payout safety guard: {item}"

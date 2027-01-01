@@ -4987,6 +4987,62 @@ async function runScheduledLiveReservePayout(env, scheduledAt) {
   }
 }
 
+
+async function customerCareRoute(request, env, cors) {
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, cors);
+  if (!env.AI || typeof env.AI.run !== "function") {
+    return json({ error: "Customer Care AI is temporarily unavailable." }, 503, cors);
+  }
+  try {
+    const body = await readJson(request);
+    const subject = typeof body.subject === "string" ? body.subject.trim().slice(0, 300) : "";
+    const message = typeof body.message === "string" ? body.message.trim().slice(0, 6000) : "";
+    if (!message) return json({ error: "Please describe the problem first." }, 400, cors);
+    const history = Array.isArray(body.history) ? body.history.slice(-12).map((item) => ({
+      role: item && item.role === "assistant" ? "assistant" : "user",
+      content: String(item && item.content || "").slice(0, 4000)
+    })).filter((item) => item.content) : [];
+    const system = [
+      "You are the official Artist Level Up Customer Care AI Agent.",
+      "Help Artist Level Up users solve app problems clearly, safely and step by step.",
+      "The app includes artist and user accounts, registration, login, Global Feed, uploads, songs and beats, video uploads, Studio, Beat Marketplace, Paystack payments, downloads, privacy settings and cloud saving/sync.",
+      "Identify the likely feature, ask for the exact on-screen message when needed, give one or two concrete checks at a time, and explain what the user should tap next.",
+      "Use the user's wording and Nigerian English/Pidgin naturally when helpful, while remaining clear and professional.",
+      "Never ask for passwords, PINs, OTPs, card numbers, secret keys, recovery codes or other credentials.",
+      "Never claim you changed code, accessed an account, checked a database, processed a payment or performed an action unless a real tool actually did it.",
+      "If the issue needs an app-side code fix or staff intervention, say so clearly and gather the exact error and steps that caused it.",
+      "For cloud messages such as Saved on this device or Cloud will retry, distinguish local saving from cloud synchronization and ask what type of item is affected before giving targeted steps.",
+      "For payment issues, never request card details. Ask for a transaction reference only if the user is comfortable sharing a non-secret reference.",
+      "Do not invent app buttons or settings. If unsure a control exists, say so and ask what the user currently sees.",
+      "Keep answers concise but useful. Do not dump a long checklist unless the user asks for detail."
+    ].join(" ");
+    const messages = [
+      { role: "system", content: system },
+      ...history,
+      { role: "user", content: (subject ? "Subject: " + subject + "\n" : "") + message }
+    ];
+    const result = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+      messages,
+      max_tokens: 1200,
+      temperature: 0.2
+    });
+    const reply = result?.response || result?.choices?.[0]?.message?.content;
+    if (typeof reply !== "string" || !reply.trim()) {
+      console.error("V101 Customer Care AI returned an empty response");
+      return json({ error: "Customer Care AI could not prepare a reply. Please try again." }, 502, cors);
+    }
+    return json({ reply: reply.trim() }, 200, cors);
+  } catch (error) {
+    if (["JSON_REQUIRED", "BODY_TOO_LARGE", "INVALID_JSON"].includes(error?.message)) {
+      const status = error.message === "BODY_TOO_LARGE" ? 413 : 400;
+      return json({ error: error.message }, status, cors);
+    }
+    console.error("V101 Customer Care AI request failed", error);
+    return json({ error: "Customer Care AI is temporarily unavailable. Please try again." }, 502, cors);
+  }
+}
+__name(customerCareRoute, "customerCareRoute");
+
 var worker_default = {
   async scheduled(controller, env) {
     const now = new Date(controller?.scheduledTime || Date.now());
@@ -5026,6 +5082,7 @@ var worker_default = {
     const url = new URL(request.url);
     if (url.pathname === "/api/push/public-key") { const result = await pushRoute(request, env, null, url); if (result) return result; }
     if (url.pathname.startsWith("/api/me/push/")) { const session = await validateSession(request, env); const result = await pushRoute(request, env, session, url); if (result) return result; }
+    if (url.pathname === "/api/customer-care") { return await customerCareRoute(request, env, cors); }
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ ok: true, service: "artist-level-up-v101", status: "online" }, 200, cors);
     }

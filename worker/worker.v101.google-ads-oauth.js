@@ -4947,7 +4947,7 @@ async function runScheduledLiveReservePayout(env, scheduledAt) {
   await env.DB.prepare("UPDATE live_reserve_payouts SET status=?,paystack_transfer_code=?,failure_reason=?,processed_at=COALESCE(processed_at,?),updated_at=? WHERE id=? AND status='initiating'")
     .bind(nextStatus, transferCode, nextStatus === "failed" ? cleanText(data.failures?.message || data.gateway_response || providerStatus, 240, true) : null, updatedAt, updatedAt, id).run();
   if (providerStatus === "success") {
-    await applyLiveReserveTransferEvent(env, { ...data, id, reserve_coins: availableCoins, reference }, "scheduled.success", data, "scheduled-init:" + reference + ":" + String(transferCode || ""));
+    await applyLiveReserveTransferEvent(env, { ...data, id, reserve_coins: availableCoins, reference }, "transfer.success", data, "scheduled-init:" + reference + ":" + String(transferCode || ""));
   }
 }
 

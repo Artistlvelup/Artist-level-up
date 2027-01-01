@@ -1995,7 +1995,7 @@ async function paystackWebhookRoute(request, env) {
   if(transferEvents.has(String(event?.event||""))){
     const transferReference=String(event?.data?.reference||"").trim();
     if(!transferReference)return json({error:"Missing transfer reference."},400);
-    if(transferReference.startsWith("ALU-RESERVE-")){
+    if(/^(?:alu-reserve-|ALU-RESERVE-)/.test(transferReference)){
       const reservePayout=await env.DB.prepare("SELECT id,reserve_coins,amount_ngn,reference,status,paystack_transfer_code FROM live_reserve_payouts WHERE reference=? LIMIT 1").bind(transferReference).first();
       if(reservePayout){
         if(Number(event?.data?.amount)!==Number(reservePayout.amount_ngn)*100||String(event?.data?.currency||"")!=="NGN")return json({error:"Paystack Reserve payout webhook amount or currency does not match the request."},409);
@@ -4490,7 +4490,7 @@ async function liveReservePayoutRoute(request, env, session, url) {
   if(path===statusPath&&request.method==="GET"){
     const verifyReference=cleanText(url.searchParams.get("reference"),140,false);
     if(verifyReference){
-      if(!/^ALU-RESERVE-/.test(verifyReference))return json({error:"A valid ALU-RESERVE reference is required."},400,cors);
+      if(!/^(?:alu-reserve-|ALU-RESERVE-)/.test(verifyReference))return json({error:"A valid ALU-RESERVE reference is required."},400,cors);
       const payout=await env.DB.prepare("SELECT id,reserve_coins,amount_ngn,reference,paystack_transfer_code,status FROM live_reserve_payouts WHERE reference=? LIMIT 1").bind(verifyReference).first();
       if(!payout)return json({error:"Reserve payout request not found."},404,cors);
       if(["success","failed","reversed"].includes(String(payout.status)))return json({ok:true,reference:verifyReference,status:payout.status,amount_ngn:Number(payout.amount_ngn),message:"This Reserve payout already has a final recorded status."},200,cors);
@@ -4541,7 +4541,7 @@ async function liveReservePayoutRoute(request, env, session, url) {
     if(!Number.isSafeInteger(availableCoins)||availableCoins<1)return json({error:"There is no available LIVE Operations Reserve balance to settle."},409,cors);
     const amountNgn=availableCoins*15;
     if(!Number.isSafeInteger(amountNgn)||!Number.isSafeInteger(amountNgn*100))return json({error:"Reserve payout amount is outside the supported range."},409,cors);
-    const now=new Date().toISOString(),id=crypto.randomUUID(),reference="ALU-RESERVE-"+Date.now()+"-"+crypto.randomUUID().replace(/-/g,"").slice(0,12);
+    const now=new Date().toISOString(),id=crypto.randomUUID(),reference="alu-reserve-"+Date.now()+"-"+crypto.randomUUID().replace(/-/g,"").slice(0,12);
     try{await env.DB.prepare("INSERT INTO live_reserve_payouts (id,reserve_coins,amount_ngn,currency,reference,status,requested_at,updated_at) VALUES (?,?,?,'NGN',?,'initiating',?,?)").bind(id,availableCoins,amountNgn,reference,now,now).run();}
     catch(error){return json({error:"A Reserve payout is already being processed or the payout record could not be created. Check the payout status before retrying."},409,cors);}
     let transferResponse,transfer;
@@ -4572,7 +4572,7 @@ async function liveReservePayoutRoute(request, env, session, url) {
     if(request.method!=="POST")return json({error:"Method not allowed."},405,cors);
     let body;try{body=await readJson(request);}catch{return json({error:"Invalid request body."},400,cors);}
     const reference=cleanText(body?.reference,140,true),otp=String(body?.otp||"").trim();
-    if(!reference||!/^ALU-RESERVE-/.test(reference)||!/^\d{4,8}$/.test(otp))return json({error:"Provide the exact Reserve payout reference and a valid 4–8 digit Paystack OTP."},400,cors);
+    if(!reference||!/^(?:alu-reserve-|ALU-RESERVE-)/.test(reference)||!/^\d{4,8}$/.test(otp))return json({error:"Provide the exact Reserve payout reference and a valid 4–8 digit Paystack OTP."},400,cors);
     const payout=await env.DB.prepare("SELECT id,reserve_coins,amount_ngn,reference,paystack_transfer_code,status FROM live_reserve_payouts WHERE reference=? LIMIT 1").bind(reference).first();
     if(!payout)return json({error:"Reserve payout request not found."},404,cors);
     if(!payout.paystack_transfer_code||!["queued","processing"].includes(String(payout.status)))return json({error:"This Reserve payout is not awaiting OTP approval."},409,cors);
@@ -4901,7 +4901,7 @@ async function runScheduledLiveReservePayout(env, scheduledAt) {
   if (!Number.isSafeInteger(amountNgn) || !Number.isSafeInteger(amountNgn * 100)) return;
   const now = new Date(scheduledAt || Date.now()).toISOString();
   const id = crypto.randomUUID();
-  const reference = "ALU-RESERVE-" + Date.now() + "-" + crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+  const reference = "alu-reserve-" + Date.now() + "-" + crypto.randomUUID().replace(/-/g, "").slice(0, 12);
   try {
     await env.DB.prepare("INSERT INTO live_reserve_payouts (id,reserve_coins,amount_ngn,currency,reference,status,requested_at,updated_at) VALUES (?,?,?,'NGN',?,'initiating',?,?)").bind(id, availableCoins, amountNgn, reference, now, now).run();
   } catch (error) {

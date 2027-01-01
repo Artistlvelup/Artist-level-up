@@ -4424,11 +4424,69 @@ async function liveReservePayoutRoute(request, env, session, url) {
   const path=url.pathname;
   const statusPath="/api/admin/live/reserve/payout";
   const finalizePath="/api/admin/live/reserve/payout-finalize";
-  if(path!==statusPath&&path!==finalizePath)return null;
+  const setupPath="/api/admin/live/reserve/recipient-setup";
+  if(path!==statusPath&&path!==finalizePath&&path!==setupPath)return null;
   if(!session||session.role!=="admin")return json({error:"Admin access required."},403,cors);
   const secret=String(env.PAYSTACK_SECRET_KEY||"");
-  const recipientCode=String(env.LIVE_RESERVE_RECIPIENT_CODE||"").trim();
+  const recipientSettings=await env.DB.prepare("SELECT paystack_subaccount_code,paystack_recipient_code,bank_name,account_name,account_last4,verified_at FROM live_reserve_payout_settings WHERE id='primary' LIMIT 1").first();
+  const recipientCode=String(recipientSettings?.paystack_recipient_code||"").trim();
   const enabled=env.LIVE_RESERVE_PAYOUTS_ENABLED==="true";
+  if(path===setupPath){
+    if(request.method!=="POST")return json({error:"Method not allowed."},405,cors);
+    if(!secret)return json({error:"Paystack is not configured."},503,cors);
+    let body;try{body=await readJson(request);}catch{return json({error:"Invalid request body."},400,cors);}
+    if(body?.confirm!==true)return json({error:"Explicit admin confirmation is required."},400,cors);
+    const subaccountCode="ACCT_utzd4gjl6qvt9vr";
+    let subaccountResponse,subaccountPayload;
+    try{
+      subaccountResponse=await fetch("https://api.paystack.co/subaccount/"+encodeURIComponent(subaccountCode),{headers:{Authorization:"Bearer "+secret,"Accept":"application/json"}});
+      subaccountPayload=await subaccountResponse.json().catch(()=>({}));
+    }catch(error){return json({error:"Paystack could not retrieve the saved WEMA subaccount. No recipient was created."},502,cors);}
+    const subaccount=subaccountPayload?.data;
+    if(!subaccountResponse.ok||subaccountPayload.status!==true||!subaccount||String(subaccount.subaccount_code||"")!==subaccountCode||String(subaccount.currency||"")!=="NGN"||!subaccount.active){
+      return json({error:subaccountPayload.message||"The saved WEMA Operations Reserve subaccount could not be verified as active NGN destination."},422,cors);
+    }
+    const accountNumber=String(subaccount.account_number||"").trim();
+    const expectedName=String(subaccount.account_name||"").trim();
+    const settlementBank=String(subaccount.settlement_bank||"").trim();
+    if(!/^\d{10}$/.test(accountNumber)||!expectedName||!settlementBank)return json({error:"Paystack did not return complete WEMA subaccount bank details. No recipient was created."},422,cors);
+    let banksResponse,banksPayload;
+    try{
+      banksResponse=await fetch("https://api.paystack.co/bank?country=nigeria",{headers:{Authorization:"Bearer "+secret,"Accept":"application/json"}});
+      banksPayload=await banksResponse.json().catch(()=>({}));
+    }catch(error){return json({error:"Paystack bank list could not be checked. No recipient was created."},502,cors);}
+    const normBank=value=>String(value||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+    const bank=(banksPayload?.data||[]).find(item=>normBank(item.name)===normBank(settlementBank)&&item.active!==false);
+    if(!banksResponse.ok||banksPayload.status!==true||!bank?.code)return json({error:"Paystack could not match the WEMA subaccount bank to an active bank code. No recipient was created."},422,cors);
+    const resolveUrl=new URL("https://api.paystack.co/bank/resolve");
+    resolveUrl.searchParams.set("account_number",accountNumber);
+    resolveUrl.searchParams.set("bank_code",String(bank.code));
+    let resolveResponse,resolved;
+    try{
+      resolveResponse=await fetch(resolveUrl.toString(),{headers:{Authorization:"Bearer "+secret,"Accept":"application/json"}});
+      resolved=await resolveResponse.json().catch(()=>({}));
+    }catch(error){return json({error:"Paystack could not resolve the WEMA account. No recipient was created."},502,cors);}
+    const resolvedName=String(resolved?.data?.account_name||"").trim();
+    const normName=value=>String(value||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+    if(!resolveResponse.ok||resolved.status!==true||!resolvedName||normName(resolvedName)!==normName(expectedName)){
+      return json({error:"The WEMA account name returned by Paystack does not match the saved subaccount name. No recipient was created."},422,cors);
+    }
+    let recipientResponse,recipient;
+    try{
+      recipientResponse=await fetch("https://api.paystack.co/transferrecipient",{
+        method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json","Accept":"application/json"},
+        body:JSON.stringify({type:"nuban",name:resolvedName,account_number:accountNumber,bank_code:String(bank.code),currency:"NGN",description:"Artist Level Up Operations Reserve"})
+      });
+      recipient=await recipientResponse.json().catch(()=>({}));
+    }catch(error){return json({error:"Paystack did not confirm creation of the WEMA payout recipient. Check Paystack before retrying."},502,cors);}
+    const recipientCodeCreated=String(recipient?.data?.recipient_code||"").trim();
+    if(!recipientResponse.ok||recipient.status!==true||!/^RCP_/.test(recipientCodeCreated)){
+      return json({error:recipient.message||"Paystack could not create a verified WEMA payout recipient."},422,cors);
+    }
+    const now=new Date().toISOString();
+    await env.DB.prepare("INSERT INTO live_reserve_payout_settings (id,paystack_subaccount_code,paystack_recipient_code,bank_name,account_name,account_last4,verified_at,created_at,updated_at) VALUES ('primary',?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET paystack_subaccount_code=excluded.paystack_subaccount_code,paystack_recipient_code=excluded.paystack_recipient_code,bank_name=excluded.bank_name,account_name=excluded.account_name,account_last4=excluded.account_last4,verified_at=excluded.verified_at,updated_at=excluded.updated_at").bind(subaccountCode,recipientCodeCreated,String(bank.name),resolvedName,accountNumber.slice(-4),now,now,now).run();
+    return json({ok:true,recipient_configured:true,destination_label:"ALU Operations Reserve · Wema Bank",bank_name:String(bank.name),account_name:resolvedName,account_last4:accountNumber.slice(-4),message:"Paystack verified the saved WEMA subaccount and created its payout recipient. No money was moved."},200,cors);
+  }
   if(path===statusPath&&request.method==="GET"){
     const verifyReference=cleanText(url.searchParams.get("reference"),140,true);
     if(verifyReference){
@@ -4466,11 +4524,11 @@ async function liveReservePayoutRoute(request, env, session, url) {
       env.DB.prepare("SELECT reference,reserve_coins,amount_ngn,status,failure_reason,requested_at,completed_at FROM live_reserve_payouts ORDER BY requested_at DESC LIMIT 10").all()
     ]);
     const balanceCoins=Number(wallet?.balance_coins||0),reservedCoins=Number(pending?.reserved_coins||0),availableCoins=Math.max(0,balanceCoins-reservedCoins);
-    return json({ok:true,currency:"NGN",coin_price_ngn:15,reserve_balance_coins:balanceCoins,reserved_coins:reservedCoins,available_coins:availableCoins,available_ngn:availableCoins*15,payouts_enabled:enabled,paystack_configured:Boolean(secret),recipient_configured:Boolean(recipientCode&&!recipientCode.startsWith("ACCT_")),destination_label:"ALU Operations Reserve · Wema Bank",history:history.results||[]},200,cors);
+    return json({ok:true,currency:"NGN",coin_price_ngn:15,reserve_balance_coins:balanceCoins,reserved_coins:reservedCoins,available_coins:availableCoins,available_ngn:availableCoins*15,payouts_enabled:enabled,paystack_configured:Boolean(secret),recipient_configured:Boolean(recipientCode),recipient_bank_name:recipientSettings?.bank_name||null,recipient_account_name:recipientSettings?.account_name||null,recipient_account_last4:recipientSettings?.account_last4||null,recipient_verified_at:recipientSettings?.verified_at||null,destination_label:"ALU Operations Reserve · Wema Bank",history:history.results||[]},200,cors);
   }
   if(!enabled)return json({error:"Reserve payouts are disabled. Enable LIVE_RESERVE_PAYOUTS_ENABLED only after the WEMA recipient is verified."},503,cors);
   if(!secret)return json({error:"Paystack is not configured."},503,cors);
-  if(!recipientCode||recipientCode.startsWith("ACCT_"))return json({error:"A verified Paystack transfer recipient code is required. The WEMA subaccount code ACCT_… is not a payout recipient code; configure LIVE_RESERVE_RECIPIENT_CODE."},503,cors);
+  if(!recipientCode)return json({error:"Verify the saved WEMA subaccount and create its Paystack payout recipient first."},503,cors);
   if(path===statusPath){
     if(request.method!=="POST")return json({error:"Method not allowed."},405,cors);
     let body;try{body=await readJson(request);}catch{return json({error:"Invalid request body."},400,cors);}

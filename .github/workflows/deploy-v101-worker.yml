@@ -30,3 +30,8 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy --config wrangler.toml
+
+      - name: Smoke test Customer Care AI on the production domain
+        run: |
+          response="$(curl --fail-with-body --silent --show-error --max-time 90 -X POST "https://artistlevelup.com.ng/api/customer-care" -H "Content-Type: application/json" --data '{"subject":"Deployment check","message":"Give a short greeting confirming Customer Care AI is online."}')"
+          printf '%s' "$response" | python3 -c 'import json,sys; data=json.load(sys.stdin); reply=data.get("reply"); assert isinstance(reply,str) and reply.strip(), "Customer Care AI did not return a reply"; print("Customer Care AI live response received.")'

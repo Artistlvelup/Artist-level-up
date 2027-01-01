@@ -4093,8 +4093,24 @@ async function createLiveKitAccessToken(env, userId, roomName, canPublish) {
 async function livePayoutDestinationRoute(request, env, session, url) {
   const cors = corsHeaders(request, env);
   const path = url.pathname;
-  if (path !== "/api/me/live/payout-destination" && path !== "/api/me/live/payout-request" && path !== "/api/me/live/payout-status" && path !== "/api/admin/live/payout-finalize") return null;
+  if (path !== "/api/me/live/payout-destination" && path !== "/api/me/live/payout-request" && path !== "/api/me/live/payout-status" && path !== "/api/me/live/payout-banks" && path !== "/api/admin/live/payout-finalize") return null;
   if (!session) return json({error:"Authentication required."},401,cors);
+  if (path === "/api/me/live/payout-banks") {
+    if (request.method !== "GET") return json({error:"Method not allowed."},405,cors);
+    const secret = String(env.PAYSTACK_SECRET_KEY||"");
+    if (!secret) return json({error:"Paystack is not configured."},503,cors);
+    let bankResponse, bankPayload;
+    try {
+      bankResponse = await fetch("https://api.paystack.co/bank?country=nigeria&perPage=200",{headers:{Authorization:"Bearer "+secret,"Accept":"application/json"}});
+      bankPayload = await bankResponse.json().catch(()=>({}));
+    } catch (error) {
+      return json({error:"The bank list is temporarily unavailable."},502,cors);
+    }
+    if (!bankResponse.ok || bankPayload.status !== true || !Array.isArray(bankPayload.data)) return json({error:bankPayload.message||"Paystack could not load Nigerian banks."},502,cors);
+    const banks = bankPayload.data.filter(item=>item && item.active!==false && item.code && item.name && (!item.type || item.type==="nuban"))
+      .map(item=>({name:cleanText(item.name,100,true),code:String(item.code)})).filter(item=>item.name && item.code);
+    return json({ok:true,banks},200,cors);
+  }
   if (path === "/api/admin/live/payout-finalize") {
     if (request.method !== "POST") return json({error:"Method not allowed."},405,cors);
     if (session.role !== "admin") return json({error:"Admin access required."},403,cors);
@@ -4421,7 +4437,7 @@ async function livePayoutDestinationRoute(request, env, session, url) {
   return json({
     ok:true,verified:true,beneficiary_type:type,bank_name:bankName,
     account_name:accountName,account_last4:accountNumber.slice(-4),
-    message:"Bank account verified and saved. Payouts remain disabled until separately activated."
+    payouts_enabled:env.LIVE_PAYOUTS_ENABLED==="true",message:env.LIVE_PAYOUTS_ENABLED==="true"?"Bank account verified and saved. LIVE payouts are enabled.":"Bank account verified and saved. Your earnings remain in the wallet until LIVE payouts are enabled."
   },201,cors);
 }
 
@@ -4499,7 +4515,7 @@ async function listenerLiveRoute(request, env, session, url) {
       total_earned_ngn:Number(totals?.total_earned_ngn||0),
       available_ngn:Number(totals?.available_ngn||0),
       pending_ngn:Number(totals?.pending_ngn||0),
-      minimum_withdrawal_ngn:50000,transactions:history.results||[],withdrawals_enabled:false
+      minimum_withdrawal_ngn:50000,transactions:history.results||[],withdrawals_enabled:env.LIVE_PAYOUTS_ENABLED==="true"
     },200,cors);
   }
 

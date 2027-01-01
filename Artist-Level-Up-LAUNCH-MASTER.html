@@ -2225,4 +2225,78 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
 })();
 </script>
 
+<script id="aluListenerWalletV101">
+(function(){
+ 'use strict';
+ if(window.ALU_LISTENER_WALLET_V101)return;
+ const API=String(window.ALU_CLOUDFLARE_API_BASE||window.ALU_CLOUDFLARE_API||window.location.origin).replace(/\/$/,'');
+ const TOKEN_KEY='alu_v101_cloudflare_session';
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const money=v=>'₦'+Number(v||0).toLocaleString('en-NG');
+ let earnings=null,destinationData=null,banks=[],busy=false;
+ const style=document.createElement('style');
+ style.textContent='#aluListenerWalletRoot{position:fixed;inset:0;z-index:10030;background:rgba(0,0,0,.88);display:none;overflow:auto;padding:12px;box-sizing:border-box}#aluListenerWalletRoot *{box-sizing:border-box}#aluListenerWalletRoot .aluw-box{max-width:620px;margin:2vh auto;background:#11151d;color:#fff;border:1px solid #665b18;border-radius:18px;padding:16px;box-shadow:0 18px 60px #000}#aluListenerWalletRoot .aluw-head{display:flex;justify-content:space-between;align-items:center;gap:10px}#aluListenerWalletRoot h2{margin:0;color:#ffd21c}#aluListenerWalletRoot h3{margin:14px 0 8px}#aluListenerWalletRoot p,#aluListenerWalletRoot .aluw-muted{color:#b9bec9;font-size:13px;line-height:1.45}#aluListenerWalletRoot .aluw-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}#aluListenerWalletRoot .aluw-stat{background:#20232c;border:1px solid #383b45;border-radius:12px;padding:12px;min-width:0}#aluListenerWalletRoot .aluw-stat small{display:block;color:#b9bec9;font-size:11px}#aluListenerWalletRoot .aluw-stat b{display:block;font-size:20px;margin-top:5px;overflow-wrap:anywhere}#aluListenerWalletRoot input,#aluListenerWalletRoot select{width:100%;padding:12px;border-radius:10px;border:1px solid #454957;background:#0b0e14;color:#fff;margin:5px 0 10px;font:inherit}#aluListenerWalletRoot label{font-size:12px;color:#c3c7d0}#aluListenerWalletRoot button{border:0;border-radius:10px;padding:11px 13px;font-weight:800;cursor:pointer;margin:3px}#aluListenerWalletRoot button:disabled{opacity:.45;cursor:not-allowed}#aluListenerWalletRoot .aluw-primary{background:#ffd21c;color:#151515}#aluListenerWalletRoot .aluw-secondary{background:#303642;color:#fff}#aluListenerWalletRoot .aluw-card{background:#1a1e27;border:1px solid #363b47;border-radius:13px;padding:13px;margin:11px 0}#aluListenerWalletRoot .aluw-row{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid #343944}#aluListenerWalletRoot .aluw-row:last-child{border-bottom:0}#aluListenerWalletRoot .aluw-msg{padding:10px;border-radius:9px;background:#202c3b;color:#e8edf5;font-size:13px;white-space:pre-wrap}#aluListenerWalletRoot .aluw-error{background:#422329;color:#ffd8dc}#aluListenerWalletRoot .aluw-ok{background:#173b2a;color:#c8ffdc}@media(max-width:480px){#aluListenerWalletRoot{padding:6px}#aluListenerWalletRoot .aluw-box{margin:1vh auto;padding:12px}#aluListenerWalletRoot .aluw-grid{gap:6px}#aluListenerWalletRoot .aluw-stat{padding:9px}#aluListenerWalletRoot .aluw-stat b{font-size:17px}}';
+ document.head.appendChild(style);
+ const root=document.createElement('div');root.id='aluListenerWalletRoot';
+ root.innerHTML='<div class="aluw-box"><div class="aluw-head"><div><div style="font-size:10px;color:#ffd21c;font-weight:900;letter-spacing:.7px">LISTENER ONLY · V101</div><h2>Listener Wallet 💰</h2></div><button type="button" class="aluw-secondary" id="aluwClose">Close ✕</button></div><p>Track your eligible listener-hosted LIVE gift earnings and request payout to your own verified bank account.</p><div class="aluw-grid"><div class="aluw-stat"><small>Total earned</small><b id="aluwTotal">₦0</b></div><div class="aluw-stat"><small>Available</small><b id="aluwAvailable">₦0</b></div><div class="aluw-stat"><small>Pending</small><b id="aluwPending">₦0</b></div></div><div class="aluw-card"><b>How listener LIVE earnings work</b><p style="margin:7px 0 0">Pro listener host: 20% to the listener, 60% to ALU main, 20% to ALU Operations Reserve. Non-Pro listener host: 0% listener earnings; 100% to ALU main.</p></div><div id="aluwStatus" class="aluw-msg">Sign in to load your Listener Wallet.</div><div class="aluw-card"><h3 style="margin-top:0">🏦 Your listener payout bank</h3><div id="aluwSavedBank" class="aluw-muted">No verified listener bank account saved.</div><form id="aluwBankForm"><label for="aluwBank">Bank</label><select id="aluwBank" required><option value="">Loading Nigerian banks…</option></select><label for="aluwAccount">10-digit account number</label><input id="aluwAccount" inputmode="numeric" autocomplete="off" maxlength="10" pattern="[0-9]{10}" placeholder="Enter your own bank account number" required><button class="aluw-primary" id="aluwSaveBank" type="submit">Verify and save bank account</button></form></div><div class="aluw-card"><h3 style="margin-top:0">💸 Withdraw listener earnings</h3><p id="aluwPayoutInfo">Minimum withdrawal: ₦50,000. A payout is sent only when you request it.</p><button class="aluw-primary" id="aluwWithdraw" type="button" disabled>Request payout of available earnings</button></div><div class="aluw-card"><h3 style="margin-top:0">📜 LIVE gift earnings</h3><div id="aluwHistory" class="aluw-muted">No listener LIVE gift earnings yet.</div></div><div class="aluw-card"><h3 style="margin-top:0">Payout history</h3><div id="aluwPayoutHistory" class="aluw-muted">No payout requests yet.</div></div></div>';
+ document.body.appendChild(root);
+ function token(){try{return localStorage.getItem(TOKEN_KEY)||sessionStorage.getItem(TOKEN_KEY)||''}catch(e){return ''}}
+ async function api(path,options){const headers=new Headers(options&&options.headers||{});const t=token();if(t)headers.set('Authorization','Bearer '+t);if(options&&options.body)headers.set('Content-Type','application/json');const res=await fetch(API+path,{...(options||{}),headers});const data=await res.json().catch(()=>({error:'The server returned an invalid response.'}));if(!res.ok)throw new Error(data.error||('Request failed ('+res.status+')'));return data}
+ function message(text,kind){const el=root.querySelector('#aluwStatus');el.textContent=text;el.className='aluw-msg'+(kind?' aluw-'+kind:'')}
+ function showLogin(){message('Please sign in to your Artist Level Up account first. Your listener earnings remain in your account.','error');const btn=document.createElement('button');btn.type='button';btn.className='aluw-primary';btn.textContent='Open sign in';btn.onclick=function(){const gate=window.ALU_MEMBER_GATE_V101;if(gate&&typeof gate.openLogin==='function')gate.openLogin();else if(gate&&typeof gate.open==='function')gate.open('login');else message('Open the main Artist Level Up sign-in screen, then reopen Listener Wallet.','error')};const status=root.querySelector('#aluwStatus');status.appendChild(document.createElement('br'));status.appendChild(btn)}
+ function render(){
+  const e=earnings||{},d=destinationData||{};
+  root.querySelector('#aluwTotal').textContent=money(e.total_earned_ngn);
+  root.querySelector('#aluwAvailable').textContent=money(e.available_ngn);
+  root.querySelector('#aluwPending').textContent=money(e.pending_ngn);
+  const dest=(d.destinations||[]).find(x=>x.beneficiary_type==='listener');
+  root.querySelector('#aluwSavedBank').textContent=dest?('Verified: '+dest.bank_name+' · '+dest.account_name+' · ending '+dest.account_last4):'No verified listener bank account saved.';
+  root.querySelector('#aluwBankForm').style.display=d.destination_registration_enabled?'block':'none';
+  const min=Number(e.minimum_withdrawal_ngn||d.minimum_withdrawal_ngn||50000);
+  const enabled=!!(e.withdrawals_enabled&&d.payouts_enabled);
+  const ready=!!dest&&enabled&&Number(e.available_ngn||0)>=min;
+  root.querySelector('#aluwPayoutInfo').textContent='Minimum withdrawal: '+money(min)+'. '+(enabled?'Payouts are enabled. Your request sends your available eligible earnings to your verified listener bank account.':'Bank payouts are not enabled yet. Earnings remain safely recorded in your Listener Wallet.');
+  const btn=root.querySelector('#aluwWithdraw');btn.disabled=!ready||busy;btn.textContent=ready?'Request payout of '+money(e.available_ngn):'Payout not available yet';
+  const hist=e.transactions||[];
+  root.querySelector('#aluwHistory').innerHTML=hist.length?hist.map(x=>'<div class="aluw-row"><span>'+esc(x.gift_key||'LIVE gift')+'<small style="display:block;color:#9da5b3">'+esc(x.created_at||'')+'</small></span><b>'+money(x.amount_ngn)+'</b></div>').join(''):'No listener LIVE gift earnings yet. Eligible Pro-hosted gifts will appear here.';
+  const payouts=d.payouts||[];
+  root.querySelector('#aluwPayoutHistory').innerHTML=payouts.filter(x=>x.beneficiary_type==='listener').length?payouts.filter(x=>x.beneficiary_type==='listener').map(x=>'<div class="aluw-row"><span>'+esc(x.reference)+'<small style="display:block;color:#9da5b3">'+esc(x.requested_at||'')+'</small></span><b>'+money(x.amount_ngn)+'<small style="display:block;color:#9da5b3;text-align:right">'+esc(x.status)+'</small></b></div>').join(''):'No listener payout requests yet.';
+ }
+ async function load(){
+  if(!token()){showLogin();return}
+  message('Loading your Listener Wallet…');
+  try{
+   const results=await Promise.all([api('/api/me/live/listener-earnings',{method:'GET'}),api('/api/me/live/payout-destination',{method:'GET'})]);
+   earnings=results[0];destinationData=results[1];banks=[];
+   try{const bankData=await api('/api/me/live/payout-banks',{method:'GET'});banks=Array.isArray(bankData.banks)?bankData.banks:[]}catch(bankError){message('Your earnings loaded, but the bank list is temporarily unavailable: '+bankError.message,'error')}
+   const select=root.querySelector('#aluwBank');select.innerHTML='<option value="">Choose your bank</option>'+banks.map(b=>'<option value="'+esc(b.code)+'">'+esc(b.name)+'</option>').join('');
+   if(!banks.length)select.innerHTML='<option value="">Bank list unavailable</option>';
+   render();if(banks.length)message('Listener Wallet loaded from your V101 account. No money moves when you open or refresh this wallet.','ok');
+  }catch(err){message(err.message,'error')}
+ }
+ root.querySelector('#aluwBankForm').addEventListener('submit',async function(ev){
+  ev.preventDefault();if(busy)return;
+  const bank=root.querySelector('#aluwBank'),account=root.querySelector('#aluwAccount'),code=bank.value,bankName=bank.options[bank.selectedIndex]?.text||'';
+  if(!code||!/^\d{10}$/.test(account.value.trim())){message('Choose a bank and enter a valid 10-digit account number.','error');return}
+  busy=true;const btn=root.querySelector('#aluwSaveBank');btn.disabled=true;btn.textContent='Verifying account…';
+  try{const saved=await api('/api/me/live/payout-destination',{method:'POST',body:JSON.stringify({beneficiary_type:'listener',bank_code:code,bank_name:bankName,account_number:account.value.trim()})});message('Bank verified and saved: '+saved.account_name+' · '+saved.bank_name+' · ending '+saved.account_last4+'.','ok');account.value='';await load()}
+  catch(err){message(err.message,'error')}
+  finally{busy=false;btn.disabled=false;btn.textContent='Verify and save bank account';render()}
+ });
+ root.querySelector('#aluwWithdraw').addEventListener('click',async function(){
+  if(busy||!earnings||!destinationData)return;
+  const amount=Number(earnings.available_ngn||0);if(amount<Number(earnings.minimum_withdrawal_ngn||50000))return;
+  if(!window.confirm('Request a Paystack bank payout of '+money(amount)+' to your verified listener bank account?'))return;
+  busy=true;const btn=root.querySelector('#aluwWithdraw');btn.disabled=true;btn.textContent='Submitting payout request…';
+  try{const result=await api('/api/me/live/payout-request',{method:'POST',body:JSON.stringify({beneficiary_type:'listener'})});message(result.message+' Reference: '+result.reference,'ok');await load()}
+  catch(err){message(err.message,'error')}
+  finally{busy=false;render()}
+ });
+ root.querySelector('#aluwClose').addEventListener('click',()=>{root.style.display='none'});
+ root.addEventListener('click',e=>{if(e.target===root)root.style.display='none'});
+ const nav=document.querySelector('.nav');
+ if(nav&&!nav.querySelector('[data-alu-listener-wallet-open]')){const b=document.createElement('button');b.type='button';b.dataset.aluListenerWalletOpen='1';b.innerHTML='<span>💰</span>Listener Wallet';b.addEventListener('click',()=>{root.style.display='block';load()});nav.appendChild(b)}
+ window.ALU_LISTENER_WALLET_V101={open:()=>{root.style.display='block';load()},refresh:load};
+})();
+</script>
 </body></html>

@@ -1,0 +1,73 @@
+name: V101 Listener Wallet checks
+
+on:
+  push:
+    branches:
+      - main
+      - work/v101-listener-wallet-fix-20270101
+    paths:
+      - "Artist-Level-Up-LAUNCH-MASTER.html"
+      - "worker/worker.v101.google-ads-oauth.js"
+      - "admin-control/index.html"
+      - ".github/workflows/v101-listener-wallet-check.yml"
+  pull_request:
+    paths:
+      - "Artist-Level-Up-LAUNCH-MASTER.html"
+      - "worker/worker.v101.google-ads-oauth.js"
+      - ".github/workflows/v101-listener-wallet-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check V101 Worker syntax
+        run: node --check worker/worker.v101.google-ads-oauth.js
+      - name: Check all V101 app scripts and Listener Wallet wiring
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("Artist-Level-Up-LAUNCH-MASTER.html").read_text()
+          scripts = re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>', html, re.S)
+          if not scripts:
+            raise SystemExit("No app scripts found")
+          for index, script in enumerate(scripts):
+            Path(f"/tmp/alu-script-{index}.js").write_text(script)
+          admin_html = Path("admin-control/index.html").read_text()
+          admin_scripts = re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>', admin_html, re.S)
+          for index, script in enumerate(admin_scripts):
+            Path(f"/tmp/alu-admin-script-{index}.js").write_text(script)
+          assert "This screen does not create payouts." in admin_html, "Admin LIVE payout OTP instructions are stale"
+          required_html = [
+            'id="aluListenerWalletV101"',
+            "window.ALU_LISTENER_WALLET_V101",
+            "/api/me/live/listener-earnings",
+            "/api/me/live/payout-destination",
+            "/api/me/live/payout-banks",
+            "/api/me/live/payout-request",
+            "beneficiary_type:'listener'",
+            "Minimum withdrawal"
+          ]
+          for item in required_html:
+            assert item in html, f"Listener Wallet UI missing: {item}"
+          worker = Path("worker/worker.v101.google-ads-oauth.js").read_text()
+          required_worker = [
+            "/api/me/live/payout-banks",
+            "withdrawals_enabled:env.LIVE_PAYOUTS_ENABLED===\"true\"",
+            "beneficiary_type",
+            "live_listener_cash_ledger",
+            "LIVE_PAYOUT_DESTINATIONS_ENABLED",
+            "LIVE_PAYOUTS_ENABLED"
+          ]
+          for item in required_worker:
+            assert item in worker, f"Listener payout backend missing: {item}"
+          print(f"Found {len(scripts)} app scripts and all Listener Wallet routes.")
+          PY
+          for file in /tmp/alu-script-*.js /tmp/alu-admin-script-*.js; do node --check "$file"; done

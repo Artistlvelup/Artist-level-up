@@ -124,6 +124,9 @@ jobs:
             end = worker.find("\nasync function ", start + 1)
             coin_route = worker[start:end if end >= 0 else len(worker)]
             assert "subaccount" not in coin_route.lower(), "Reserve split must not be attached to prepaid coin checkout"
-          assert "/api/admin/live/payout-finalize" not in worker, "Do not introduce artist/listener payout endpoints into the Reserve-only branch"
-          print("Reserve-only payout routes and admin UI are separate from coin checkout and artist/listener payout systems.")
+          assert "async function livePayoutDestinationRoute(request, env, session, url)" in worker, "Artist/listener payout handler is missing"
+          assert "async function liveReservePayoutRoute(request, env, session, url)" in worker, "WEMA Reserve payout handler is missing"
+          assert "LIVE_PAYOUTS_ENABLED" in worker and "LIVE_RESERVE_PAYOUTS_ENABLED" in worker, "Artist/listener and Reserve payout gates must remain separate"
+          assert "async function liveCoinCheckoutRoute" in worker, "LIVE coin checkout route must remain present"
+          print("Reserve payouts, artist/listener payouts and coin checkout remain separate.")
           PY

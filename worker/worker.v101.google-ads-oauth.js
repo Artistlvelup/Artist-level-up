@@ -4956,7 +4956,10 @@ var worker_default = {
     const now = new Date(controller?.scheduledTime || Date.now());
     const nowIso = now.toISOString();
     const pad = n => String(n).padStart(2,"0");
-    try { await runScheduledLiveReservePayout(env, nowIso); } catch (error) { console.error("V101 scheduled LIVE Reserve settlement failed", error); }
+    // Reserve settlement runs only on its dedicated daily cron, not on the existing monthly competition triggers.
+    if (controller?.cron === "10 0 * * *") {
+      try { await runScheduledLiveReservePayout(env, nowIso); } catch (error) { console.error("V101 scheduled LIVE Reserve settlement failed", error); }
+    }
     if (now.getUTCDate() === 21) {
       const monthKey = now.getUTCFullYear()+"-"+pad(now.getUTCMonth()+1);
       const y=now.getUTCFullYear(),m=now.getUTCMonth();

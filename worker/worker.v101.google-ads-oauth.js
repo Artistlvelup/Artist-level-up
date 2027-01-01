@@ -4883,11 +4883,80 @@ async function artistLiveRoute(request, env, session, url) {
   return json({ error: "Method not allowed" }, 405, cors);
 }
 
+
+async function runScheduledLiveReservePayout(env, scheduledAt) {
+  if (env.LIVE_RESERVE_AUTO_PAYOUTS_ENABLED !== "true" || env.LIVE_RESERVE_PAYOUTS_ENABLED !== "true") return;
+  const secret = String(env.PAYSTACK_SECRET_KEY || "");
+  if (!secret) return;
+  const settings = await env.DB.prepare("SELECT paystack_recipient_code, verified_at FROM live_reserve_payout_settings WHERE id='primary' LIMIT 1").first();
+  const recipientCode = String(settings?.paystack_recipient_code || "").trim();
+  if (!recipientCode || !settings?.verified_at) return;
+  const [wallet, pending] = await Promise.all([
+    env.DB.prepare("SELECT balance_coins FROM live_gift_wallets WHERE account_key='platform:live-operating-reserve' LIMIT 1").first(),
+    env.DB.prepare("SELECT COALESCE(SUM(reserve_coins),0) AS reserved_coins FROM live_reserve_payouts WHERE status IN ('initiating','queued','processing','unknown')").first()
+  ]);
+  const availableCoins = Math.max(0, Number(wallet?.balance_coins || 0) - Number(pending?.reserved_coins || 0));
+  if (!Number.isSafeInteger(availableCoins) || availableCoins < 1) return;
+  const amountNgn = availableCoins * 15;
+  if (!Number.isSafeInteger(amountNgn) || !Number.isSafeInteger(amountNgn * 100)) return;
+  const now = new Date(scheduledAt || Date.now()).toISOString();
+  const id = crypto.randomUUID();
+  const reference = "ALU-RESERVE-" + Date.now() + "-" + crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+  try {
+    await env.DB.prepare("INSERT INTO live_reserve_payouts (id,reserve_coins,amount_ngn,currency,reference,status,requested_at,updated_at) VALUES (?,?,?,'NGN',?,'initiating',?,?)").bind(id, availableCoins, amountNgn, reference, now, now).run();
+  } catch (error) {
+    // The active-payout uniqueness constraint is the final duplicate-payment guard.
+    return;
+  }
+  let responseData;
+  try {
+    const response = await fetch("https://api.paystack.co/transfer", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + secret, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        source: "balance",
+        amount: amountNgn * 100,
+        recipient: recipientCode,
+        currency: "NGN",
+        reference,
+        reason: "Artist Level Up LIVE Operations Reserve scheduled settlement"
+      })
+    });
+    responseData = await response.json().catch(() => ({}));
+    if (!response.ok || responseData.status !== true || !responseData.data) {
+      const definiteRejection = response.status >= 400 && response.status < 500 && responseData.status === false;
+      await env.DB.prepare("UPDATE live_reserve_payouts SET status=?,failure_reason=?,updated_at=? WHERE id=? AND status='initiating'")
+        .bind(definiteRejection ? "failed" : "unknown", cleanText(responseData.message || "Paystack did not confirm the scheduled Reserve payout.", 240, true), new Date().toISOString(), id).run();
+      return;
+    }
+  } catch (error) {
+    await env.DB.prepare("UPDATE live_reserve_payouts SET status='unknown',failure_reason='Paystack response was not received. Verify this reference before retrying.',updated_at=? WHERE id=? AND status='initiating'")
+      .bind(new Date().toISOString(), id).run();
+    return;
+  }
+  const data = responseData.data;
+  if (String(data.reference || "") !== reference || Number(data.amount) !== amountNgn * 100 || String(data.currency || "") !== "NGN") {
+    await env.DB.prepare("UPDATE live_reserve_payouts SET status='unknown',failure_reason='Paystack response did not match the requested reference, amount or currency.',updated_at=? WHERE id=? AND status='initiating'")
+      .bind(new Date().toISOString(), id).run();
+    return;
+  }
+  const providerStatus = String(data.status || "pending").toLowerCase();
+  const transferCode = data.transfer_code || null;
+  const nextStatus = providerStatus === "otp" ? "queued" : providerStatus === "failed" || providerStatus === "abandoned" ? "failed" : "processing";
+  const updatedAt = new Date().toISOString();
+  await env.DB.prepare("UPDATE live_reserve_payouts SET status=?,paystack_transfer_code=?,failure_reason=?,processed_at=COALESCE(processed_at,?),updated_at=? WHERE id=? AND status='initiating'")
+    .bind(nextStatus, transferCode, nextStatus === "failed" ? cleanText(data.failures?.message || data.gateway_response || providerStatus, 240, true) : null, updatedAt, updatedAt, id).run();
+  if (providerStatus === "success") {
+    await applyLiveReserveTransferEvent(env, { ...data, id, reserve_coins: availableCoins, reference }, "scheduled.success", data, "scheduled-init:" + reference + ":" + String(transferCode || ""));
+  }
+}
+
 var worker_default = {
   async scheduled(controller, env) {
     const now = new Date(controller?.scheduledTime || Date.now());
     const nowIso = now.toISOString();
     const pad = n => String(n).padStart(2,"0");
+    try { await runScheduledLiveReservePayout(env, nowIso); } catch (error) { console.error("V101 scheduled LIVE Reserve settlement failed", error); }
     if (now.getUTCDate() === 21) {
       const monthKey = now.getUTCFullYear()+"-"+pad(now.getUTCMonth()+1);
       const y=now.getUTCFullYear(),m=now.getUTCMonth();

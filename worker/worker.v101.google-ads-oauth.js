@@ -1991,6 +1991,23 @@ async function paystackWebhookRoute(request, env) {
   } catch {
     return json({ error: "Invalid webhook payload" }, 400);
   }
+  const transferEvents=new Set(["transfer.success","transfer.failed","transfer.reversed"]);
+  if(transferEvents.has(String(event?.event||""))){
+    const transferReference=String(event?.data?.reference||"").trim();
+    if(!transferReference)return json({error:"Missing transfer reference."},400);
+    if(transferReference.startsWith("ALU-RESERVE-")){
+      const reservePayout=await env.DB.prepare("SELECT id,reserve_coins,amount_ngn,reference,status,paystack_transfer_code FROM live_reserve_payouts WHERE reference=? LIMIT 1").bind(transferReference).first();
+      if(reservePayout){
+        if(Number(event?.data?.amount)!==Number(reservePayout.amount_ngn)*100||String(event?.data?.currency||"")!=="NGN")return json({error:"Paystack Reserve payout webhook amount or currency does not match the request."},409);
+        const eventKey=String(event.event)+":"+transferReference+":"+String(event?.data?.transfer_code||event?.data?.id||"");
+        const seen=await env.DB.prepare("SELECT id FROM live_reserve_payout_events WHERE event_key=? LIMIT 1").bind(eventKey).first();
+        if(seen)return json({received:true,duplicate:true},200);
+        await applyLiveReserveTransferEvent(env,reservePayout,String(event.event),event.data||{},eventKey);
+        return json({received:true,live_reserve_payout_updated:true,event:event.event},200);
+      }
+    }
+    return json({received:true,ignored:true},200);
+  }
   if (event?.event !== "charge.success")
     return json({ received: true }, 200);
   const reference = String(event?.data?.reference || "").trim();
@@ -4375,6 +4392,147 @@ async function listenerLiveRoute(request, env, session, url) {
   return json({error:"Method not allowed"},405,cors);
 }
 
+async function applyLiveReserveTransferEvent(env, payout, eventType, transferData, eventKey) {
+  const now = new Date().toISOString();
+  const transferCode = transferData?.transfer_code || null;
+  const rawEvent = JSON.stringify({reference:payout.reference,event:eventType,status:transferData?.status||null,transfer_code:transferCode});
+  if (eventType === "transfer.success" || eventType === "admin.finalize.success" || eventType === "admin.verify.success") {
+    await env.DB.batch([
+      env.DB.prepare("UPDATE live_gift_wallets SET balance_coins=balance_coins-?,updated_at=? WHERE account_key='platform:live-operating-reserve' AND balance_coins>=? AND EXISTS (SELECT 1 FROM live_reserve_payouts WHERE id=? AND status IN ('initiating','queued','processing','unknown')) AND NOT EXISTS (SELECT 1 FROM live_reserve_payout_events WHERE event_key=?)").bind(Number(payout.reserve_coins),now,Number(payout.reserve_coins),payout.id,eventKey),
+      env.DB.prepare("UPDATE live_reserve_payouts SET status='success',paystack_transfer_code=COALESCE(?,paystack_transfer_code),completed_at=COALESCE(completed_at,?),updated_at=? WHERE id=? AND status IN ('initiating','queued','processing','unknown') AND changes()=1").bind(transferCode,now,now,payout.id),
+      env.DB.prepare("INSERT OR IGNORE INTO live_reserve_payout_events (id,payout_id,event_key,event_type,payload_json,received_at) SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_reserve_payouts WHERE id=? AND status='success')").bind(crypto.randomUUID(),payout.id,eventKey,eventType,rawEvent,now,payout.id)
+    ]);
+    return;
+  }
+  if (eventType === "transfer.reversed") {
+    await env.DB.batch([
+      env.DB.prepare("UPDATE live_gift_wallets SET balance_coins=balance_coins+?,updated_at=? WHERE account_key='platform:live-operating-reserve' AND EXISTS (SELECT 1 FROM live_reserve_payouts WHERE id=? AND status='success') AND NOT EXISTS (SELECT 1 FROM live_reserve_payout_events WHERE event_key=?)").bind(Number(payout.reserve_coins),now,payout.id,eventKey),
+      env.DB.prepare("UPDATE live_reserve_payouts SET status='reversed',failure_reason='Paystack reversed the reserve payout.',completed_at=?,updated_at=? WHERE id=? AND status='success' AND changes()=1").bind(now,now,payout.id),
+      env.DB.prepare("INSERT OR IGNORE INTO live_reserve_payout_events (id,payout_id,event_key,event_type,payload_json,received_at) SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_reserve_payouts WHERE id=? AND status='reversed')").bind(crypto.randomUUID(),payout.id,eventKey,eventType,rawEvent,now,payout.id)
+    ]);
+    return;
+  }
+  const failure=cleanText(transferData?.reason||transferData?.gateway_response||eventType,240,true);
+  await env.DB.batch([
+    env.DB.prepare("UPDATE live_reserve_payouts SET status='failed',failure_reason=?,paystack_transfer_code=COALESCE(?,paystack_transfer_code),completed_at=?,updated_at=? WHERE id=? AND status IN ('initiating','queued','processing','unknown')").bind(failure,transferCode,now,now,payout.id),
+    env.DB.prepare("INSERT OR IGNORE INTO live_reserve_payout_events (id,payout_id,event_key,event_type,payload_json,received_at) SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM live_reserve_payouts WHERE id=? AND status='failed')").bind(crypto.randomUUID(),payout.id,eventKey,eventType,rawEvent,now,payout.id)
+  ]);
+}
+
+async function liveReservePayoutRoute(request, env, session, url) {
+  const cors=corsHeaders(request,env);
+  const path=url.pathname;
+  const statusPath="/api/admin/live/reserve/payout";
+  const finalizePath="/api/admin/live/reserve/payout-finalize";
+  if(path!==statusPath&&path!==finalizePath)return null;
+  if(!session||session.role!=="admin")return json({error:"Admin access required."},403,cors);
+  const secret=String(env.PAYSTACK_SECRET_KEY||"");
+  const recipientCode=String(env.LIVE_RESERVE_RECIPIENT_CODE||"").trim();
+  const enabled=env.LIVE_RESERVE_PAYOUTS_ENABLED==="true";
+  if(path===statusPath&&request.method==="GET"){
+    const verifyReference=cleanText(url.searchParams.get("reference"),140,true);
+    if(verifyReference){
+      if(!/^ALU-RESERVE-/.test(verifyReference))return json({error:"A valid ALU-RESERVE reference is required."},400,cors);
+      const payout=await env.DB.prepare("SELECT id,reserve_coins,amount_ngn,reference,paystack_transfer_code,status FROM live_reserve_payouts WHERE reference=? LIMIT 1").bind(verifyReference).first();
+      if(!payout)return json({error:"Reserve payout request not found."},404,cors);
+      if(["success","failed","reversed"].includes(String(payout.status)))return json({ok:true,reference:verifyReference,status:payout.status,amount_ngn:Number(payout.amount_ngn),message:"This Reserve payout already has a final recorded status."},200,cors);
+      if(!secret)return json({error:"Paystack is not configured."},503,cors);
+      let verifyResponse,verified;
+      try{
+        verifyResponse=await fetch("https://api.paystack.co/transfer/verify/"+encodeURIComponent(verifyReference),{headers:{Authorization:"Bearer "+secret,"Accept":"application/json"}});
+        verified=await verifyResponse.json().catch(()=>({}));
+      }catch(error){return json({ok:true,reference:verifyReference,status:payout.status,provider_status:"unavailable",message:"Paystack status could not be checked. The Reserve remains locked; check again later."},202,cors);}
+      if(!verifyResponse.ok||verified.status!==true||!verified.data){
+        if(verifyResponse.status===404)return json({ok:true,reference:verifyReference,status:payout.status,provider_status:"not_found",message:"Paystack has not confirmed this reference yet. The Reserve remains locked; do not submit another payout."},200,cors);
+        return json({error:verified.message||"Paystack could not verify this Reserve payout yet."},502,cors);
+      }
+      const transfer=verified.data;
+      if(String(transfer.reference||"")!==verifyReference||Number(transfer.amount)!==Number(payout.amount_ngn)*100||String(transfer.currency||"")!=="NGN")return json({error:"Paystack transfer reference, amount or currency does not match this Reserve payout."},409,cors);
+      const providerStatus=String(transfer.status||"pending").toLowerCase();
+      const transferCode=transfer.transfer_code||payout.paystack_transfer_code||null;
+      if(providerStatus==="success")await applyLiveReserveTransferEvent(env,payout,"admin.verify.success",transfer,"verify:"+verifyReference+":"+providerStatus+":"+String(transferCode||""));
+      else if(providerStatus==="failed"||providerStatus==="abandoned")await applyLiveReserveTransferEvent(env,payout,"transfer.failed",transfer,"verify:"+verifyReference+":"+providerStatus+":"+String(transferCode||""));
+      else if(providerStatus==="reversed")await applyLiveReserveTransferEvent(env,payout,"transfer.reversed",transfer,"verify:"+verifyReference+":"+providerStatus+":"+String(transferCode||""));
+      else{
+        const nextStatus=providerStatus==="otp"?"queued":"processing",now=new Date().toISOString();
+        await env.DB.prepare("UPDATE live_reserve_payouts SET status=?,paystack_transfer_code=COALESCE(?,paystack_transfer_code),processed_at=COALESCE(processed_at,?),updated_at=? WHERE id=? AND status IN ('initiating','queued','processing','unknown')").bind(nextStatus,transferCode,now,now,payout.id).run();
+      }
+      const current=await env.DB.prepare("SELECT status FROM live_reserve_payouts WHERE id=? LIMIT 1").bind(payout.id).first();
+      return json({ok:true,reference:verifyReference,status:current?.status||payout.status,provider_status:providerStatus,amount_ngn:Number(payout.amount_ngn),message:providerStatus==="success"?"Paystack confirms the Reserve payout succeeded.":providerStatus==="failed"||providerStatus==="abandoned"?"Paystack confirms the payout failed; the Reserve has been released.":providerStatus==="reversed"?"Paystack reversed the payout; the Reserve was restored.":"Paystack is still processing this Reserve payout. The Reserve remains locked."},200,cors);
+    }
+    const [wallet,pending,history]=await Promise.all([
+      env.DB.prepare("SELECT balance_coins FROM live_gift_wallets WHERE account_key='platform:live-operating-reserve' LIMIT 1").first(),
+      env.DB.prepare("SELECT COALESCE(SUM(reserve_coins),0) AS reserved_coins FROM live_reserve_payouts WHERE status IN ('initiating','queued','processing','unknown')").first(),
+      env.DB.prepare("SELECT reference,reserve_coins,amount_ngn,status,failure_reason,requested_at,completed_at FROM live_reserve_payouts ORDER BY requested_at DESC LIMIT 10").all()
+    ]);
+    const balanceCoins=Number(wallet?.balance_coins||0),reservedCoins=Number(pending?.reserved_coins||0),availableCoins=Math.max(0,balanceCoins-reservedCoins);
+    return json({ok:true,currency:"NGN",coin_price_ngn:15,reserve_balance_coins:balanceCoins,reserved_coins:reservedCoins,available_coins:availableCoins,available_ngn:availableCoins*15,payouts_enabled:enabled,paystack_configured:Boolean(secret),recipient_configured:Boolean(recipientCode&&!recipientCode.startsWith("ACCT_")),destination_label:"ALU Operations Reserve · Wema Bank",history:history.results||[]},200,cors);
+  }
+  if(!enabled)return json({error:"Reserve payouts are disabled. Enable LIVE_RESERVE_PAYOUTS_ENABLED only after the WEMA recipient is verified."},503,cors);
+  if(!secret)return json({error:"Paystack is not configured."},503,cors);
+  if(!recipientCode||recipientCode.startsWith("ACCT_"))return json({error:"A verified Paystack transfer recipient code is required. The WEMA subaccount code ACCT_… is not a payout recipient code; configure LIVE_RESERVE_RECIPIENT_CODE."},503,cors);
+  if(path===statusPath){
+    if(request.method!=="POST")return json({error:"Method not allowed."},405,cors);
+    let body;try{body=await readJson(request);}catch{return json({error:"Invalid request body."},400,cors);}
+    if(body?.confirm!==true)return json({error:"Explicit admin confirmation is required."},400,cors);
+    const [wallet,pending]=await Promise.all([
+      env.DB.prepare("SELECT balance_coins FROM live_gift_wallets WHERE account_key='platform:live-operating-reserve' LIMIT 1").first(),
+      env.DB.prepare("SELECT COALESCE(SUM(reserve_coins),0) AS reserved_coins FROM live_reserve_payouts WHERE status IN ('initiating','queued','processing','unknown')").first()
+    ]);
+    const availableCoins=Math.max(0,Number(wallet?.balance_coins||0)-Number(pending?.reserved_coins||0));
+    if(!Number.isSafeInteger(availableCoins)||availableCoins<1)return json({error:"There is no available LIVE Operations Reserve balance to settle."},409,cors);
+    const amountNgn=availableCoins*15;
+    if(!Number.isSafeInteger(amountNgn)||!Number.isSafeInteger(amountNgn*100))return json({error:"Reserve payout amount is outside the supported range."},409,cors);
+    const now=new Date().toISOString(),id=crypto.randomUUID(),reference="ALU-RESERVE-"+Date.now()+"-"+crypto.randomUUID().replace(/-/g,"").slice(0,12);
+    try{await env.DB.prepare("INSERT INTO live_reserve_payouts (id,reserve_coins,amount_ngn,currency,reference,status,requested_at,updated_at) VALUES (?,?,?,'NGN',?,'initiating',?,?)").bind(id,availableCoins,amountNgn,reference,now,now).run();}
+    catch(error){return json({error:"A Reserve payout is already being processed or the payout record could not be created. Check the payout status before retrying."},409,cors);}
+    let transferResponse,transfer;
+    try{
+      transferResponse=await fetch("https://api.paystack.co/transfer",{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({source:"balance",amount:amountNgn*100,recipient:recipientCode,currency:"NGN",reference,reason:"Artist Level Up LIVE Operations Reserve settlement"})});
+      transfer=await transferResponse.json().catch(()=>({}));
+    }catch(error){
+      await env.DB.prepare("UPDATE live_reserve_payouts SET status='unknown',failure_reason='Paystack response was not received. Verify this reference before retrying.',updated_at=? WHERE id=? AND status='initiating'").bind(new Date().toISOString(),id).run();
+      return json({ok:true,reference,status:"unknown",amount_ngn:amountNgn,message:"Paystack's response is uncertain. The reserve remains locked; verify this exact reference before retrying."},202,cors);
+    }
+    if(!transferResponse.ok||transfer.status!==true||!transfer.data){
+      const definiteRejection=transferResponse.status>=400&&transferResponse.status<500&&transfer.status===false,nextStatus=definiteRejection?"failed":"unknown";
+      await env.DB.prepare("UPDATE live_reserve_payouts SET status=?,failure_reason=?,updated_at=? WHERE id=? AND status='initiating'").bind(nextStatus,cleanText(transfer.message||"Paystack did not confirm the reserve payout.",240,true),new Date().toISOString(),id).run();
+      return json({ok:false,reference,status:nextStatus,error:transfer.message||"Paystack did not confirm the reserve payout. Check its status before retrying."},definiteRejection?422:202,cors);
+    }
+    const data=transfer.data;
+    if(String(data.reference||"")!==reference||Number(data.amount)!==amountNgn*100||String(data.currency||"")!=="NGN"){
+      await env.DB.prepare("UPDATE live_reserve_payouts SET status='unknown',failure_reason='Paystack response did not match the requested reference, amount or currency.',updated_at=? WHERE id=? AND status='initiating'").bind(new Date().toISOString(),id).run();
+      return json({ok:true,reference,status:"unknown",message:"Paystack returned mismatched transfer details. The reserve remains locked for reconciliation."},202,cors);
+    }
+    const providerStatus=String(data.status||"pending").toLowerCase(),transferCode=data.transfer_code||null,now2=new Date().toISOString();
+    const nextStatus=providerStatus==="success"?"processing":providerStatus==="otp"?"queued":providerStatus==="failed"||providerStatus==="abandoned"?"failed":"processing";
+    await env.DB.prepare("UPDATE live_reserve_payouts SET status=?,paystack_transfer_code=?,failure_reason=?,processed_at=COALESCE(processed_at,?),updated_at=? WHERE id=? AND status='initiating'").bind(nextStatus,transferCode,nextStatus==="failed"?cleanText(data.failures?.message||data.gateway_response||providerStatus,240,true):null,now2,now2,id).run();
+    if(providerStatus==="success")await applyLiveReserveTransferEvent(env,{...data,id,reserve_coins:availableCoins,reference},"admin.finalize.success",data,"admin-init:"+reference+":"+String(transferCode||""));
+    return json({ok:nextStatus!=="failed",reference,status:providerStatus==="otp"?"otp":providerStatus,amount_ngn:amountNgn,transfer_code:transferCode,message:providerStatus==="otp"?"Paystack requires an OTP. Enter it below to finalize this Reserve payout.":providerStatus==="success"?"Paystack reports success; settlement is being reconciled.":"Paystack accepted the Reserve payout request. Check its status before retrying."},providerStatus==="failed"||providerStatus==="abandoned"?422:200,cors);
+  }
+  if(path===finalizePath){
+    if(request.method!=="POST")return json({error:"Method not allowed."},405,cors);
+    let body;try{body=await readJson(request);}catch{return json({error:"Invalid request body."},400,cors);}
+    const reference=cleanText(body?.reference,140,true),otp=String(body?.otp||"").trim();
+    if(!reference||!/^ALU-RESERVE-/.test(reference)||!/^\d{4,8}$/.test(otp))return json({error:"Provide the exact Reserve payout reference and a valid 4–8 digit Paystack OTP."},400,cors);
+    const payout=await env.DB.prepare("SELECT id,reserve_coins,amount_ngn,reference,paystack_transfer_code,status FROM live_reserve_payouts WHERE reference=? LIMIT 1").bind(reference).first();
+    if(!payout)return json({error:"Reserve payout request not found."},404,cors);
+    if(!payout.paystack_transfer_code||!["queued","processing"].includes(String(payout.status)))return json({error:"This Reserve payout is not awaiting OTP approval."},409,cors);
+    if(!await rateAllowed(env,"live-reserve-otp:"+session.user_id+":"+reference,Math.floor(Date.now()/1000)))return json({error:"Too many Reserve OTP attempts. Wait 15 minutes before trying again."},429,cors);
+    let finalizeResponse,finalized;
+    try{finalizeResponse=await fetch("https://api.paystack.co/transfer/finalize_transfer",{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({transfer_code:payout.paystack_transfer_code,otp})});finalized=await finalizeResponse.json().catch(()=>({}));}
+    catch(error){return json({ok:true,reference,status:payout.status,message:"Paystack approval response is pending. The Reserve remains locked; verify the same reference before retrying."},202,cors);}
+    if(!finalizeResponse.ok||finalized.status!==true||!finalized.data)return json({error:finalized.message||"Paystack could not finalize this Reserve payout. The reserve remains locked."},422,cors);
+    const data=finalized.data;
+    if(String(data.reference||"")!==reference||String(data.transfer_code||"")!==String(payout.paystack_transfer_code)||Number(data.amount)!==Number(payout.amount_ngn)*100||String(data.currency||"")!=="NGN")return json({error:"Paystack transfer details do not match this Reserve payout. The reserve remains locked."},409,cors);
+    const providerStatus=String(data.status||"pending").toLowerCase(),now3=new Date().toISOString();
+    if(providerStatus==="success")await applyLiveReserveTransferEvent(env,payout,"admin.finalize.success",data,"admin-finalize:"+reference+":"+String(data.transfer_code||""));
+    else await env.DB.prepare("UPDATE live_reserve_payouts SET status='processing',processed_at=COALESCE(processed_at,?),updated_at=? WHERE id=? AND status IN ('queued','processing')").bind(now3,now3,payout.id).run();
+    return json({ok:true,reference,status:providerStatus,message:providerStatus==="success"?"Paystack approved the Reserve payout.":"Paystack accepted the OTP; the Reserve payout is processing."},200,cors);
+  }
+  return json({error:"Method not allowed."},405,cors);
+}
+
 async function artistLiveRoute(request, env, session, url) {
   const cors = corsHeaders(request, env);
   const path = url.pathname;
@@ -4717,7 +4875,7 @@ var worker_default = {
       return json({ error: "Authentication service is not configured" }, 503, cors);
     }
     try {
-      if (url.pathname === "/api/live/discover" || url.pathname === "/api/me/wallet" || url.pathname === "/api/admin/live/financials" || url.pathname.startsWith("/api/me/live/") || url.pathname.startsWith("/api/live/") || url.pathname.startsWith("/api/private-message-rooms/")) {
+      if (url.pathname === "/api/live/discover" || url.pathname === "/api/me/wallet" || url.pathname === "/api/admin/live/financials" || url.pathname.startsWith("/api/admin/live/reserve/") || url.pathname.startsWith("/api/me/live/") || url.pathname.startsWith("/api/live/") || url.pathname.startsWith("/api/private-message-rooms/")) {
         if (url.pathname === "/api/live/discover" && request.method === "GET") {
           const listenerResult = await listenerLiveRoute(request, env, null, url);
           if (listenerResult) return listenerResult;
@@ -4726,6 +4884,8 @@ var worker_default = {
         } else {
           const session = await validateSession(request, env);
           if (!session) return json({ error: "Invalid or expired session" }, 401, cors);
+          const reservePayoutResult=await liveReservePayoutRoute(request,env,session,url);
+          if(reservePayoutResult)return reservePayoutResult;
           const listenerResult = await listenerLiveRoute(request, env, session, url);
           if (listenerResult) return listenerResult;
           const result = await artistLiveRoute(request, env, session, url);

@@ -90,6 +90,7 @@ jobs:
             'api.paystack.co/subaccount/',
             'api.paystack.co/transferrecipient',
             'live_reserve_payout_settings',
+            'subaccount.is_verified!==true',
             'recipient-setup',
             'api.paystack.co/transfer',
             'api.paystack.co/transfer/finalize_transfer',

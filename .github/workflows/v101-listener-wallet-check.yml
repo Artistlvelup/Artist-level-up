@@ -34,7 +34,7 @@ jobs:
           import re
           from pathlib import Path
           html = Path("Artist-Level-Up-LAUNCH-MASTER.html").read_text()
-          scripts = re.findall(r'<script(?:\\s[^>]*)?>(.*?)</script>', html, re.S)
+          scripts = re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>', html, re.S)
           if not scripts:
             raise SystemExit("No app scripts found")
           for index, script in enumerate(scripts):

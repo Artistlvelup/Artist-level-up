@@ -4488,7 +4488,7 @@ async function liveReservePayoutRoute(request, env, session, url) {
     return json({ok:true,recipient_configured:true,destination_label:"ALU Operations Reserve · Wema Bank",bank_name:String(bank.name),account_name:resolvedName,account_last4:accountNumber.slice(-4),message:"Paystack verified the saved WEMA subaccount and created its payout recipient. No money was moved."},200,cors);
   }
   if(path===statusPath&&request.method==="GET"){
-    const verifyReference=cleanText(url.searchParams.get("reference"),140,true);
+    const verifyReference=cleanText(url.searchParams.get("reference"),140,false);
     if(verifyReference){
       if(!/^ALU-RESERVE-/.test(verifyReference))return json({error:"A valid ALU-RESERVE reference is required."},400,cors);
       const payout=await env.DB.prepare("SELECT id,reserve_coins,amount_ngn,reference,paystack_transfer_code,status FROM live_reserve_payouts WHERE reference=? LIMIT 1").bind(verifyReference).first();

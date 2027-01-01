@@ -70,4 +70,4 @@ jobs:
             assert item in worker, f"Listener payout backend missing: {item}"
           print(f"Found {len(scripts)} app scripts and all Listener Wallet routes.")
           PY
-          for file in /tmp/alu-script-*.js; do node --check "$file"; done
+          for file in /tmp/alu-script-*.js /tmp/alu-admin-script-*.js; do node --check "$file"; done

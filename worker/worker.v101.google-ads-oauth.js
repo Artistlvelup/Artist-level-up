@@ -5034,7 +5034,10 @@ var worker_default = {
       const paystackMode = paystackKey.startsWith("sk_live_") ? "live" : paystackKey.startsWith("sk_test_") ? "test" : "unknown";
       return json({ paystack_configured: !!paystackKey, paystack_mode: paystackMode, webhook_url: "https://artistlevelup.com.ng/api/payments/paystack/webhook" }, 200, cors);
     }
-    if (url.pathname === "/api/payments/paystack/reserve-approval") {\n      return await paystackReserveApprovalRoute(request, env);\n    }\n    if (url.pathname === "/api/payments/paystack/webhook") {
+    if (url.pathname === "/api/payments/paystack/reserve-approval") {
+      return await paystackReserveApprovalRoute(request, env);
+    }
+    if (url.pathname === "/api/payments/paystack/webhook") {
       return await paystackWebhookRoute(request, env);
     }
     if (!validConfig(env)) {

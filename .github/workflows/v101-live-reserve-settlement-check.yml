@@ -1,0 +1,120 @@
+name: V101 LIVE Operations Reserve settlement checks
+
+on:
+  pull_request:
+    paths:
+      - "worker/worker.v101.google-ads-oauth.js"
+      - "admin-control/index.html"
+      - "migrations/0026_live_reserve_cash_settlement.sql"
+      - ".github/workflows/v101-live-reserve-settlement-check.yml"
+  push:
+    branches:
+      - "work/v101-live-reserve-settlement-20270101"
+    paths:
+      - "worker/worker.v101.google-ads-oauth.js"
+      - "admin-control/index.html"
+      - "migrations/0026_live_reserve_cash_settlement.sql"
+      - ".github/workflows/v101-live-reserve-settlement-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check V101 Worker JavaScript syntax
+        run: node --check worker/worker.v101.google-ads-oauth.js
+      - name: Check admin control-room JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("admin-control/index.html").read_text()
+          scripts = re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>', html, re.S)
+          if not scripts:
+              raise SystemExit("Admin control-room script is missing")
+          Path("/tmp/alu-admin-control.js").write_text(scripts[-1])
+          PY
+          node --check /tmp/alu-admin-control.js
+      - name: Validate Reserve settlement schema and idempotency
+        run: |
+          python3 - <<'PY'
+          import sqlite3
+          from pathlib import Path
+
+          db = sqlite3.connect(":memory:")
+          migration = Path("migrations/0026_live_reserve_cash_settlement.sql").read_text()
+          db.executescript(migration)
+          db.executescript(migration)
+          db.execute("""INSERT INTO live_reserve_payouts
+            (id,reserve_coins,amount_ngn,reference,status,requested_at,updated_at)
+            VALUES('reserve-1',200,3000,'ALU-RESERVE-1','queued','now','now')""")
+          try:
+            db.execute("""INSERT INTO live_reserve_payouts
+              (id,reserve_coins,amount_ngn,reference,status,requested_at,updated_at)
+              VALUES('reserve-2',100,1500,'ALU-RESERVE-2','initiating','now','now')""")
+          except sqlite3.IntegrityError:
+            pass
+          else:
+            raise AssertionError("A second active Reserve payout was accepted")
+          db.execute("UPDATE live_reserve_payouts SET status='failed' WHERE id='reserve-1'")
+          db.execute("""INSERT INTO live_reserve_payouts
+            (id,reserve_coins,amount_ngn,reference,status,requested_at,updated_at)
+            VALUES('reserve-3',100,1500,'ALU-RESERVE-3','initiating','now','now')""")
+          db.execute("""INSERT INTO live_reserve_payout_events
+            (id,payout_id,event_key,event_type,received_at)
+            VALUES('event-1','reserve-3','transfer.success:reserve-3','transfer.success','now')""")
+          try:
+            db.execute("""INSERT INTO live_reserve_payout_events
+              (id,payout_id,event_key,event_type,received_at)
+              VALUES('event-2','reserve-3','transfer.success:reserve-3','transfer.success','now')""")
+          except sqlite3.IntegrityError:
+            pass
+          else:
+            raise AssertionError("Duplicate Reserve payout webhook event was accepted")
+          print("Reserve schema, one-active-payout guard and webhook event uniqueness passed.")
+          PY
+      - name: Validate isolated Reserve payout controls and separation
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          worker = Path("worker/worker.v101.google-ads-oauth.js").read_text()
+          admin = Path("admin-control/index.html").read_text()
+          for item in [
+            'LIVE_RESERVE_PAYOUTS_ENABLED',
+            'LIVE_RESERVE_RECIPIENT_CODE',
+            'api.paystack.co/transfer',
+            'api.paystack.co/transfer/finalize_transfer',
+            'api.paystack.co/transfer/verify/',
+            '/api/admin/live/reserve/payout',
+            '/api/admin/live/reserve/payout-finalize',
+            'platform:live-operating-reserve',
+            'live_reserve_payout_events',
+            'transferReference.startsWith("ALU-RESERVE-")',
+            'url.searchParams.get("reference")',
+            'admin.verify.success',
+            'ACCT_'
+          ]:
+            assert item in worker, f"Missing Reserve settlement guard: {item}"
+          for item in [
+            'id="settleLiveReserve"',
+            'id="aluLiveReserveReference"',
+            'id="verifyLiveReservePayout"',
+            'id="aluLiveReserveOtp"',
+            'id="finalizeLiveReservePayout"',
+            '/api/admin/live/reserve/payout-finalize'
+          ]:
+            assert item in admin, f"Missing Reserve admin control: {item}"
+          start = worker.find("async function liveCoinCheckoutRoute")
+          if start >= 0:
+            end = worker.find("\nasync function ", start + 1)
+            coin_route = worker[start:end if end >= 0 else len(worker)]
+            assert "subaccount" not in coin_route.lower(), "Reserve split must not be attached to prepaid coin checkout"
+          assert "/api/admin/live/payout-finalize" not in worker, "Do not introduce artist/listener payout endpoints into the Reserve-only branch"
+          print("Reserve-only payout routes and admin UI are separate from coin checkout and artist/listener payout systems.")
+          PY

@@ -1,4 +1,18 @@
 -- V101 LIVE Operations Reserve cash settlement.
+-- Verified Paystack payout recipient derived from the already-created WEMA subaccount.
+-- Store only the recipient code and masked account identity; never store the full account number.
+CREATE TABLE IF NOT EXISTS live_reserve_payout_settings (
+  id TEXT PRIMARY KEY NOT NULL CHECK(id='primary'),
+  paystack_subaccount_code TEXT NOT NULL,
+  paystack_recipient_code TEXT NOT NULL,
+  bank_name TEXT NOT NULL,
+  account_name TEXT NOT NULL,
+  account_last4 TEXT NOT NULL CHECK(length(account_last4)=4),
+  verified_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 -- Separate from artist/listener payout infrastructure and prepaid coin checkout.
 -- Schema only: do not apply to production without explicit migration approval.
 

@@ -99,7 +99,7 @@ jobs:
             '/api/admin/live/reserve/payout-finalize',
             'platform:live-operating-reserve',
             'live_reserve_payout_events',
-            'transferReference.startsWith("ALU-RESERVE-")',
+            '/^(?:alu-reserve-|ALU-RESERVE-)/.test(transferReference)',
             'url.searchParams.get("reference")',
             'admin.verify.success',
             'ACCT_utzd4gjl6qvt9vr'

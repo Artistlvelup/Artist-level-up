@@ -4443,7 +4443,7 @@ async function liveReservePayoutRoute(request, env, session, url) {
       subaccountPayload=await subaccountResponse.json().catch(()=>({}));
     }catch(error){return json({error:"Paystack could not retrieve the saved WEMA subaccount. No recipient was created."},502,cors);}
     const subaccount=subaccountPayload?.data;
-    if(!subaccountResponse.ok||subaccountPayload.status!==true||!subaccount||String(subaccount.subaccount_code||"")!==subaccountCode||String(subaccount.currency||"")!=="NGN"||!subaccount.active){
+    if(!subaccountResponse.ok||subaccountPayload.status!==true||!subaccount||String(subaccount.subaccount_code||"")!==subaccountCode||String(subaccount.currency||"")!=="NGN"||!subaccount.active||subaccount.is_verified!==true){
       return json({error:subaccountPayload.message||"The saved WEMA Operations Reserve subaccount could not be verified as active NGN destination."},422,cors);
     }
     const accountNumber=String(subaccount.account_number||"").trim();

@@ -1588,9 +1588,6 @@ async function activateArtistProSubscription(env, payment, reference, paidAt) {
 }
 __name(activateArtistProSubscription, "activateArtistProSubscription");
 
-// Paystack ALU Operations Reserve subaccount: verified Wema Bank account, configured for a 20% share of LIVE coin purchases.
-const ALU_LIVE_COIN_RESERVE_SUBACCOUNT = "ACCT_utzd4gjl6qvt9vr";
-
 async function liveCoinCheckoutRoute(request, env, userId) {
   const cors=corsHeaders(request,env);
   if(request.method!=="POST") return json({error:"Method not allowed"},405,cors);
@@ -1608,7 +1605,7 @@ async function liveCoinCheckoutRoute(request, env, userId) {
   try {
     const metadata={purpose:"live_coin_purchase",user_id:userId,coin_amount:coins};
     const callback=String(env.APP_PUBLIC_URL||"https://artistlevelup.com.ng")+"/?alu_live_coin_payment=1";
-    const checkout=await initializePaystack(env,{email:credentials.email_normalized,amountNgn:amount,reference,metadata,returnUrl:callback,subaccount:ALU_LIVE_COIN_RESERVE_SUBACCOUNT});
+    const checkout=await initializePaystack(env,{email:credentials.email_normalized,amountNgn:amount,reference,metadata,returnUrl:callback});
     return json({ok:true,authorization_url:checkout.authorization_url,reference,amount_ngn:amount,coin_amount:coins,coin_price_ngn:15},200,cors);
   } catch(error) {
     await env.DB.prepare("UPDATE live_coin_purchase_orders SET status='failed' WHERE reference=? AND status='pending'").bind(reference).run();

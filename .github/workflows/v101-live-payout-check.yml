@@ -257,3 +257,35 @@ jobs:
             assert item in worker, f"Missing payout safety guard: {item}"
           print("Payout schema, artist/listener reservation, conflict protection and feature gates passed.")
           PY
+
+      - name: Verify ALU settles prepaid coin gifts internally
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          worker = Path("worker/worker.v101.google-ads-oauth.js").read_text()
+          start = worker.find("const listenerShare =")
+          end = worker.find('if (action === "like" && request.method === "POST")', start)
+          if start < 0 or end < 0:
+              raise SystemExit("Could not locate the internal LIVE gift settlement handlers")
+          gifts = worker[start:end]
+          required = [
+            "const listenerShare = hostProActive ? Math.floor(totalCoins * 0.20) : 0;",
+            "const reserveShare = hostProActive ? Math.floor(totalCoins * 0.20) : 0;",
+            "const ownerShare = totalCoins - listenerShare - reserveShare;",
+            "const artistShare=artistEligible?Math.floor(totalCoins*0.40):0;",
+            "const reserveShare=Math.floor(totalCoins*0.20);",
+            "const ownerShare=totalCoins-artistShare-reserveShare;",
+            "INSERT INTO live_artist_cash_ledger",
+            "INSERT INTO live_listener_cash_ledger",
+            "INSERT INTO live_gift_financial_allocations",
+            "INSERT INTO live_listener_gift_financial_allocations"
+          ]
+          for item in required:
+              if item not in gifts:
+                  raise SystemExit(f"Missing ALU internal gift settlement rule: {item}")
+          if "api.paystack.co" in gifts or "initializePaystack" in gifts:
+              raise SystemExit("Gift spending must be settled by ALU, not charged through Paystack")
+          if "balance_coins=balance_coins-" not in gifts:
+              raise SystemExit("Gift spending must deduct prepaid coins from the ALU wallet")
+          print("Prepaid coin gifting is settled internally by ALU; no Paystack checkout is called during gift spending.")
+          PY

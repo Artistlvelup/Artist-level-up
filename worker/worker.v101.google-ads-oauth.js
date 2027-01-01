@@ -4372,6 +4372,10 @@ async function livePayoutDestinationRoute(request, env, session, url) {
   if (!hasEligibleEarnings) {
     return json({error:type==="artist" ? "No eligible artist LIVE earnings were found for this account." : "No eligible Pro listener LIVE earnings were found for this account."},403,cors);
   }
+  const destinationAttemptNow = Math.floor(Date.now()/1000);
+  if (!await rateAllowed(env,"live-payout-destination:"+session.user_id+":"+type,destinationAttemptNow)) {
+    return json({error:"Too many bank destination changes. Wait 15 minutes before trying again."},429,cors);
+  }
   const headers = {Authorization:"Bearer "+secret,"Content-Type":"application/json"};
   const resolveUrl = new URL("https://api.paystack.co/bank/resolve");
   resolveUrl.searchParams.set("account_number",accountNumber);

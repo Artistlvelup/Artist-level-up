@@ -16,6 +16,7 @@ on:
     paths:
       - "worker/worker.v101.google-ads-oauth.js"
       - "index.html"
+      - "admin-control/index.html"
       - "migrations/0025_live_payout_foundation.sql"
       - ".github/workflows/v101-live-payout-check.yml"
 

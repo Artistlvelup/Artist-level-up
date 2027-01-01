@@ -4960,7 +4960,7 @@ var worker_default = {
     if (controller?.cron === "10 0 * * *") {
       try { await runScheduledLiveReservePayout(env, nowIso); } catch (error) { console.error("V101 scheduled LIVE Reserve settlement failed", error); }
     }
-    if (now.getUTCDate() === 21) {
+    if (controller?.cron === "5 0 21 * *" && now.getUTCDate() === 21) {
       const monthKey = now.getUTCFullYear()+"-"+pad(now.getUTCMonth()+1);
       const y=now.getUTCFullYear(),m=now.getUTCMonth();
       const monthStart=new Date(Date.UTC(y,m,1)).toISOString();
@@ -4969,7 +4969,7 @@ var worker_default = {
       await env.DB.prepare("INSERT OR IGNORE INTO monthly_artist_competitions(month_key,qualification_start,qualification_end,voting_end,status,created_at,updated_at) VALUES(?,?,?,?,'qualifying',?,?)").bind(monthKey,monthStart,qualificationEnd,votingEnd,nowIso,nowIso).run();
       await finalizeMonthlyTop20(env,monthKey,monthStart,qualificationEnd,votingEnd,nowIso);
     }
-    if (now.getUTCDate() === 1) {
+    if (controller?.cron === "5 0 1 * *" && now.getUTCDate() === 1) {
       const previous = new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),0));
       const previousKey=previous.getUTCFullYear()+"-"+pad(previous.getUTCMonth()+1);
       await env.DB.prepare("UPDATE monthly_artist_competitions SET status='closed',closed_at=?,updated_at=? WHERE month_key=? AND status='voting'").bind(nowIso,nowIso,previousKey).run();

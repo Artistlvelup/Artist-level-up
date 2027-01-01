@@ -223,6 +223,8 @@ jobs:
             'api.paystack.co/transfer',
             'api.paystack.co/transfer/verify/',
             'api.paystack.co/transfer/finalize_transfer',
+            '/api/admin/live/reserve/payout?reference=',
+            'admin.verify.success',
             '/api/admin/live/payout-finalize',
             'url.pathname === "/api/admin/live/payout-finalize"',
             '!/^\\d{4,8}$/.test(otp)',
@@ -316,6 +318,7 @@ jobs:
             'id="aluLiveReserveReference"',
             'id="aluLiveReserveOtp"',
             'id="finalizeLiveReservePayout"',
+            'id="verifyLiveReservePayout"',
             '/api/admin/live/reserve/payout-finalize'
           ]:
             assert item in admin, f"Missing Reserve admin control: {item}"

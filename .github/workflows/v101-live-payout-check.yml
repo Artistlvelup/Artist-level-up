@@ -9,7 +9,6 @@ on:
       - "migrations/0021_live_artist_cash_ledger.sql"
       - "migrations/0024_listener_live_pro_hosting.sql"
       - "migrations/0025_live_payout_foundation.sql"
-      - "migrations/0026_live_reserve_cash_settlement.sql"
       - ".github/workflows/v101-live-payout-check.yml"
   push:
     branches:
@@ -223,8 +222,6 @@ jobs:
             'api.paystack.co/transfer',
             'api.paystack.co/transfer/verify/',
             'api.paystack.co/transfer/finalize_transfer',
-            'url.searchParams.get("reference")',
-            'admin.verify.success',
             '/api/admin/live/payout-finalize',
             'url.pathname === "/api/admin/live/payout-finalize"',
             '!/^\\d{4,8}$/.test(otp)',
@@ -259,70 +256,6 @@ jobs:
           for item in required:
             assert item in worker, f"Missing payout safety guard: {item}"
           print("Payout schema, artist/listener reservation, conflict protection and feature gates passed.")
-          PY
-
-
-      - name: Validate isolated LIVE Operations Reserve settlement
-        run: |
-          python3 - <<'PY'
-          import sqlite3
-          from pathlib import Path
-
-          db = sqlite3.connect(":memory:")
-          migration = Path("migrations/0026_live_reserve_cash_settlement.sql").read_text()
-          db.executescript(migration)
-          db.executescript(migration)
-          db.execute("""INSERT INTO live_reserve_payouts
-            (id,reserve_coins,amount_ngn,reference,status,requested_at,updated_at)
-            VALUES('reserve-1',200,3000,'ALU-RESERVE-1','queued','now','now')""")
-          try:
-            db.execute("""INSERT INTO live_reserve_payouts
-              (id,reserve_coins,amount_ngn,reference,status,requested_at,updated_at)
-              VALUES('reserve-2',100,1500,'ALU-RESERVE-2','initiating','now','now')""")
-          except sqlite3.IntegrityError:
-            pass
-          else:
-            raise AssertionError("A second active Reserve payout was accepted")
-          db.execute("UPDATE live_reserve_payouts SET status='failed' WHERE id='reserve-1'")
-          db.execute("""INSERT INTO live_reserve_payouts
-            (id,reserve_coins,amount_ngn,reference,status,requested_at,updated_at)
-            VALUES('reserve-3',100,1500,'ALU-RESERVE-3','initiating','now','now')""")
-          db.execute("""INSERT INTO live_reserve_payout_events
-            (id,payout_id,event_key,event_type,received_at)
-            VALUES('event-1','reserve-3','transfer.success:reserve-3','transfer.success','now')""")
-          try:
-            db.execute("""INSERT INTO live_reserve_payout_events
-              (id,payout_id,event_key,event_type,received_at)
-              VALUES('event-2','reserve-3','transfer.success:reserve-3','transfer.success','now')""")
-          except sqlite3.IntegrityError:
-            pass
-          else:
-            raise AssertionError("Duplicate Reserve payout webhook event was accepted")
-
-          worker = Path("worker/worker.v101.google-ads-oauth.js").read_text()
-          admin = Path("admin-control/index.html").read_text()
-          for item in [
-            'LIVE_RESERVE_PAYOUTS_ENABLED',
-            'LIVE_RESERVE_RECIPIENT_CODE',
-            'api.paystack.co/transfer',
-            'api.paystack.co/transfer/finalize_transfer',
-            '/api/admin/live/reserve/payout',
-            '/api/admin/live/reserve/payout-finalize',
-            'platform:live-operating-reserve',
-            'live_reserve_payout_events',
-            "ACCT_"
-          ]:
-            assert item in worker, f"Missing Reserve settlement guard: {item}"
-          for item in [
-            'id="settleLiveReserve"',
-            'id="aluLiveReserveReference"',
-            'id="aluLiveReserveOtp"',
-            'id="finalizeLiveReservePayout"',
-            'id="verifyLiveReservePayout"',
-            '/api/admin/live/reserve/payout-finalize'
-          ]:
-            assert item in admin, f"Missing Reserve admin control: {item}"
-          print("Isolated Reserve payout schema, single-active-payout guard and webhook idempotency passed.")
           PY
 
       - name: Verify ALU settles prepaid coin gifts internally

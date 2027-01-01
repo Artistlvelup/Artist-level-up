@@ -5488,7 +5488,7 @@ var worker_default = {
       return json({ error: "Authentication service is not configured" }, 503, cors);
     }
     try {
-      if (url.pathname === "/api/live/discover" || url.pathname === "/api/me/wallet" || url.pathname === "/api/admin/live/financials" || url.pathname.startsWith("/api/admin/live/reserve/") || url.pathname.startsWith("/api/me/live/") || url.pathname.startsWith("/api/live/") || url.pathname.startsWith("/api/private-message-rooms/")) {
+      if (url.pathname === "/api/live/discover" || url.pathname === "/api/me/wallet" || url.pathname === "/api/admin/live/financials" || url.pathname === "/api/admin/live/payout-finalize" || url.pathname.startsWith("/api/admin/live/reserve/") || url.pathname.startsWith("/api/me/live/") || url.pathname.startsWith("/api/live/") || url.pathname.startsWith("/api/private-message-rooms/")) {
         if (url.pathname === "/api/live/discover" && request.method === "GET") {
           const listenerResult = await listenerLiveRoute(request, env, null, url);
           if (listenerResult) return listenerResult;

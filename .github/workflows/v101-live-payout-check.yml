@@ -227,6 +227,8 @@ jobs:
             '!/^\\d{4,8}$/.test(otp)',
             'session.role !== "admin"',
             'live-payout-otp:',
+            'live-payout-destination:',
+            'Too many bank destination changes. Wait 15 minutes before trying again.',
             'Wait 15 minutes before trying again.',
             'transfer.verify',
             "transfer.success",

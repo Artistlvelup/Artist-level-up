@@ -8,6 +8,7 @@ on:
     paths:
       - "Artist-Level-Up-LAUNCH-MASTER.html"
       - "worker/worker.v101.google-ads-oauth.js"
+      - "admin-control/index.html"
       - ".github/workflows/v101-listener-wallet-check.yml"
   pull_request:
     paths:
@@ -39,6 +40,11 @@ jobs:
             raise SystemExit("No app scripts found")
           for index, script in enumerate(scripts):
             Path(f"/tmp/alu-script-{index}.js").write_text(script)
+          admin_html = Path("admin-control/index.html").read_text()
+          admin_scripts = re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>', admin_html, re.S)
+          for index, script in enumerate(admin_scripts):
+            Path(f"/tmp/alu-admin-script-{index}.js").write_text(script)
+          assert "This screen does not create payouts." in admin_html, "Admin LIVE payout OTP instructions are stale"
           required_html = [
             'id="aluListenerWalletV101"',
             "window.ALU_LISTENER_WALLET_V101",

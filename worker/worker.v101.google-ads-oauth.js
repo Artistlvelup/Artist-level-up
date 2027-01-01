@@ -4419,6 +4419,42 @@ async function applyLiveReserveTransferEvent(env, payout, eventType, transferDat
   ]);
 }
 
+async function paystackReserveApprovalRoute(request, env) {
+  if (request.method !== "POST") return new Response("", { status: 405 });
+  let body;
+  try { body = await request.json(); } catch { return new Response("", { status: 400 }); }
+  const payload = body?.data && typeof body.data === "object" ? body.data : body;
+  const reference = String(payload?.reference || "").trim();
+  const amountMinor = Number(payload?.amount);
+  const currency = String(payload?.currency || "").toUpperCase();
+  const source = String(payload?.source || "").toLowerCase();
+  const reason = String(payload?.reason || "");
+  const allowedReasons = new Set([
+    "Artist Level Up LIVE Operations Reserve settlement",
+    "Artist Level Up LIVE Operations Reserve scheduled settlement"
+  ]);
+  if (!/^(?:alu-reserve-|ALU-RESERVE-)[a-z0-9-]+$/.test(reference) ||
+      !Number.isSafeInteger(amountMinor) || amountMinor < 1 ||
+      amountMinor % 100 !== 0 || currency !== "NGN" ||
+      source !== "balance" || !allowedReasons.has(reason)) {
+    return new Response("", { status: 400 });
+  }
+  try {
+    const payout = await env.DB.prepare(
+      "SELECT p.id FROM live_reserve_payouts p JOIN live_reserve_payout_settings s ON s.id='primary' WHERE p.reference=? AND p.amount_ngn=? AND p.currency='NGN' AND p.status='initiating' AND s.paystack_recipient_code<>'' AND s.verified_at<>'' LIMIT 1"
+    ).bind(reference, amountMinor / 100).first();
+    if (!payout) return new Response("", { status: 400 });
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO live_reserve_payout_events (id,payout_id,event_key,event_type,payload_json,received_at) VALUES (?,?,?,?,?,?)"
+    ).bind(crypto.randomUUID(), payout.id, "approval-url:" + reference, "paystack.approval.accepted", JSON.stringify({ reference, amount: amountMinor, currency }), now).run();
+    return new Response("", { status: 200 });
+  } catch (error) {
+    console.error("V101 Paystack Reserve approval validation failed");
+    return new Response("", { status: 400 });
+  }
+}
+
 async function liveReservePayoutRoute(request, env, session, url) {
   const cors=corsHeaders(request,env);
   const path=url.pathname;
@@ -4998,7 +5034,7 @@ var worker_default = {
       const paystackMode = paystackKey.startsWith("sk_live_") ? "live" : paystackKey.startsWith("sk_test_") ? "test" : "unknown";
       return json({ paystack_configured: !!paystackKey, paystack_mode: paystackMode, webhook_url: "https://artistlevelup.com.ng/api/payments/paystack/webhook" }, 200, cors);
     }
-    if (url.pathname === "/api/payments/paystack/webhook") {
+    if (url.pathname === "/api/payments/paystack/reserve-approval") {\n      return await paystackReserveApprovalRoute(request, env);\n    }\n    if (url.pathname === "/api/payments/paystack/webhook") {
       return await paystackWebhookRoute(request, env);
     }
     if (!validConfig(env)) {

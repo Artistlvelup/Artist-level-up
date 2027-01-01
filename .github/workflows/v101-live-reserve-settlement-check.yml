@@ -87,7 +87,10 @@ jobs:
           admin = Path("admin-control/index.html").read_text()
           for item in [
             'LIVE_RESERVE_PAYOUTS_ENABLED',
-            'LIVE_RESERVE_RECIPIENT_CODE',
+            'api.paystack.co/subaccount/',
+            'api.paystack.co/transferrecipient',
+            'live_reserve_payout_settings',
+            'recipient-setup',
             'api.paystack.co/transfer',
             'api.paystack.co/transfer/finalize_transfer',
             'api.paystack.co/transfer/verify/',
@@ -98,10 +101,11 @@ jobs:
             'transferReference.startsWith("ALU-RESERVE-")',
             'url.searchParams.get("reference")',
             'admin.verify.success',
-            'ACCT_'
+            'ACCT_utzd4gjl6qvt9vr'
           ]:
             assert item in worker, f"Missing Reserve settlement guard: {item}"
           for item in [
+            'id="setupLiveReserveRecipient"',
             'id="settleLiveReserve"',
             'id="aluLiveReserveReference"',
             'id="verifyLiveReservePayout"',

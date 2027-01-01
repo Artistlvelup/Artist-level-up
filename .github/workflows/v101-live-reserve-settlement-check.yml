@@ -9,6 +9,7 @@ on:
       - ".github/workflows/v101-live-reserve-settlement-check.yml"
   push:
     branches:
+      - "main"
       - "work/v101-live-reserve-settlement-20270101"
     paths:
       - "worker/worker.v101.google-ads-oauth.js"
@@ -94,6 +95,9 @@ jobs:
             'recipient-setup',
             'api.paystack.co/transfer',
             'api.paystack.co/transfer/finalize_transfer',
+            'async function paystackReserveApprovalRoute(request, env)',
+            '/api/payments/paystack/reserve-approval',
+            'paystack.approval.accepted',
             'api.paystack.co/transfer/verify/',
             '/api/admin/live/reserve/payout',
             '/api/admin/live/reserve/payout-finalize',

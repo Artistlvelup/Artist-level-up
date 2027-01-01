@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS live_payout_destinations (
   bank_name TEXT NOT NULL,
   account_name TEXT NOT NULL,
   account_last4 TEXT NOT NULL CHECK(length(account_last4)=4),
-  paystack_recipient_code TEXT NOT NULL UNIQUE,
+  paystack_recipient_code TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','disabled')),
   verified_at TEXT NOT NULL,
   created_at TEXT NOT NULL,
@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS live_payout_destinations (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_live_payout_one_active_destination
   ON live_payout_destinations(user_id,beneficiary_type)
   WHERE status='active';
+CREATE INDEX IF NOT EXISTS idx_live_payout_recipient_code
+  ON live_payout_destinations(paystack_recipient_code);
 
 CREATE TABLE IF NOT EXISTS live_payout_requests (
   id TEXT PRIMARY KEY NOT NULL,

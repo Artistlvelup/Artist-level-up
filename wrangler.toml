@@ -9,6 +9,7 @@ MARKETPLACE_R2_BUCKET = "artist-level-up-marketplace-private"
 R2_BUCKET = "artist-level-up-videos"
 R2_DISTRIBUTION_BUCKET = "artist-level-up-distribution"
 R2_PUBLIC_BASE_URL = "https://pub-7e08b998aa8f48778971fec0f38c0993.r2.dev"
+LIVE_PAYOUT_DESTINATIONS_ENABLED = "true"
 LIVE_RESERVE_PAYOUTS_ENABLED = "false"
 LIVE_RESERVE_AUTO_PAYOUTS_ENABLED = "false"
 

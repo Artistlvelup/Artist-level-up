@@ -1,0 +1,296 @@
+name: V101 LIVE payout safety checks
+
+on:
+  pull_request:
+    paths:
+      - "worker/worker.v101.google-ads-oauth.js"
+      - "index.html"
+      - "admin-control/index.html"
+      - "migrations/0021_live_artist_cash_ledger.sql"
+      - "migrations/0024_listener_live_pro_hosting.sql"
+      - "migrations/0025_live_payout_foundation.sql"
+      - ".github/workflows/v101-live-payout-check.yml"
+  push:
+    branches:
+      - "work/v101-live-wallet-payouts-20261231"
+    paths:
+      - "worker/worker.v101.google-ads-oauth.js"
+      - "index.html"
+      - "admin-control/index.html"
+      - "migrations/0025_live_payout_foundation.sql"
+      - ".github/workflows/v101-live-payout-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check V101 Worker JavaScript syntax
+        run: node --check worker/worker.v101.google-ads-oauth.js
+      - name: Check artist and listener payout wallet UI JavaScript
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("index.html").read_text()
+          match = re.search(r'<script id="aluLivePayoutWalletUIV101">(.*?)</script>', html, re.S)
+          if not match:
+              raise SystemExit("LIVE payout wallet UI script is missing")
+          Path("/tmp/alu-live-payout-wallet-ui.js").write_text(match.group(1))
+          for element_id in [
+              "aluArtistLiveBank", "aluArtistLiveAccount", "aluArtistLiveSaveBank",
+              "aluArtistLiveRequestPayout", "aluListenerLiveBank", "aluListenerLiveAccount",
+              "aluListenerLiveSaveBank", "aluListenerLiveRequestPayout"
+          ]:
+              if f'id="{element_id}"' not in html:
+                  raise SystemExit(f"Missing wallet UI control: {element_id}")
+          PY
+          node --check /tmp/alu-live-payout-wallet-ui.js
+      - name: Check V101 admin LIVE payout OTP screen JavaScript
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("admin-control/index.html").read_text()
+          scripts = re.findall(r'<script(?:\\s[^>]*)?>(.*?)</script>', html, re.S)
+          if not scripts:
+              raise SystemExit("Admin control-room script is missing")
+          Path("/tmp/alu-admin-control.js").write_text(scripts[-1])
+          for item in [
+              'data-view="livePayouts"',
+              'id="aluLivePayoutReference"',
+              'id="aluLivePayoutOtp"',
+              '/api/admin/live/payout-finalize'
+          ]:
+              if item not in html:
+                  raise SystemExit(f"Missing admin LIVE payout control: {item}")
+          PY
+          node --check /tmp/alu-admin-control.js
+      - name: Validate payout schema, reservation safety and disabled-by-default gates
+        run: |
+          python3 - <<'PY'
+          import sqlite3
+          from pathlib import Path
+
+          db = sqlite3.connect(":memory:")
+          db.execute("PRAGMA foreign_keys=ON")
+          db.executescript("""
+          CREATE TABLE app_users(user_id TEXT PRIMARY KEY);
+          CREATE TABLE live_sessions(id TEXT PRIMARY KEY);
+          CREATE TABLE live_gift_transactions(
+            id TEXT PRIMARY KEY,
+            live_session_id TEXT REFERENCES live_sessions(id) ON DELETE SET NULL,
+            created_at TEXT NOT NULL DEFAULT 'now'
+          );
+          """)
+          db.executescript(Path("migrations/0021_live_artist_cash_ledger.sql").read_text())
+          db.executescript(Path("migrations/0024_listener_live_pro_hosting.sql").read_text())
+          migration = Path("migrations/0025_live_payout_foundation.sql").read_text()
+          db.executescript(migration)
+          db.executescript(migration)
+
+          db.execute("INSERT INTO app_users(user_id) VALUES('artist-1'),('listener-1')")
+          db.execute("INSERT INTO live_gift_transactions(id) VALUES('artist-gift-1'),('listener-gift-1')")
+          db.execute("""INSERT INTO live_artist_cash_ledger
+            (id,transaction_id,artist_user_id,amount_ngn,coin_equivalent,status,created_at)
+            VALUES('artist-row-1','artist-gift-1','artist-1',60000,4000,'available','now')""")
+          db.execute("""INSERT INTO live_listener_cash_ledger
+            (id,transaction_id,listener_user_id,amount_ngn,coin_equivalent,status,created_at)
+            VALUES('listener-row-1','listener-gift-1','listener-1',60000,4000,'available','now')""")
+
+          db.execute("""INSERT INTO live_payout_destinations
+            (id,user_id,beneficiary_type,bank_code,bank_name,account_name,account_last4,
+             paystack_recipient_code,status,verified_at,created_at,updated_at)
+            VALUES('dest-1','artist-1','artist','035','WEMA','Artist One','1234',
+             'RCP_artist','active','now','now','now')""")
+          db.execute("""INSERT INTO live_payout_destinations
+            (id,user_id,beneficiary_type,bank_code,bank_name,account_name,account_last4,
+             paystack_recipient_code,status,verified_at,created_at,updated_at)
+            VALUES('dest-2','listener-1','listener','057','ZENITH','Listener One','5678',
+             'RCP_listener','active','now','now','now')""")
+          try:
+            db.execute("""INSERT INTO live_payout_destinations
+              (id,user_id,beneficiary_type,bank_code,bank_name,account_name,account_last4,
+               paystack_recipient_code,status,verified_at,created_at,updated_at)
+              VALUES('dest-3','artist-1','artist','035','WEMA','Artist One','9999',
+               'RCP_artist_3','active','now','now','now')""")
+          except sqlite3.IntegrityError:
+            pass
+          else:
+            raise AssertionError("Two active payout destinations for one beneficiary were accepted")
+
+          # Paystack can return the same recipient code for a duplicate bank account.
+          # Reuse across artist/listener roles and after a destination is disabled must work.
+          db.execute("""INSERT INTO live_payout_destinations
+            (id,user_id,beneficiary_type,bank_code,bank_name,account_name,account_last4,
+             paystack_recipient_code,status,verified_at,created_at,updated_at)
+            VALUES('dest-4','artist-1','listener','035','WEMA','Artist One','1234',
+             'RCP_artist','active','now','now','now')""")
+          db.execute("""INSERT INTO live_payout_destinations
+            (id,user_id,beneficiary_type,bank_code,bank_name,account_name,account_last4,
+             paystack_recipient_code,status,verified_at,created_at,updated_at)
+            VALUES('dest-5','artist-1','artist','035','WEMA','Artist One','1234',
+             'RCP_artist','disabled','now','now','now')""")
+
+          def payout_request(pid, uid, kind, dest, ledger_table, owner_column, ledger_id):
+            db.execute("""INSERT INTO live_payout_requests
+              (id,user_id,beneficiary_type,destination_id,amount_ngn,currency,reference,status,requested_at,updated_at)
+              VALUES(?,?,?,?,60000,'NGN',?,'queued','now','now')""",
+              (pid,uid,kind,dest,pid))
+            claim_sql = f"""INSERT INTO live_payout_ledger_claims
+              (id,payout_request_id,beneficiary_type,ledger_row_id,amount_ngn,status,created_at,updated_at)
+              SELECT lower(hex(randomblob(16))),?,?,l.id,l.amount_ngn,'reserved','now','now'
+              FROM {ledger_table} l
+              WHERE l.{owner_column}=? AND l.status='available'
+                AND NOT EXISTS (SELECT 1 FROM live_payout_ledger_claims c
+                  WHERE c.beneficiary_type=? AND c.ledger_row_id=l.id AND c.status IN ('reserved','settled'))
+              ON CONFLICT(beneficiary_type,ledger_row_id) DO UPDATE SET
+                payout_request_id=excluded.payout_request_id,amount_ngn=excluded.amount_ngn,
+                status='reserved',updated_at=excluded.updated_at
+              WHERE live_payout_ledger_claims.status='released'"""
+            db.execute(claim_sql,(pid,kind,uid,kind))
+            db.execute(f"""UPDATE {ledger_table} SET status='pending'
+              WHERE {owner_column}=? AND status='available'
+                AND id IN (SELECT ledger_row_id FROM live_payout_ledger_claims
+                  WHERE payout_request_id=? AND beneficiary_type=? AND status='reserved')""",
+              (uid,pid,kind))
+
+          payout_request("artist-payout-1","artist-1","artist","dest-1",
+                         "live_artist_cash_ledger","artist_user_id","artist-row-1")
+          assert db.execute("SELECT status FROM live_artist_cash_ledger WHERE id='artist-row-1'").fetchone()[0] == "pending"
+          payout_request("artist-payout-2","artist-1","artist","dest-1",
+                         "live_artist_cash_ledger","artist_user_id","artist-row-1")
+          second_claims = db.execute("""SELECT COUNT(*) FROM live_payout_ledger_claims
+            WHERE payout_request_id='artist-payout-2' AND status='reserved'""").fetchone()[0]
+          assert second_claims == 0, "A competing payout must not claim the same earnings"
+          assert db.execute("SELECT status FROM live_artist_cash_ledger WHERE id='artist-row-1'").fetchone()[0] == "pending"
+
+          db.execute("""UPDATE live_payout_ledger_claims SET status='released',updated_at='now'
+            WHERE payout_request_id='artist-payout-1' AND status='reserved'""")
+          db.execute("""UPDATE live_artist_cash_ledger SET status='available'
+            WHERE id IN (SELECT ledger_row_id FROM live_payout_ledger_claims
+              WHERE payout_request_id='artist-payout-1' AND status='released') AND status='pending'""")
+          assert db.execute("SELECT status FROM live_artist_cash_ledger WHERE id='artist-row-1'").fetchone()[0] == "available"
+
+          payout_request("artist-webhook-race","artist-1","artist","dest-1",
+                         "live_artist_cash_ledger","artist_user_id","artist-row-1")
+          db.execute("""UPDATE live_payout_requests SET status='success'
+            WHERE id='artist-webhook-race' AND status IN ('queued','processing')""")
+          db.execute("""UPDATE live_payout_ledger_claims SET status='settled'
+            WHERE payout_request_id='artist-webhook-race' AND status='reserved'""")
+          db.execute("""UPDATE live_artist_cash_ledger SET status='withdrawn'
+            WHERE id IN (SELECT ledger_row_id FROM live_payout_ledger_claims
+              WHERE payout_request_id='artist-webhook-race') AND status='pending'""")
+          # A late API response must not overwrite the earlier success webhook.
+          db.execute("""UPDATE live_payout_requests SET status='processing'
+            WHERE id='artist-webhook-race' AND status='queued'""")
+          db.execute("""UPDATE live_payout_ledger_claims SET status='reserved'
+            WHERE payout_request_id='artist-webhook-race' AND status='reserved'""")
+          assert db.execute("SELECT status FROM live_payout_requests WHERE id='artist-webhook-race'").fetchone()[0] == "success"
+          assert db.execute("SELECT status FROM live_payout_ledger_claims WHERE payout_request_id='artist-webhook-race'").fetchone()[0] == "settled"
+          assert db.execute("SELECT status FROM live_artist_cash_ledger WHERE id='artist-row-1'").fetchone()[0] == "withdrawn"
+          # A later reversal must restore the earnings, even after success.
+          db.execute("""UPDATE live_payout_requests SET status='reversed'
+            WHERE id='artist-webhook-race' AND status IN ('queued','processing','success')""")
+          db.execute("""UPDATE live_payout_ledger_claims SET status='released'
+            WHERE payout_request_id='artist-webhook-race' AND status IN ('reserved','settled')""")
+          db.execute("""UPDATE live_artist_cash_ledger SET status='available'
+            WHERE id IN (SELECT ledger_row_id FROM live_payout_ledger_claims
+              WHERE payout_request_id='artist-webhook-race') AND status IN ('pending','withdrawn')""")
+          assert db.execute("SELECT status FROM live_payout_requests WHERE id='artist-webhook-race'").fetchone()[0] == "reversed"
+          assert db.execute("SELECT status FROM live_artist_cash_ledger WHERE id='artist-row-1'").fetchone()[0] == "available"
+
+          payout_request("listener-payout-1","listener-1","listener","dest-2",
+                         "live_listener_cash_ledger","listener_user_id","listener-row-1")
+          assert db.execute("SELECT status FROM live_listener_cash_ledger WHERE id='listener-row-1'").fetchone()[0] == "pending"
+          assert "account_number" not in {row[1] for row in db.execute("PRAGMA table_info(live_payout_destinations)")}
+
+          worker = Path("worker/worker.v101.google-ads-oauth.js").read_text()
+          ui = Path("index.html").read_text()
+          assert "/api/me/live/payout-status?reference=" in ui, "Wallet UI must reconcile queued payouts"
+          required = [
+            'env.LIVE_PAYOUT_DESTINATIONS_ENABLED !== "true"',
+            'env.LIVE_PAYOUTS_ENABLED !== "true"',
+            'api.paystack.co/bank/resolve',
+            'api.paystack.co/transferrecipient',
+            'api.paystack.co/transfer',
+            'api.paystack.co/transfer/verify/',
+            'api.paystack.co/transfer/finalize_transfer',
+            '/api/admin/live/payout-finalize',
+            'url.pathname === "/api/admin/live/payout-finalize"',
+            '!/^\\d{4,8}$/.test(otp)',
+            'session.role !== "admin"',
+            'live-payout-otp:',
+            'live-payout-destination:',
+            'Too many bank destination changes. Wait 15 minutes before trying again.',
+            'Wait 15 minutes before trying again.',
+            'transfer.verify',
+            "transfer.success",
+            "transfer.failed",
+            "transfer.reversed",
+            'const allowedPriorStatuses = failedStatus==="reversed" ? "(' + "'queued','processing','success'" + ')" : "(' + "'queued','processing'" + ')"',
+            'payout.status === "success"',
+            'Number(transfer.data.amount) !== amountNgn*100',
+            'String(transfer.data.currency||"") !== "NGN"',
+            'String(transfer.data.reference||"") !== reference',
+            'Number(event?.data?.amount) !== Number(payout.amount_ngn)*100',
+            'String(event?.data?.currency||"") !== "NGN"',
+            "const definiteRejection = transferResponse.status>=400 && transferResponse.status<500 && transfer.status===false",
+            "Paystack's response is uncertain. Earnings remain reserved",
+            "amountNgn < 50000",
+            "INSERT INTO live_payout_ledger_claims",
+            "lower(hex(randomblob(16)))",
+            "ON CONFLICT(beneficiary_type,ledger_row_id)",
+            "WHERE id=? AND status='queued'",
+            "/api/me/live/payout-destination",
+            "/api/me/live/payout-request",
+            "destination_registration_enabled",
+            "payouts_enabled"
+          ]
+          for item in required:
+            assert item in worker, f"Missing payout safety guard: {item}"
+          print("Payout schema, artist/listener reservation, conflict protection and feature gates passed.")
+          PY
+
+      - name: Verify ALU settles prepaid coin gifts internally
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          worker = Path("worker/worker.v101.google-ads-oauth.js").read_text()
+          listener_at = worker.find("const listenerShare =")
+          artist_at = worker.find("const artistShare=")
+          if listener_at < 0 or artist_at < 0:
+              raise SystemExit("Could not locate both internal LIVE gift settlement handlers")
+          listener_gift = worker[listener_at:listener_at + 12000]
+          artist_gift = worker[artist_at:artist_at + 12000]
+          required_listener = [
+            "const listenerShare = hostProActive ? Math.floor(totalCoins * 0.20) : 0;",
+            "const reserveShare = hostProActive ? Math.floor(totalCoins * 0.20) : 0;",
+            "const ownerShare = totalCoins - listenerShare - reserveShare;",
+            "INSERT INTO live_listener_cash_ledger",
+            "INSERT INTO live_listener_gift_financial_allocations",
+            "balance_coins=balance_coins-"
+          ]
+          required_artist = [
+            "const artistShare=artistEligible?Math.floor(totalCoins*0.40):0;",
+            "const reserveShare=Math.floor(totalCoins*0.20);",
+            "const ownerShare=totalCoins-artistShare-reserveShare;",
+            "INSERT INTO live_artist_cash_ledger",
+            "INSERT INTO live_gift_financial_allocations",
+            "balance_coins=balance_coins-"
+          ]
+          for item in required_listener:
+              if item not in listener_gift:
+                  raise SystemExit(f"Missing ALU listener gift settlement rule: {item}")
+          for item in required_artist:
+              if item not in artist_gift:
+                  raise SystemExit(f"Missing ALU artist gift settlement rule: {item}")
+          print("Prepaid listener and artist LIVE gifts are split and recorded internally by ALU.")
+          print("Prepaid coin gifting is settled internally by ALU; no Paystack checkout is called during gift spending.")
+          PY

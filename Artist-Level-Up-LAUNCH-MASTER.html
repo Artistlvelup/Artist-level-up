@@ -2266,11 +2266,12 @@ const oldCourseRenderAll=window.renderAll;window.renderAll=function(){oldCourseR
   if(!token()){showLogin();return}
   message('Loading your Listener Wallet…');
   try{
-   const results=await Promise.all([api('/api/me/live/listener-earnings',{method:'GET'}),api('/api/me/live/payout-destination',{method:'GET'}),api('/api/me/live/payout-banks',{method:'GET'})]);
-   earnings=results[0];destinationData=results[1];banks=Array.isArray(results[2].banks)?results[2].banks:[];
+   const results=await Promise.all([api('/api/me/live/listener-earnings',{method:'GET'}),api('/api/me/live/payout-destination',{method:'GET'})]);
+   earnings=results[0];destinationData=results[1];banks=[];
+   try{const bankData=await api('/api/me/live/payout-banks',{method:'GET'});banks=Array.isArray(bankData.banks)?bankData.banks:[]}catch(bankError){message('Your earnings loaded, but the bank list is temporarily unavailable: '+bankError.message,'error')}
    const select=root.querySelector('#aluwBank');select.innerHTML='<option value="">Choose your bank</option>'+banks.map(b=>'<option value="'+esc(b.code)+'">'+esc(b.name)+'</option>').join('');
    if(!banks.length)select.innerHTML='<option value="">Bank list unavailable</option>';
-   render();message('Listener Wallet loaded from your V101 account. No money moves when you open or refresh this wallet.','ok');
+   render();if(banks.length)message('Listener Wallet loaded from your V101 account. No money moves when you open or refresh this wallet.','ok');
   }catch(err){message(err.message,'error')}
  }
  root.querySelector('#aluwBankForm').addEventListener('submit',async function(ev){

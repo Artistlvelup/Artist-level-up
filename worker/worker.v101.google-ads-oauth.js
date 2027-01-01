@@ -1995,19 +1995,21 @@ async function paystackWebhookRoute(request, env) {
   if (transferEvents.has(String(event?.event||""))) {
     const transferReference = String(event?.data?.reference||"").trim();
     if (!transferReference) return json({error:"Missing transfer reference."},400);
-    const reservePayout = await env.DB.prepare(
-      "SELECT id,reserve_coins,amount_ngn,reference,status,paystack_transfer_code FROM live_reserve_payouts WHERE reference=? LIMIT 1"
-    ).bind(transferReference).first();
-    if (reservePayout) {
-      if (Number(event?.data?.amount) !== Number(reservePayout.amount_ngn)*100 ||
-          String(event?.data?.currency||"") !== "NGN") {
-        return json({error:"Paystack Reserve payout webhook amount or currency does not match the request."},409);
+    if (transferReference.startsWith("ALU-RESERVE-")) {
+      const reservePayout = await env.DB.prepare(
+        "SELECT id,reserve_coins,amount_ngn,reference,status,paystack_transfer_code FROM live_reserve_payouts WHERE reference=? LIMIT 1"
+      ).bind(transferReference).first();
+      if (reservePayout) {
+        if (Number(event?.data?.amount) !== Number(reservePayout.amount_ngn)*100 ||
+            String(event?.data?.currency||"") !== "NGN") {
+          return json({error:"Paystack Reserve payout webhook amount or currency does not match the request."},409);
+        }
+        const eventKey = String(event.event)+":"+transferReference+":"+String(event?.data?.transfer_code||event?.data?.id||"");
+        const seen = await env.DB.prepare("SELECT id FROM live_reserve_payout_events WHERE event_key=? LIMIT 1").bind(eventKey).first();
+        if (seen) return json({received:true,duplicate:true},200);
+        await applyLiveReserveTransferEvent(env,reservePayout,String(event.event),event.data||{},eventKey);
+        return json({received:true,live_reserve_payout_updated:true,event:event.event},200);
       }
-      const eventKey = String(event.event)+":"+transferReference+":"+String(event?.data?.transfer_code||event?.data?.id||"");
-      const seen = await env.DB.prepare("SELECT id FROM live_reserve_payout_events WHERE event_key=? LIMIT 1").bind(eventKey).first();
-      if (seen) return json({received:true,duplicate:true},200);
-      await applyLiveReserveTransferEvent(env,reservePayout,String(event.event),event.data||{},eventKey);
-      return json({received:true,live_reserve_payout_updated:true,event:event.event},200);
     }
     const payout = await env.DB.prepare(
       "SELECT id,beneficiary_type,amount_ngn,status FROM live_payout_requests WHERE reference=? LIMIT 1"

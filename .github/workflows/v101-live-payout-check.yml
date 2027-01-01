@@ -125,6 +125,19 @@ jobs:
           else:
             raise AssertionError("Two active payout destinations for one beneficiary were accepted")
 
+          # Paystack can return the same recipient code for a duplicate bank account.
+          # Reuse across artist/listener roles and after a destination is disabled must work.
+          db.execute("""INSERT INTO live_payout_destinations
+            (id,user_id,beneficiary_type,bank_code,bank_name,account_name,account_last4,
+             paystack_recipient_code,status,verified_at,created_at,updated_at)
+            VALUES('dest-4','artist-1','listener','035','WEMA','Artist One','1234',
+             'RCP_artist','active','now','now','now')""")
+          db.execute("""INSERT INTO live_payout_destinations
+            (id,user_id,beneficiary_type,bank_code,bank_name,account_name,account_last4,
+             paystack_recipient_code,status,verified_at,created_at,updated_at)
+            VALUES('dest-5','artist-1','artist','035','WEMA','Artist One','1234',
+             'RCP_artist','disabled','now','now','now')""")
+
           def payout_request(pid, uid, kind, dest, ledger_table, owner_column, ledger_id):
             db.execute("""INSERT INTO live_payout_requests
               (id,user_id,beneficiary_type,destination_id,amount_ngn,currency,reference,status,requested_at,updated_at)

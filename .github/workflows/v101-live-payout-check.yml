@@ -223,7 +223,7 @@ jobs:
             'api.paystack.co/transfer',
             'api.paystack.co/transfer/verify/',
             'api.paystack.co/transfer/finalize_transfer',
-            '/api/admin/live/reserve/payout?reference=',
+            'url.searchParams.get("reference")',
             'admin.verify.success',
             '/api/admin/live/payout-finalize',
             'url.pathname === "/api/admin/live/payout-finalize"',

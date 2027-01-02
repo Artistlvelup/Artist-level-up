@@ -69,7 +69,7 @@ jobs:
 
       - name: Configure permanent release signing
         env:
-          ALU_ADMIN_KEYSTORE_PATH: ${{ env.ALU_ADMIN_KEYSTORE_PATH }}
+          ALU_ADMIN_KEYSTORE_PATH: ${{ github.workspace }}/admin-android-wrapper/signing/admin-release.keystore
           ALU_ADMIN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ALU_ADMIN_ANDROID_KEYSTORE_PASSWORD }}
           ALU_ADMIN_ANDROID_KEY_ALIAS: ${{ secrets.ALU_ADMIN_ANDROID_KEY_ALIAS }}
           ALU_ADMIN_ANDROID_KEY_PASSWORD: ${{ secrets.ALU_ADMIN_ANDROID_KEY_PASSWORD }}

@@ -5561,11 +5561,12 @@ var worker_default = {
     if (url.pathname === "/api/payments/paystack/webhook") {
       return await paystackWebhookRoute(request, env);
     }
-    if (!validConfig(env)) {
+    const isPrivateApkStorageRoute = url.pathname === "/api/internal/admin-apk/upload" || url.pathname === "/api/internal/admin-apk/keystore";
+    if (!validConfig(env) && !isPrivateApkStorageRoute) {
       return json({ error: "Authentication service is not configured" }, 503, cors);
     }
     try {
-      if (url.pathname === "/api/internal/admin-apk/upload" || url.pathname === "/api/internal/admin-apk/keystore" || url.pathname === "/api/admin/android/apk") {
+      if (isPrivateApkStorageRoute || url.pathname === "/api/admin/android/apk") {
         const apkResult = await adminApkStorageRoute(request, env, url, cors);
         if (apkResult) return apkResult;
       }

@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: v101-private-admin-apk-release
+  cancel-in-progress: false
+
 jobs:
   build-private-admin-apk:
     runs-on: ubuntu-latest
@@ -30,27 +34,39 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Check private signing and upload secrets
+      - name: Restore or create the permanent private signing key
         shell: bash
         env:
-          KEYSTORE: ${{ secrets.ALU_ADMIN_ANDROID_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.ALU_ADMIN_ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ALU_ADMIN_ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ALU_ADMIN_ANDROID_KEY_PASSWORD }}
+          SIGNING_PASSWORD: ${{ secrets.ALU_ADMIN_SIGNING_PASSWORD }}
           UPLOAD_TOKEN: ${{ secrets.ALU_ADMIN_APK_UPLOAD_TOKEN }}
           UPLOAD_URL: ${{ vars.ALU_ADMIN_APK_UPLOAD_URL }}
         run: |
           set -euo pipefail
-          test -n "$KEYSTORE" || { echo "::error::Missing ALU_ADMIN_ANDROID_KEYSTORE_BASE64"; exit 1; }
-          test -n "$STORE_PASSWORD" || { echo "::error::Missing ALU_ADMIN_ANDROID_KEYSTORE_PASSWORD"; exit 1; }
-          test -n "$KEY_ALIAS" || { echo "::error::Missing ALU_ADMIN_ANDROID_KEY_ALIAS"; exit 1; }
-          test -n "$KEY_PASSWORD" || { echo "::error::Missing ALU_ADMIN_ANDROID_KEY_PASSWORD"; exit 1; }
+          test -n "$SIGNING_PASSWORD" || { echo "::error::Missing ALU_ADMIN_SIGNING_PASSWORD"; exit 1; }
           test -n "$UPLOAD_TOKEN" || { echo "::error::Missing ALU_ADMIN_APK_UPLOAD_TOKEN"; exit 1; }
           test -n "$UPLOAD_URL" || { echo "::error::Missing ALU_ADMIN_APK_UPLOAD_URL"; exit 1; }
           mkdir -p signing
-          printf '%s' "$KEYSTORE" | base64 --decode > signing/admin-release.keystore
-          test -s signing/admin-release.keystore
-          echo "ALU_ADMIN_KEYSTORE_PATH=$PWD/signing/admin-release.keystore" >> "$GITHUB_ENV"
+          KEYSTORE="$PWD/signing/admin-release.p12"
+          KEY_URL="${UPLOAD_URL%/upload}/keystore"
+          STATUS="$(curl --silent --show-error -o "$KEYSTORE" -w '%{http_code}' -H "Authorization: Bearer $UPLOAD_TOKEN" "$KEY_URL")"
+          if [ "$STATUS" = "404" ]; then
+            rm -f "$KEYSTORE"
+            keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$KEYSTORE" \
+              -alias alu-admin-release -keyalg RSA -keysize 3072 -validity 10000 \
+              -storepass "$SIGNING_PASSWORD" -keypass "$SIGNING_PASSWORD" \
+              -dname "CN=Artist Level Up Admin,O=Artist Level Up,C=NG"
+            curl --fail-with-body --silent --show-error -X POST "$KEY_URL" \
+              -H "Authorization: Bearer $UPLOAD_TOKEN" \
+              -H "Content-Type: application/octet-stream" --data-binary @"$KEYSTORE"
+            echo "Created and stored the permanent signing key in private R2."
+          elif [ "$STATUS" = "200" ]; then
+            keytool -list -storetype PKCS12 -keystore "$KEYSTORE" -storepass "$SIGNING_PASSWORD" -alias alu-admin-release >/dev/null
+            echo "Restored the existing permanent signing key from private R2."
+          else
+            echo "::error::Could not restore signing key (HTTP $STATUS)."
+            exit 1
+          fi
+          echo "ALU_ADMIN_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
 
       - name: Install Capacitor
         run: npm install
@@ -69,10 +85,10 @@ jobs:
 
       - name: Configure permanent release signing
         env:
-          ALU_ADMIN_KEYSTORE_PATH: ${{ github.workspace }}/admin-android-wrapper/signing/admin-release.keystore
-          ALU_ADMIN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ALU_ADMIN_ANDROID_KEYSTORE_PASSWORD }}
-          ALU_ADMIN_ANDROID_KEY_ALIAS: ${{ secrets.ALU_ADMIN_ANDROID_KEY_ALIAS }}
-          ALU_ADMIN_ANDROID_KEY_PASSWORD: ${{ secrets.ALU_ADMIN_ANDROID_KEY_PASSWORD }}
+          ALU_ADMIN_KEYSTORE_PATH: ${{ github.workspace }}/admin-android-wrapper/signing/admin-release.p12
+          ALU_ADMIN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ALU_ADMIN_SIGNING_PASSWORD }}
+          ALU_ADMIN_ANDROID_KEY_ALIAS: alu-admin-release
+          ALU_ADMIN_ANDROID_KEY_PASSWORD: ${{ secrets.ALU_ADMIN_SIGNING_PASSWORD }}
         run: node scripts/configure-release-signing.mjs
 
       - name: Build signed release APK

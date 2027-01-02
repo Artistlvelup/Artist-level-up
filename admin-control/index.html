@@ -65,6 +65,25 @@ header h1{font-size:clamp(23px,3vw,31px);letter-spacing:-.4px}
 #app{padding-bottom:12px}
 @media(max-width:380px){.bottom-nav{gap:6px;padding:8px;bottom:calc(6px + env(safe-area-inset-bottom,0px))}.bottom-nav button{min-height:60px}}
 @media(min-width:761px){.bottom-nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.bottom-nav button{min-height:72px}}
+
+/* V101 owner control dock: compact tiles with distinct, coordinated colours. */
+#tabs.bottom-nav{gap:7px!important;padding:9px!important}
+#tabs.bottom-nav button{min-height:58px!important;padding:6px 3px!important;gap:2px!important;border-radius:10px!important;background:linear-gradient(145deg,#18334e,#10253a)!important;border:1px solid #31506a!important;color:#d3e2f0!important;box-shadow:0 3px 9px rgba(0,0,0,.16)!important}
+#tabs.bottom-nav button span{width:24px!important;height:24px!important;display:grid!important;place-items:center!important;font-size:17px!important;line-height:1!important}
+#tabs.bottom-nav button small{font-size:10px!important;font-weight:700!important;line-height:1.1!important}
+#tabs.bottom-nav button:nth-child(2):not(.active){background:linear-gradient(145deg,#153b59,#102b43)!important;border-color:#39779a!important;color:#9edcff!important}
+#tabs.bottom-nav button:nth-child(3):not(.active){background:linear-gradient(145deg,#35234f,#241938)!important;border-color:#70519a!important;color:#d7baff!important}
+#tabs.bottom-nav button:nth-child(4):not(.active){background:linear-gradient(145deg,#51283a,#351d2c)!important;border-color:#92506a!important;color:#ffb8cb!important}
+#tabs.bottom-nav button:nth-child(5):not(.active){background:linear-gradient(145deg,#26365c,#1b2847)!important;border-color:#526da6!important;color:#b9caff!important}
+#tabs.bottom-nav button:nth-child(6):not(.active){background:linear-gradient(145deg,#16464a,#103338)!important;border-color:#368187!important;color:#a5eeee!important}
+#tabs.bottom-nav button:nth-child(7):not(.active){background:linear-gradient(145deg,#17483c,#103329)!important;border-color:#39836c!important;color:#a8edcf!important}
+#tabs.bottom-nav button:nth-child(8):not(.active){background:linear-gradient(145deg,#514022,#352b18)!important;border-color:#98763a!important;color:#ffe0a0!important}
+#tabs.bottom-nav button:nth-child(9):not(.active){background:linear-gradient(145deg,#243d62,#172a49)!important;border-color:#4d75a9!important;color:#b9d7ff!important}
+#tabs.bottom-nav button:nth-child(10):not(.active){background:linear-gradient(145deg,#55283f,#371b2d)!important;border-color:#a04f78!important;color:#ffc0dc!important}
+#tabs.bottom-nav button:nth-child(11):not(.active){background:linear-gradient(145deg,#254b39,#193326)!important;border-color:#4a8967!important;color:#b5f0c8!important}
+#tabs.bottom-nav button:nth-child(12):not(.active){background:linear-gradient(145deg,#303b4a,#202a37)!important;border-color:#596b80!important;color:#bdc9d8!important}
+@media(max-width:380px){#tabs.bottom-nav{gap:5px!important;padding:7px!important}#tabs.bottom-nav button{min-height:54px!important;padding:5px 2px!important}#tabs.bottom-nav button span{width:22px!important;height:22px!important;font-size:16px!important}#tabs.bottom-nav button small{font-size:9px!important}}
+
 </style></head>
 <body><main>
 <header><div><h1>Artist Level Up</h1><div class="muted">V101 · Cloudflare Owner Control Room</div></div><button id="logout" class="secondary hidden">Sign out</button></header>

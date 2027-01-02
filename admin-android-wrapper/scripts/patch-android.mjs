@@ -6,6 +6,9 @@ mkdirSync(dirname(target), { recursive: true });
 const source = `package com.artistlevelup.admin;
 
 import android.view.autofill.AutofillManager;
+import android.app.DownloadManager;
+import android.net.Uri;
+import android.os.Environment;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.MotionEvent;
@@ -59,6 +62,28 @@ public class MainActivity extends BridgeActivity {
     }
 
     private final class AdminAutofillBridge {
+        @JavascriptInterface
+        public boolean downloadAdminApk(String sessionToken) {
+            if (sessionToken == null || !sessionToken.matches("[A-Za-z0-9_-]{40,}")) return false;
+            try {
+                DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                if (manager == null) return false;
+                Uri uri = Uri.parse("https://artistlevelup.com.ng/api/admin/android/apk");
+                DownloadManager.Request request = new DownloadManager.Request(uri);
+                request.addRequestHeader("Authorization", "Bearer " + sessionToken);
+                request.setMimeType("application/vnd.android.package-archive");
+                request.setTitle("Artist Level Up Admin");
+                request.setDescription("Downloading your private V101 Admin app");
+                request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Artist-Level-Up-Admin-Control-Room.apk");
+                request.setAllowedOverMetered(true);
+                manager.enqueue(request);
+                return true;
+            } catch (Exception error) {
+                return false;
+            }
+        }
+
         @JavascriptInterface
         public void loginSucceeded() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

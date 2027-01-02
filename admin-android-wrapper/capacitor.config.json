@@ -6,10 +6,9 @@
     "adjustMarginsForEdgeToEdge": "auto"
   },
   "server": {
-    "url": "https://artist-level-up-admin-v101.otunbacashmonnie1.workers.dev",
+    "url": "https://artistlevelup.com.ng/admin-control/",
     "cleartext": false,
     "allowNavigation": [
-      "artist-level-up-admin-v101.otunbacashmonnie1.workers.dev",
       "artistlevelup.com.ng",
       "www.artistlevelup.com.ng",
       "*.artistlevelup.com.ng"

@@ -5810,29 +5810,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 
 <nav class="nav"><button class="active" data-go="home"><span>⌂</span>Home</button><button type="button" data-global-discovery-open="1"><span>🌍</span>Global Feed</button><button data-go="community" type="button"><span>👥</span>Community</button><button data-go="discover"><span>🔎</span>Discover</button><button data-go="monthlyTop20Page"><span>🏆</span>Top 20</button><button type="button" data-action="openStudioV101"><span>🎛️</span>Studio</button><button data-go="create"><span>＋</span>Create</button><button data-go="library"><span>📚</span>Library</button><button data-go="marketplace"><span>🛒</span>Market</button><button data-go="promote"><span>🚀</span>Promote</button><button data-go="growthCenter"><span>📈</span>Growth</button><button data-go="advertisingCenter"><span>📢</span>Advertise</button><button type="button" data-alu-audio-promo-open="1" aria-label="Open Audio Promo" onclick="event.preventDefault();event.stopPropagation();if(window.ALU_AUDIO_PROMO_DASHBOARD&&typeof window.ALU_AUDIO_PROMO_DASHBOARD.open==='function'){window.ALU_AUDIO_PROMO_DASHBOARD.open();}else{var d=document.getElementById('aluPromoDash');if(d){d.style.display='block';}else{console.warn('Audio Promo dashboard has not initialized yet.');}}"><span>🎧</span>Audio Promo</button><button type="button" onclick="window.open('/tiktok-live-index.html','ALU_LIVE_V101')"><span>🔴</span>LIVE</button><button data-go="wallet"><span>💰</span>Wallet</button><button data-go="dashboard"><span>📊</span>Dashboard</button><button data-go="course"><span>🎓</span>Course</button><button data-action="openNotifications" type="button"><span>🔔</span>Alerts</button></nav>
-<style id="aluAudioPromoShortcutVisualV101">
-/* V101 Audio Promo shortcut: smaller headphone icon with the approved gold-to-purple treatment. */
-.nav button[data-alu-audio-promo-open]{
-  background:linear-gradient(135deg,#f4c542 0%,#8b5cf6 100%)!important;
-  color:#fff!important;
-  border:1px solid rgba(255,255,255,.28)!important;
-  box-shadow:0 3px 12px rgba(139,92,246,.22)!important;
-}
-.nav button[data-alu-audio-promo-open] span{
-  width:24px!important;
-  height:24px!important;
-  min-width:24px!important;
-  font-size:14px!important;
-  line-height:1!important;
-  border-radius:8px!important;
-  background:rgba(12,15,30,.28)!important;
-}
-.nav button[data-alu-audio-promo-open]{
-  font-size:10px!important;
-  font-weight:800!important;
-  text-shadow:0 1px 2px rgba(0,0,0,.3);
-}
-</style>
+
 <script id="v101BottomNavGlobalFeedBindingFix">
 (function(){
   function bind(){

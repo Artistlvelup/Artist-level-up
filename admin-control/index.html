@@ -11,7 +11,7 @@
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:12px 0}.stat{padding:11px!important;margin:0!important;border-radius:12px}.stat span{font-size:12px}.stat strong{font-size:25px}.finance{display:flex;gap:15px;flex-wrap:wrap;padding:8px 2px;color:var(--muted);font-size:12px}.finance b{color:var(--ink);font-size:14px}.record-list{display:grid;gap:9px}.record-card{display:grid;grid-template-columns:58px minmax(0,1fr) auto;gap:11px;align-items:center;background:#15283e;border:1px solid var(--line);border-radius:12px;padding:10px}.record-thumb{width:58px;height:58px;border-radius:9px;object-fit:cover;background:#081426}.record-name{font-weight:750;font-size:15px;overflow-wrap:anywhere}.record-meta{font-size:12px;color:var(--muted);margin-top:3px;overflow-wrap:anywhere}.record-links{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;margin-top:5px}.record-actions{display:flex;gap:5px;align-items:center}.record-actions select{max-width:125px;background:#081426;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}.record-actions button{padding:8px 10px}.empty-state{padding:20px;text-align:center;color:var(--muted);background:#15283e;border-radius:12px}.market-sale-card{display:block;background:#15283e;border:1px solid #355779;border-radius:16px;padding:18px;margin:14px 0}.market-sale-title{font-size:22px;font-weight:800;line-height:1.25;color:var(--gold);overflow-wrap:anywhere}.market-sale-meta{font-size:15px;color:var(--muted);margin-top:8px;line-height:1.55}.market-sale-amounts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}.market-sale-amount{background:#0b1c30;border:1px solid #355779;border-radius:12px;padding:13px;min-width:0}.market-sale-amount span{display:block;color:var(--muted);font-size:13px;line-height:1.35}.market-sale-amount strong{display:block;color:var(--ink);font-size:clamp(18px,2.5vw,25px);line-height:1.25;margin-top:7px;overflow-wrap:anywhere}.market-sale-amount.commission strong{color:var(--gold)}.market-sale-amount.payout strong{color:#8ee0b0}@media(max-width:640px){.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.stat strong{font-size:23px}.record-card{grid-template-columns:46px minmax(0,1fr);gap:8px;padding:9px}.record-thumb{width:46px;height:46px}.record-actions{grid-column:2;justify-content:flex-start}.record-actions select{max-width:145px}}
 /* V101 owner room redesign */
 body{background:#071321;color:#f2f6fc}
-main{max-width:1240px;padding:22px 18px 64px}
+main{max-width:1240px;padding:22px 18px 260px}
 header{padding:15px 18px;margin:0 0 18px;background:#10243a;border:1px solid #29445f;border-radius:16px}
 header h1{font-size:clamp(23px,3vw,31px);letter-spacing:-.4px}
 #app{display:grid;gap:16px}
@@ -45,7 +45,7 @@ header h1{font-size:clamp(23px,3vw,31px);letter-spacing:-.4px}
 #viewTitle{font-size:19px;margin:0}
 #records{margin-top:10px}
 .record-card{background:#0c1d30}
-@media(max-width:760px){main{padding:12px 10px 40px}header{padding:13px;margin-bottom:12px}.connection-grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.tabs button{white-space:normal;min-height:44px}.section-heading{align-items:start;flex-direction:column}.panel{padding:14px}}
+@media(max-width:760px){main{padding:12px 10px 270px}header{padding:13px;margin-bottom:12px}.connection-grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.tabs button{white-space:normal;min-height:44px}.section-heading{align-items:start;flex-direction:column}.panel{padding:14px}}
 @media(min-width:761px){.tabs{flex-wrap:wrap}.tabs button{flex:0 1 auto}}
 /* App-style rooms with fixed bottom shortcut dock */
 .room{min-height:55vh}
@@ -55,14 +55,14 @@ header h1{font-size:clamp(23px,3vw,31px);letter-spacing:-.4px}
 .password-field{display:flex;align-items:stretch;gap:8px;margin:5px 0 12px}
 .password-field input{flex:1;min-width:0;margin:0}
 .password-toggle{flex:0 0 76px;width:auto!important;margin:0!important;padding:8px 10px}
-.bottom-nav{position:static;z-index:auto;width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;overflow:visible;padding:12px;margin:0 0 16px;background:#091a2b;border:1px solid #355779;border-radius:15px;box-shadow:none;backdrop-filter:none}
+.bottom-nav{position:fixed;z-index:1000;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(calc(100% - 20px),1204px);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;overflow:visible;padding:12px;margin:0;background:#091a2b;border:1px solid #52708e;border-radius:15px;box-shadow:0 12px 32px rgba(0,0,0,.48);backdrop-filter:blur(12px)}
 .bottom-nav button{width:100%;min-width:0;min-height:66px;margin:0;padding:8px 3px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:#132d48;color:#b8cce0;border:1px solid #29445f;border-radius:11px}
 .bottom-nav button span{font-size:21px;line-height:1.15}
 .bottom-nav button small{font-size:clamp(9px,2.5vw,12px);white-space:normal;text-align:center;line-height:1.2;overflow-wrap:anywhere}
 .bottom-nav button.active{background:#ffd36a;color:#14243a;border-color:#ffe39b}
 .bottom-nav button:disabled{opacity:.5}
 #app{padding-bottom:12px}
-@media(max-width:380px){.bottom-nav{gap:6px;padding:8px}.bottom-nav button{min-height:60px}}
+@media(max-width:380px){.bottom-nav{gap:6px;padding:8px;bottom:calc(6px + env(safe-area-inset-bottom,0px))}.bottom-nav button{min-height:60px}}
 @media(min-width:761px){.bottom-nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.bottom-nav button{min-height:72px}}
 </style></head>
 <body><main>

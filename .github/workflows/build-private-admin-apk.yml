@@ -97,7 +97,7 @@ jobs:
             printf 'ALU_ADMIN_ANDROID_KEY_PASSWORD=%s\n' "$ALU_ADMIN_ANDROID_KEY_PASSWORD"
           } >> "$GITHUB_ENV"
           for name in ALU_ADMIN_KEYSTORE_PATH ALU_ADMIN_ANDROID_KEYSTORE_PASSWORD ALU_ADMIN_ANDROID_KEY_ALIAS ALU_ADMIN_ANDROID_KEY_PASSWORD; do
-            grep -q "^\${name}=" "$GITHUB_ENV" || { echo "::error::Signing environment entry missing: \${name}"; exit 1; }
+            grep -q "^${name}=" "$GITHUB_ENV" || { echo "::error::Signing environment entry missing: ${name}"; exit 1; }
           done
 
       - name: Build signed release APK

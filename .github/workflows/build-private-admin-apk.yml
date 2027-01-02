@@ -39,12 +39,11 @@ jobs:
         env:
           SIGNING_PASSWORD: ${{ secrets.ALU_ADMIN_SIGNING_PASSWORD }}
           UPLOAD_TOKEN: ${{ secrets.ALU_ADMIN_APK_UPLOAD_TOKEN }}
-          UPLOAD_URL: ${{ vars.ALU_ADMIN_APK_UPLOAD_URL }}
+          UPLOAD_URL: https://artistlevelup.com.ng/api/internal/admin-apk/upload
         run: |
           set -euo pipefail
           test -n "$SIGNING_PASSWORD" || { echo "::error::Missing ALU_ADMIN_SIGNING_PASSWORD"; exit 1; }
           test -n "$UPLOAD_TOKEN" || { echo "::error::Missing ALU_ADMIN_APK_UPLOAD_TOKEN"; exit 1; }
-          test -n "$UPLOAD_URL" || { echo "::error::Missing ALU_ADMIN_APK_UPLOAD_URL"; exit 1; }
           mkdir -p signing
           KEYSTORE="$PWD/signing/admin-release.p12"
           KEY_URL="${UPLOAD_URL%/upload}/keystore"
@@ -113,7 +112,7 @@ jobs:
       - name: Store APK privately in Cloudflare R2
         env:
           UPLOAD_TOKEN: ${{ secrets.ALU_ADMIN_APK_UPLOAD_TOKEN }}
-          UPLOAD_URL: ${{ vars.ALU_ADMIN_APK_UPLOAD_URL }}
+          UPLOAD_URL: https://artistlevelup.com.ng/api/internal/admin-apk/upload
         run: |
           set -euo pipefail
           curl --fail-with-body --silent --show-error \

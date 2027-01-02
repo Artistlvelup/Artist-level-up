@@ -88,7 +88,14 @@ jobs:
           ALU_ADMIN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ALU_ADMIN_SIGNING_PASSWORD }}
           ALU_ADMIN_ANDROID_KEY_ALIAS: alu-admin-release
           ALU_ADMIN_ANDROID_KEY_PASSWORD: ${{ secrets.ALU_ADMIN_SIGNING_PASSWORD }}
-        run: node scripts/configure-release-signing.mjs
+        run: |
+          node scripts/configure-release-signing.mjs
+          {
+            printf 'ALU_ADMIN_KEYSTORE_PATH=%s\\n' "$ALU_ADMIN_KEYSTORE_PATH"
+            printf 'ALU_ADMIN_ANDROID_KEYSTORE_PASSWORD=%s\\n' "$ALU_ADMIN_ANDROID_KEYSTORE_PASSWORD"
+            printf 'ALU_ADMIN_ANDROID_KEY_ALIAS=%s\\n' "$ALU_ADMIN_ANDROID_KEY_ALIAS"
+            printf 'ALU_ADMIN_ANDROID_KEY_PASSWORD=%s\\n' "$ALU_ADMIN_ANDROID_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
 
       - name: Build signed release APK
         run: |

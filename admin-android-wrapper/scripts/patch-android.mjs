@@ -5,7 +5,7 @@ const target = resolve('android/app/src/main/java/com/artistlevelup/admin/MainAc
 mkdirSync(dirname(target), { recursive: true });
 const source = `package com.artistlevelup.admin;
 
-import android.app.AutofillManager;
+import android.view.autofill.AutofillManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.MotionEvent;

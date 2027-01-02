@@ -22,7 +22,9 @@ const required = [
   "if(!s.isAdmin)",
   "request('/auth/logout'",
   "sessionStorage.setItem('alu_v101_owner_token'",
-  "https://artistlevelup.com.ng"
+  "https://artistlevelup.com.ng",
+  "id=\"downloadAdminApk\"",
+  "/api/admin/android/apk"
 ];
 for (const marker of required) {
   if (!html.includes(marker)) throw new Error('Admin Control Room security/API marker missing: ' + marker);
@@ -32,4 +34,8 @@ if (config.appName !== 'Artist Level Up Admin') throw new Error('Admin APK app n
 if (config.server?.url !== 'https://artistlevelup.com.ng/admin-control/') throw new Error('Admin APK must open the current V101 browser-based Owner Control Room.');
 if (!config.server.allowNavigation.includes('artistlevelup.com.ng')) throw new Error('Admin APK must allow the V101 website and Cloudflare API origin.');
 if (!config.server.allowNavigation.includes('artistlevelup.com.ng')) throw new Error('Admin APK must allow the V101 Cloudflare API origin.');
+const nativePatch = readFileSync(new URL('./patch-android.mjs', import.meta.url), 'utf8');
+for (const marker of ['downloadAdminApk', 'DownloadManager', '/api/admin/android/apk', 'loginSucceeded', 'PULL_TO_REFRESH_DP']) {
+  if (!nativePatch.includes(marker)) throw new Error('Native Admin APK feature missing: ' + marker);
+}
 console.log('Validated ' + scriptTags.length + ' Admin Control Room script blocks, owner-session gate, Cloudflare Admin/API origins and separate Android app identity.');

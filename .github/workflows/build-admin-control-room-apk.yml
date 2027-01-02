@@ -42,6 +42,9 @@ jobs:
       - name: Generate standalone Admin Android project
         run: npx cap add android
 
+      - name: Add native pull-to-refresh and Android Autofill support
+        run: node scripts/patch-android.mjs
+
       - name: Generate dedicated Admin launcher icon
         run: npm run android:icons
 

@@ -1,30 +1,30 @@
 # Private V101 Admin APK release setup
 
-This workflow builds a release APK with the existing package ID `com.artistlevelup.admin`, signs it with a persistent keystore, and uploads it to the private Cloudflare R2 bucket through the V101 Worker. It does not create a GitHub Release or upload a public Actions artifact.
+The manual-only workflow builds the existing Admin app identity `com.artistlevelup.admin`, signs it with one permanent Android key, and stores both the encrypted PKCS12 keystore and APK in the private Cloudflare R2 bucket. It does not create a GitHub Release or Actions artifact.
 
-## Required GitHub Actions configuration
+## One-time GitHub configuration
 
-Add these repository **Actions secrets** (never commit them or paste them into chat):
+Add these repository Actions secrets (never paste their values into chat):
 
-- `ALU_ADMIN_ANDROID_KEYSTORE_BASE64`: base64-encoded permanent Android release keystore.
-- `ALU_ADMIN_ANDROID_KEYSTORE_PASSWORD`: keystore password.
-- `ALU_ADMIN_ANDROID_KEY_ALIAS`: key alias.
-- `ALU_ADMIN_ANDROID_KEY_PASSWORD`: key password.
-- `ALU_ADMIN_APK_UPLOAD_TOKEN`: random secret of at least 40 URL-safe characters; the same value must be stored as the Cloudflare Worker secret `ADMIN_APK_UPLOAD_TOKEN`.
+- `ALU_ADMIN_SIGNING_PASSWORD`: choose a long, unique password. It protects the permanent Android signing keystore.
+- `ALU_ADMIN_APK_UPLOAD_TOKEN`: random secret of at least 40 URL-safe characters; configure the exact same value as the Cloudflare Worker secret `ADMIN_APK_UPLOAD_TOKEN`.
 
-Add this Actions **variable** after the Worker route is deployed:
+Add this Actions variable after the Worker route is deployed:
 
 - `ALU_ADMIN_APK_UPLOAD_URL`: `https://artistlevelup.com.ng/api/internal/admin-apk/upload`
 
-Generate the keystore once using Android `keytool` on a trusted computer. Keep an offline backup. Never regenerate it for later releases: Android will reject updates signed with a different key. To prepare the base64 value, use `base64 -w 0 admin-release.keystore` on Linux/macOS or the equivalent base64 encoding command on your system.
+## Permanent signing key lifecycle
+
+On the first manual workflow run, GitHub Actions generates a PKCS12 Android release key, protects it with `ALU_ADMIN_SIGNING_PASSWORD`, and stores it in the private R2 object `admin-control-room/signing/admin-release.p12`. Later runs retrieve and verify that same key before signing. Workflow concurrency prevents two builds from trying to initialize the key at the same time.
+
+The keystore is never written to the repository, GitHub artifacts, or public releases. Keep the signing password safe: losing it prevents future releases from using the stored key. Do not delete or replace the private R2 signing object. The same key must sign every update or Android may reject the update.
 
 ## Private download
 
-After the Worker route and R2 binding are deployed, the authenticated owner can download from `/api/admin/android/apk` using the existing V101 session bearer token. The route fails closed unless the session is an active admin whose verified email exactly matches `OWNER_EMAIL`.
+The Admin app download route remains owner-only: it requires a valid V101 session, admin role, verified email, and exact match with `OWNER_EMAIL`. The APK bucket must remain private, with no public R2 development URL or custom domain.
 
 ## Important
 
-- This workflow is manual-only and never publishes the APK to GitHub Releases or Actions artifacts.
-- The Worker upload route accepts only the configured secret token; the download route requires the verified owner session.
-- The private bucket must remain without an R2 public development URL or public custom domain.
-- Permanent signing preserves app update identity; it does not guarantee that Google Play Protect will never show a warning.
+- This workflow is manual-only.
+- The upload and keystore restore endpoints require the separate long random upload token.
+- Signing does not guarantee Google Play Protect will never show a warning.

@@ -3631,6 +3631,59 @@ async function validateSession(request, env) {
 }
 __name(validateSession, "validateSession");
 
+async function adminApkStorageRoute(request, env, url, cors) {
+  const path = url.pathname;
+  if (path === "/api/internal/admin-apk/upload") {
+    if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, new Headers());
+    const supplied = bearer(request);
+    const expected = String(env.ADMIN_APK_UPLOAD_TOKEN || "");
+    if (!supplied || expected.length < 40) return json({ error: "Upload authorization unavailable" }, 503, new Headers());
+    const encoder = new TextEncoder();
+    const [suppliedHash, expectedHash] = await Promise.all([
+      crypto.subtle.digest("SHA-256", encoder.encode(supplied)),
+      crypto.subtle.digest("SHA-256", encoder.encode(expected))
+    ]);
+    const a = new Uint8Array(suppliedHash), b = new Uint8Array(expectedHash);
+    let mismatch = 0;
+    for (let i = 0; i < a.length; i++) mismatch |= a[i] ^ b[i];
+    if (mismatch !== 0) return json({ error: "Unauthorized" }, 401, new Headers());
+    if (!env.ADMIN_APK_BUCKET || typeof env.ADMIN_APK_BUCKET.put !== "function") return json({ error: "Private APK storage is not configured" }, 503, new Headers());
+    const declaredLength = Number(request.headers.get("Content-Length") || 0);
+    if (declaredLength > 50 * 1024 * 1024) return json({ error: "APK exceeds the 50 MB limit" }, 413, new Headers());
+    const bytes = await request.arrayBuffer();
+    if (!bytes.byteLength || bytes.byteLength > 50 * 1024 * 1024) return json({ error: "Invalid APK size" }, 400, new Headers());
+    const magic = new Uint8Array(bytes.slice(0, 4));
+    if (magic[0] !== 0x50 || magic[1] !== 0x4b) return json({ error: "Uploaded file is not an APK/ZIP package" }, 400, new Headers());
+    await env.ADMIN_APK_BUCKET.put("admin-control-room/latest.apk", bytes, {
+      httpMetadata: { contentType: "application/vnd.android.package-archive", cacheControl: "private, no-store" },
+      customMetadata: { packageName: "com.artistlevelup.admin", uploadedAt: new Date().toISOString() }
+    });
+    return json({ ok: true, stored: true, bytes: bytes.byteLength }, 201, new Headers());
+  }
+  if (path === "/api/admin/android/apk") {
+    if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "Method not allowed" }, 405, cors);
+    const session = await validateSession(request, env);
+    const ownerEmail = String(env.OWNER_EMAIL || "").trim().toLowerCase();
+    if (!session || session.role !== "admin" || !ownerEmail || !session.email_verified_at || String(session.email_normalized || "").toLowerCase() !== ownerEmail) {
+      return json({ error: "Owner access required" }, 403, cors);
+    }
+    if (!env.ADMIN_APK_BUCKET || typeof env.ADMIN_APK_BUCKET.get !== "function") return json({ error: "Private APK storage is not configured" }, 503, cors);
+    const object = await env.ADMIN_APK_BUCKET.get("admin-control-room/latest.apk");
+    if (!object) return json({ error: "No private Admin APK has been published yet" }, 404, cors);
+    const headers = new Headers(cors);
+    object.writeHttpMetadata(headers);
+    headers.set("Content-Type", "application/vnd.android.package-archive");
+    headers.set("Content-Disposition", 'attachment; filename="Artist-Level-Up-Admin-Control-Room.apk"');
+    headers.set("Cache-Control", "private, no-store, max-age=0");
+    headers.set("X-Content-Type-Options", "nosniff");
+    headers.set("Content-Length", String(object.size));
+    return new Response(request.method === "HEAD" ? null : object.body, { status: 200, headers });
+  }
+  return null;
+}
+__name(adminApkStorageRoute, "adminApkStorageRoute");
+
+
 async function googleAdsOauthEncrypt(value, env) {
   const pepper = requirePepper(env);
   const rawKey = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("ALU-GOOGLE-ADS-OAUTH-V1:" + pepper));
@@ -5496,6 +5549,10 @@ var worker_default = {
       return json({ error: "Authentication service is not configured" }, 503, cors);
     }
     try {
+      if (url.pathname === "/api/internal/admin-apk/upload" || url.pathname === "/api/admin/android/apk") {
+        const apkResult = await adminApkStorageRoute(request, env, url, cors);
+        if (apkResult) return apkResult;
+      }
       if (url.pathname === "/api/live/discover" || url.pathname === "/api/me/wallet" || url.pathname === "/api/admin/live/financials" || url.pathname === "/api/admin/live/payout-finalize" || url.pathname.startsWith("/api/admin/live/reserve/") || url.pathname.startsWith("/api/me/live/") || url.pathname.startsWith("/api/live/") || url.pathname.startsWith("/api/private-message-rooms/")) {
         if (url.pathname === "/api/live/discover" && request.method === "GET") {
           const listenerResult = await listenerLiveRoute(request, env, null, url);

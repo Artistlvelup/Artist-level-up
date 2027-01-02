@@ -78,6 +78,12 @@ header h1{font-size:clamp(23px,3vw,31px);letter-spacing:-.4px}
 <section id="app" class="hidden">
 <div id="homeRoom" class="room">
 <div id="welcome" class="notice">Owner access verified. Your V101 dashboard is ready.</div>
+<div class="panel" id="adminApkPanel">
+ <h2>Private Admin App</h2>
+ <p class="muted">Download the signed V101 Admin app privately to this device. Only the verified owner account can access it.</p>
+ <button id="downloadAdminApk" type="button">Download Admin APK</button>
+ <p id="adminApkStatus" class="muted" aria-live="polite">Owner sign-in required.</p>
+</div>
 <section class="section-block">
  <div class="section-heading"><div><h2>Platform overview</h2><p>Quick totals from the V101 production database.</p></div></div>
  <div class="stats" id="stats"></div><div class="finance" id="finance"></div>
@@ -193,6 +199,28 @@ $('backToLogin').addEventListener('click',()=>showLoginPanel('login'));
 $('sendReset').addEventListener('click',async()=>{const b=$('sendReset');b.disabled=true;$('resetRequestMsg').textContent='Sending request…';try{const d=await request('/auth/password-reset/request',{method:'POST',body:{email:$('resetEmail').value.trim()}});$('resetRequestMsg').textContent=d.message||'If the account is verified, a reset link has been sent. Check your inbox and spam folder.';}catch(e){$('resetRequestMsg').textContent=e.message;}finally{b.disabled=false;}});
 $('savePassword').addEventListener('click',async()=>{const p=$('newPassword').value,q=$('confirmPassword').value,b=$('savePassword');if(p.length<12){$('resetFinishMsg').textContent='Your new password must be at least 12 characters.';return;}if(p!==q){$('resetFinishMsg').textContent='The passwords do not match.';return;}b.disabled=true;$('resetFinishMsg').textContent='Updating password…';try{const d=await request('/auth/password-reset',{method:'POST',body:{token:resetToken,password:p}});$('resetFinishMsg').textContent=d.message||'Password updated. You can now sign in.';history.replaceState({},'',location.pathname);$('email').value=$('resetEmail').value.trim()||$('email').value;setTimeout(()=>showLoginPanel('login'),1800);}catch(e){$('resetFinishMsg').textContent=e.message;}finally{b.disabled=false;}});
 if(resetToken){showLoginPanel('resetFinish');}else{showLoginPanel('login');}
+
+$('downloadAdminApk').addEventListener('click',async()=>{
+ const b=$('downloadAdminApk'),out=$('adminApkStatus');
+ if(!token){out.textContent='Sign in with the owner account first.';return;}
+ b.disabled=true;out.textContent='Checking owner access and preparing your private download…';
+ try{
+  await request('/api/admin/session');
+  if(window.ALUAdminNative&&typeof window.ALUAdminNative.downloadAdminApk==='function'){
+   const queued=window.ALUAdminNative.downloadAdminApk(token);
+   if(!queued)throw new Error('Android could not start the download. Please try again.');
+   out.textContent='Download started. Check your Android Downloads notification.';
+  }else{
+   const res=await fetch(API+'/api/admin/android/apk',{headers:{Authorization:'Bearer '+token}});
+   if(!res.ok){let d={};try{d=await res.json()}catch{}throw new Error(d.error||'Private APK download failed ('+res.status+').');}
+   const blob=await res.blob(),url=URL.createObjectURL(blob),link=document.createElement('a');
+   link.href=url;link.download='Artist-Level-Up-Admin-Control-Room.apk';document.body.appendChild(link);link.click();link.remove();
+   setTimeout(()=>URL.revokeObjectURL(url),60000);
+   out.textContent='Download started. Check your device Downloads.';
+  }
+ }catch(e){out.textContent='Download not completed: '+e.message;}
+ finally{b.disabled=false;}
+});
 $('logout').addEventListener('click',async()=>{try{await request('/auth/logout',{method:'POST'})}catch{}signedOut('You have signed out.');});
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b)loadView(b.dataset.view)});
 $('secureBeatMasters').addEventListener('click',async()=>{const b=$('secureBeatMasters'),out=$('beatMasterSecurityStatus');if(!confirm('Secure existing paid beat masters now? Each master will be copied to private storage and its old public master deleted only after the private copy is verified. Public previews will remain available.'))return;b.disabled=true;out.textContent='Verifying administrator access and moving existing paid masters. Keep this page open…';try{const d=await request('/api/admin/marketplace/migrate-private-masters',{method:'POST',body:{}});if(!d.ok)throw new Error(d.error||'Private master migration did not complete.');out.textContent='Migration finished: '+Number(d.migrated||0)+' moved · '+Number(d.skipped||0)+' skipped · '+Number(d.failed||0)+' failed.';await loadView('beats');}catch(err){out.textContent='Could not secure existing masters: '+String(err.message||err).slice(0,220);}finally{b.disabled=false;}});

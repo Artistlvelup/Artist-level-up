@@ -1,0 +1,124 @@
+name: Build and publish private V101 Admin APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v101-private-admin-apk-release
+  cancel-in-progress: false
+
+jobs:
+  build-private-admin-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin-android-wrapper
+    steps:
+      - name: Checkout V101 source
+        uses: actions/checkout@v4
+
+      - name: Validate Admin Control Room and owner gate
+        run: node scripts/validate-admin.mjs
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Restore or create the permanent private signing key
+        shell: bash
+        env:
+          SIGNING_PASSWORD: ${{ secrets.ALU_ADMIN_SIGNING_PASSWORD }}
+          UPLOAD_TOKEN: ${{ secrets.ALU_ADMIN_APK_UPLOAD_TOKEN }}
+          UPLOAD_URL: ${{ vars.ALU_ADMIN_APK_UPLOAD_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$SIGNING_PASSWORD" || { echo "::error::Missing ALU_ADMIN_SIGNING_PASSWORD"; exit 1; }
+          test -n "$UPLOAD_TOKEN" || { echo "::error::Missing ALU_ADMIN_APK_UPLOAD_TOKEN"; exit 1; }
+          test -n "$UPLOAD_URL" || { echo "::error::Missing ALU_ADMIN_APK_UPLOAD_URL"; exit 1; }
+          mkdir -p signing
+          KEYSTORE="$PWD/signing/admin-release.p12"
+          KEY_URL="${UPLOAD_URL%/upload}/keystore"
+          STATUS="$(curl --silent --show-error -o "$KEYSTORE" -w '%{http_code}' -H "Authorization: Bearer $UPLOAD_TOKEN" "$KEY_URL")"
+          if [ "$STATUS" = "404" ]; then
+            rm -f "$KEYSTORE"
+            keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$KEYSTORE" \
+              -alias alu-admin-release -keyalg RSA -keysize 3072 -validity 10000 \
+              -storepass "$SIGNING_PASSWORD" -keypass "$SIGNING_PASSWORD" \
+              -dname "CN=Artist Level Up Admin,O=Artist Level Up,C=NG"
+            curl --fail-with-body --silent --show-error -X POST "$KEY_URL" \
+              -H "Authorization: Bearer $UPLOAD_TOKEN" \
+              -H "Content-Type: application/octet-stream" --data-binary @"$KEYSTORE"
+            echo "Created and stored the permanent signing key in private R2."
+          elif [ "$STATUS" = "200" ]; then
+            keytool -list -storetype PKCS12 -keystore "$KEYSTORE" -storepass "$SIGNING_PASSWORD" -alias alu-admin-release >/dev/null
+            echo "Restored the existing permanent signing key from private R2."
+          else
+            echo "::error::Could not restore signing key (HTTP $STATUS)."
+            exit 1
+          fi
+          echo "ALU_ADMIN_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
+
+      - name: Install Capacitor
+        run: npm install
+
+      - name: Generate Android project
+        run: npx cap add android
+
+      - name: Preserve native refresh and Autofill support
+        run: node scripts/patch-android.mjs
+
+      - name: Generate Admin launcher icon
+        run: npm run android:icons
+
+      - name: Sync Android project
+        run: npx cap sync android
+
+      - name: Configure permanent release signing
+        env:
+          ALU_ADMIN_KEYSTORE_PATH: ${{ github.workspace }}/admin-android-wrapper/signing/admin-release.p12
+          ALU_ADMIN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ALU_ADMIN_SIGNING_PASSWORD }}
+          ALU_ADMIN_ANDROID_KEY_ALIAS: alu-admin-release
+          ALU_ADMIN_ANDROID_KEY_PASSWORD: ${{ secrets.ALU_ADMIN_SIGNING_PASSWORD }}
+        run: node scripts/configure-release-signing.mjs
+
+      - name: Build signed release APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon clean assembleRelease
+
+      - name: Verify signed APK identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          BADGING="$("$BUILD_TOOLS/aapt" dump badging "$APK")"
+          grep -F "package: name='com.artistlevelup.admin'" <<< "$BADGING"
+          sha256sum "$APK"
+          ls -lh "$APK"
+
+      - name: Store APK privately in Cloudflare R2
+        env:
+          UPLOAD_TOKEN: ${{ secrets.ALU_ADMIN_APK_UPLOAD_TOKEN }}
+          UPLOAD_URL: ${{ vars.ALU_ADMIN_APK_UPLOAD_URL }}
+        run: |
+          set -euo pipefail
+          curl --fail-with-body --silent --show-error \
+            -X POST "$UPLOAD_URL" \
+            -H "Authorization: Bearer $UPLOAD_TOKEN" \
+            -H "Content-Type: application/vnd.android.package-archive" \
+            --data-binary @android/app/build/outputs/apk/release/app-release.apk
+          echo "Private Admin APK upload completed."

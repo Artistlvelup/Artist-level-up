@@ -1,0 +1,25 @@
+name: V101 Admin Control Room validation
+
+on:
+  pull_request:
+    paths:
+      - 'admin-control/**'
+      - 'admin-android-wrapper/**'
+      - '.github/workflows/build-private-admin-apk.yml'
+      - '.github/workflows/v101-admin-validation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate-admin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout V101
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate Admin scripts, owner gate, app identity and private download bridge
+        run: node admin-android-wrapper/scripts/validate-admin.mjs

@@ -29,7 +29,7 @@ for (const marker of required) {
 }
 if (config.appId !== 'com.artistlevelup.admin') throw new Error('Admin APK must use its own unique Android application ID.');
 if (config.appName !== 'Artist Level Up Admin') throw new Error('Admin APK app name is incorrect.');
-if (config.server?.url !== 'https://artist-level-up-admin-v101.otunbacashmonnie1.workers.dev') throw new Error('Admin APK must open the Cloudflare Owner Control Room URL.');
-if (!config.server.allowNavigation.includes('artist-level-up-admin-v101.otunbacashmonnie1.workers.dev')) throw new Error('Admin APK must allow the Cloudflare Admin origin.');
+if (config.server?.url !== 'https://artistlevelup.com.ng/admin-control/') throw new Error('Admin APK must open the current V101 browser-based Owner Control Room.');
+if (!config.server.allowNavigation.includes('artistlevelup.com.ng')) throw new Error('Admin APK must allow the V101 website and Cloudflare API origin.');
 if (!config.server.allowNavigation.includes('artistlevelup.com.ng')) throw new Error('Admin APK must allow the V101 Cloudflare API origin.');
 console.log('Validated ' + scriptTags.length + ' Admin Control Room script blocks, owner-session gate, Cloudflare Admin/API origins and separate Android app identity.');

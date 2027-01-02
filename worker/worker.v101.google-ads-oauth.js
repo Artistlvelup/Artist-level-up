@@ -3633,8 +3633,10 @@ __name(validateSession, "validateSession");
 
 async function adminApkStorageRoute(request, env, url, cors) {
   const path = url.pathname;
-  if (path === "/api/internal/admin-apk/upload") {
-    if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, new Headers());
+  if (path === "/api/internal/admin-apk/upload" || path === "/api/internal/admin-apk/keystore") {
+    const isKeystore = path.endsWith("/keystore");
+    const allowedMethod = isKeystore ? (request.method === "GET" || request.method === "POST") : request.method === "POST";
+    if (!allowedMethod) return json({ error: "Method not allowed" }, 405, new Headers());
     const supplied = bearer(request);
     const expected = String(env.ADMIN_APK_UPLOAD_TOKEN || "");
     if (!supplied || expected.length < 40) return json({ error: "Upload authorization unavailable" }, 503, new Headers());
@@ -3647,16 +3649,30 @@ async function adminApkStorageRoute(request, env, url, cors) {
     let mismatch = 0;
     for (let i = 0; i < a.length; i++) mismatch |= a[i] ^ b[i];
     if (mismatch !== 0) return json({ error: "Unauthorized" }, 401, new Headers());
-    if (!env.ADMIN_APK_BUCKET || typeof env.ADMIN_APK_BUCKET.put !== "function") return json({ error: "Private APK storage is not configured" }, 503, new Headers());
+    if (!env.ADMIN_APK_BUCKET || typeof env.ADMIN_APK_BUCKET.get !== "function" || typeof env.ADMIN_APK_BUCKET.put !== "function") return json({ error: "Private APK storage is not configured" }, 503, new Headers());
+    const objectKey = isKeystore ? "admin-control-room/signing/admin-release.p12" : "admin-control-room/latest.apk";
+    if (isKeystore && request.method === "GET") {
+      const object = await env.ADMIN_APK_BUCKET.get(objectKey);
+      if (!object) return json({ error: "Permanent signing key has not been created yet" }, 404, new Headers());
+      const headers = new Headers();
+      headers.set("Content-Type", "application/octet-stream");
+      headers.set("Cache-Control", "private, no-store, max-age=0");
+      headers.set("X-Content-Type-Options", "nosniff");
+      headers.set("Content-Length", String(object.size));
+      return new Response(object.body, { status: 200, headers });
+    }
+    const maxBytes = isKeystore ? 1024 * 1024 : 50 * 1024 * 1024;
     const declaredLength = Number(request.headers.get("Content-Length") || 0);
-    if (declaredLength > 50 * 1024 * 1024) return json({ error: "APK exceeds the 50 MB limit" }, 413, new Headers());
+    if (declaredLength > maxBytes) return json({ error: "Upload exceeds the allowed size" }, 413, new Headers());
     const bytes = await request.arrayBuffer();
-    if (!bytes.byteLength || bytes.byteLength > 50 * 1024 * 1024) return json({ error: "Invalid APK size" }, 400, new Headers());
-    const magic = new Uint8Array(bytes.slice(0, 4));
-    if (magic[0] !== 0x50 || magic[1] !== 0x4b) return json({ error: "Uploaded file is not an APK/ZIP package" }, 400, new Headers());
-    await env.ADMIN_APK_BUCKET.put("admin-control-room/latest.apk", bytes, {
-      httpMetadata: { contentType: "application/vnd.android.package-archive", cacheControl: "private, no-store" },
-      customMetadata: { packageName: "com.artistlevelup.admin", uploadedAt: new Date().toISOString() }
+    if (!bytes.byteLength || bytes.byteLength > maxBytes) return json({ error: "Invalid upload size" }, 400, new Headers());
+    if (!isKeystore) {
+      const magic = new Uint8Array(bytes.slice(0, 4));
+      if (magic[0] !== 0x50 || magic[1] !== 0x4b) return json({ error: "Uploaded file is not an APK/ZIP package" }, 400, new Headers());
+    }
+    await env.ADMIN_APK_BUCKET.put(objectKey, bytes, {
+      httpMetadata: { contentType: isKeystore ? "application/octet-stream" : "application/vnd.android.package-archive", cacheControl: "private, no-store" },
+      customMetadata: isKeystore ? { purpose: "encrypted-android-release-keystore", uploadedAt: new Date().toISOString() } : { packageName: "com.artistlevelup.admin", uploadedAt: new Date().toISOString() }
     });
     return json({ ok: true, stored: true, bytes: bytes.byteLength }, 201, new Headers());
   }
@@ -5549,7 +5565,7 @@ var worker_default = {
       return json({ error: "Authentication service is not configured" }, 503, cors);
     }
     try {
-      if (url.pathname === "/api/internal/admin-apk/upload" || url.pathname === "/api/admin/android/apk") {
+      if (url.pathname === "/api/internal/admin-apk/upload" || url.pathname === "/api/internal/admin-apk/keystore" || url.pathname === "/api/admin/android/apk") {
         const apkResult = await adminApkStorageRoute(request, env, url, cors);
         if (apkResult) return apkResult;
       }

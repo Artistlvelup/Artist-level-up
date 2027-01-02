@@ -2,15 +2,9 @@ name: Build Artist Level Up Admin Control Room APK
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - "admin-android-wrapper/**"
-      - ".github/workflows/build-admin-control-room-apk.yml"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-admin-apk:
@@ -74,18 +68,5 @@ jobs:
           sha256sum "$APK"
           ls -lh "$APK"
 
-      - name: Publish latest Admin APK download
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release view v101-admin-control-room-latest >/dev/null 2>&1 || gh release create v101-admin-control-room-latest --title "Artist Level Up Admin Control Room Android" --notes "Latest standalone Admin Control Room APK. Requires an authorized owner-admin account." --latest=false
-          cp android/app/build/outputs/apk/debug/app-debug.apk android/Artist-Level-Up-Admin-Control-Room.apk
-          gh release upload v101-admin-control-room-latest android/Artist-Level-Up-Admin-Control-Room.apk --clobber
-
-      - name: Upload Admin APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Artist-Level-Up-Admin-Control-Room-APK
-          path: admin-android-wrapper/android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30
+      - name: Keep the debug APK private to this workflow run
+        run: echo "Debug APK built for validation only; no public release or downloadable artifact is created."

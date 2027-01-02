@@ -51,23 +51,27 @@ header h1{font-size:clamp(23px,3vw,31px);letter-spacing:-.4px}
 .room{min-height:55vh}
 .room-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 14px}
 .room-toolbar h2{margin:0;font-size:20px}
-.bottom-nav{position:fixed;z-index:1000;left:0;right:0;bottom:0;display:flex;gap:5px;align-items:stretch;overflow-x:auto;overscroll-behavior-x:contain;padding:8px max(8px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));background:rgba(5,16,30,.97);border-top:1px solid #355779;box-shadow:0 -8px 24px #0007;backdrop-filter:blur(14px);scrollbar-width:none}
-.bottom-nav::-webkit-scrollbar{display:none}
-.bottom-nav button{flex:0 0 66px;min-width:66px;min-height:56px;margin:0;padding:5px 3px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:transparent;color:#b8cce0;border:1px solid transparent;border-radius:11px}
+/* Full-width admin shortcut grid: all routes visible together on phone and desktop. */
+.password-field{display:flex;align-items:stretch;gap:8px;margin:5px 0 12px}
+.password-field input{flex:1;min-width:0;margin:0}
+.password-toggle{flex:0 0 76px;width:auto!important;margin:0!important;padding:8px 10px}
+.bottom-nav{position:static;z-index:auto;width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;overflow:visible;padding:12px;margin:0 0 16px;background:#091a2b;border:1px solid #355779;border-radius:15px;box-shadow:none;backdrop-filter:none}
+.bottom-nav button{width:100%;min-width:0;min-height:66px;margin:0;padding:8px 3px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:#132d48;color:#b8cce0;border:1px solid #29445f;border-radius:11px}
 .bottom-nav button span{font-size:21px;line-height:1.15}
-.bottom-nav button small{font-size:10px;white-space:nowrap}
+.bottom-nav button small{font-size:clamp(9px,2.5vw,12px);white-space:normal;text-align:center;line-height:1.2;overflow-wrap:anywhere}
 .bottom-nav button.active{background:#ffd36a;color:#14243a;border-color:#ffe39b}
-.bottom-nav button:disabled{opacity:.35}
-body{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+.bottom-nav button:disabled{opacity:.5}
 #app{padding-bottom:12px}
-@media(min-width:900px){.bottom-nav{left:50%;right:auto;transform:translateX(-50%);width:min(100%,1000px);border:1px solid #355779;border-bottom:0;border-radius:16px 16px 0 0}.bottom-nav button{flex:1 1 0}}
+@media(max-width:380px){.bottom-nav{gap:6px;padding:8px}.bottom-nav button{min-height:60px}}
+@media(min-width:761px){.bottom-nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.bottom-nav button{min-height:72px}}
 </style></head>
 <body><main>
 <header><div><h1>Artist Level Up</h1><div class="muted">V101 · Cloudflare Owner Control Room</div></div><button id="logout" class="secondary hidden">Sign out</button></header>
 <section id="login" class="panel login"><h2>Owner sign in</h2><p>Sign in using your existing V101 account. This control room uses Cloudflare authentication.</p>
-<label>Email</label><input id="email" type="email" autocomplete="username" placeholder="Owner email">
-<label>Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Password">
-<button id="signin">Sign in securely</button><p><a href="#" id="forgotLink">Forgot your password?</a></p><p id="loginMsg" class="muted"></p></section>
+<form id="loginForm" autocomplete="on">
+<label for="email">Email</label><input id="email" name="username" type="email" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Owner email" required>
+<label for="password">Password</label><div class="password-field"><input id="password" name="password" type="password" autocomplete="current-password" placeholder="Password" required><button id="togglePassword" class="secondary password-toggle" type="button" aria-label="Show password" aria-pressed="false">Show</button></div>
+<button id="signin" type="submit">Sign in securely</button></form><p><a href="#" id="forgotLink">Forgot your password?</a></p><p id="loginMsg" class="muted"></p></section>
 <section id="resetRequest" class="panel login hidden"><h2>Reset your password</h2><p>Enter the Gmail address on your V101 account. We’ll email a one-time reset link if the account is eligible.</p><label>Email</label><input id="resetEmail" type="email" autocomplete="email" placeholder="Your account email"><button id="sendReset">Send reset link</button><button id="backToLogin" class="secondary">Back to sign in</button><p id="resetRequestMsg" class="muted"></p></section>
 <section id="resetFinish" class="panel login hidden"><h2>Choose a new password</h2><p>Use at least 12 characters. This reset link can only be used once and expires after 30 minutes.</p><label>New password</label><input id="newPassword" type="password" autocomplete="new-password" minlength="12" placeholder="At least 12 characters"><label>Confirm new password</label><input id="confirmPassword" type="password" autocomplete="new-password" minlength="12" placeholder="Repeat new password"><button id="savePassword">Update password</button><p id="resetFinishMsg" class="muted"></p></section>
 <section id="app" class="hidden">
@@ -179,7 +183,8 @@ $('googleAdsProfile').addEventListener('click',checkGoogleAdsProfile);
 
 $('youtubeConnect').addEventListener('click',async()=>{const b=$('youtubeConnect');b.disabled=true;$('youtubeStatus').textContent='Opening YouTube authorization…';try{const d=await request('/api/admin/youtube/oauth/start');if(!d.authorization_url)throw new Error('YouTube authorization link was not returned.');location.href=d.authorization_url;}catch(e){$('youtubeStatus').textContent=e.message;b.disabled=false;}});
 $('googleAdsConnect').addEventListener('click',async()=>{const b=$('googleAdsConnect');b.disabled=true;$('googleAdsStatus').textContent='Opening Google authorization…';try{const d=await request('/api/admin/google-ads/oauth/start');if(!d.authorization_url)throw new Error('Google authorization link was not returned.');location.href=d.authorization_url;}catch(e){$('googleAdsStatus').textContent=e.message;b.disabled=false;}});
-$('signin').addEventListener('click',login);$('password').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
+$('loginForm').addEventListener('submit',e=>{e.preventDefault();login()});
+$('togglePassword').addEventListener('click',()=>{const p=$('password'),show=p.type==='password';p.type=show?'text':'password';$('togglePassword').textContent=show?'Hide':'Show';$('togglePassword').setAttribute('aria-label',show?'Hide password':'Show password');$('togglePassword').setAttribute('aria-pressed',String(show));});
 const resetToken=new URLSearchParams(location.search).get('auth_reset')||'';
 function showLoginPanel(id){['login','resetRequest','resetFinish'].forEach(x=>$(x).classList.toggle('hidden',x!==id));}
 $('forgotLink').addEventListener('click',e=>{e.preventDefault();$('resetEmail').value=$('email').value.trim();$('resetRequestMsg').textContent='';showLoginPanel('resetRequest');});
